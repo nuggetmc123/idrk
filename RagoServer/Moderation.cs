@@ -203,7 +203,7 @@ namespace RagoServer
         static Known KnownByName(string name) => Players.Values.Where(k => string.Equals(k.Name, name, StringComparison.OrdinalIgnoreCase)).OrderByDescending(k => k.Seen).FirstOrDefault();
         static bool InMarket(Client c) => c.Room != null && c.Room.Name.StartsWith("RagoMarket", StringComparison.Ordinal);
 
-        /// <summary>A moderator's request from the MOD tab (under the lock): queued for the owner.</summary>
+        /// <summary>A moderator's action from the MOD tab (under the lock): (3.76) applied straight away.</summary>
         static void OnModRequest(Client c, byte act, string target, string reason, int hours)
         {
             if (string.IsNullOrEmpty(c.Key) || !Mods.ContainsKey(c.Key)) { Send(c, new W(P.ModReply).Str("You're not a moderator.").Frame()); return; }
@@ -217,26 +217,17 @@ namespace RagoServer
             }
             if (key == null) { Send(c, new W(P.ModReply).Str("Nobody called " + target + " has played on this server.").Frame()); return; }
             if (key == c.Key) { Send(c, new W(P.ModReply).Str("You can't do that to yourself.").Frame()); return; }
-            if (act == P.ActKick && (on == null || !InMarket(on))) { Send(c, new W(P.ModReply).Str(name + " isn't in the Market right now (kicks are for the Market only).").Frame()); return; }
+            if (act == P.ActKick && (on == null || on.Room == null)) { Send(c, new W(P.ModReply).Str(name + " isn't online in the Market or a raid right now.").Frame()); return; }
             if (act < P.ActBan || act > P.ActKick) return;
-            // (3.75) moderators can do two things on the spot (no owner approval needed): KICK someone from the Market, and
-            // ban someone for ONE DAY. Longer bans, wipes and unbans still go to the owner.
-            if (act == P.ActKick)
-            {
-                string res = DoKick(key, name, Clean(reason), c.Name + " (mod)");
-                Send(c, new W(P.ModReply).Str(res).Frame());
-                return;
-            }
-            if (act == P.ActBan && hours == 24)
-            {
-                string res = DoBan(key, device, name, 24, Clean(reason), c.Name + " (mod, 1-day)");
-                Send(c, new W(P.ModReply).Str(res + " for 1 day").Frame());
-                return;
-            }
-            var r = new Request { Id = _nextReq++, Act = act, Key = key, Device = device, Name = name, Reason = Clean(reason), Hours = Math.Max(0, hours), By = c.Name, At = Now };
-            Pending.Add(r); SaveRequests();
-            Note("request #" + r.Id + ": " + c.Name + " wants " + ActName(act) + " " + name + (act == P.ActBan ? " (" + (hours == 0 ? "permanent" : hours + " h") + ")" : "") + " - " + r.Reason);
-            Send(c, new W(P.ModReply).Str("Sent to the owner for approval: " + ActName(act) + " " + name + " (request #" + r.Id + ").").Frame());
+            // (3.76) every moderator action happens on the spot - no owner approval: ban (any length, 0 = permanent), unban,
+            // wipe, and kick (from the Market or a raid). Each one is logged on the owner panel's activity list, with the mod's name.
+            hours = Math.Max(0, hours);
+            string by = c.Name + " (mod)";
+            string res = act == P.ActBan ? DoBan(key, device, name, hours, Clean(reason), by) + (hours == 0 ? " permanently" : " for " + (hours >= 24 && hours % 24 == 0 ? hours / 24 + " day(s)" : hours + " h"))
+                       : act == P.ActUnban ? DoUnban(key, name, by)
+                       : act == P.ActWipe ? DoWipe(key, name, by)
+                       : DoKick(key, name, Clean(reason), by);
+            Send(c, new W(P.ModReply).Str(res).Frame());
         }
 
         // ------------------------------------------------------------------------------------------- actions (owner)
@@ -268,12 +259,14 @@ namespace RagoServer
         }
         static string DoKick(string key, string name, string reason, string by)
         {
+            // (3.76) from the Market or a raid: out of the room, and the game sends them back to their bunker
             var on = Clients.Values.FirstOrDefault(x => x.Key == key);
-            if (on == null || !InMarket(on)) return name + " isn't in the Market";
+            if (on == null || on.Room == null) return name + " isn't in the Market or a raid";
+            string where = InMarket(on) ? "the Market" : "a raid";
             LeaveRoom(on);
-            Send(on, new W(P.Kicked).Str(string.IsNullOrEmpty(reason) ? "kicked from the Market" : reason).Frame());
-            Note("kicked " + name + " from the Market (by " + by + ")");
-            return "Kicked " + name + " from the Market";
+            Send(on, new W(P.Kicked).Str(string.IsNullOrEmpty(reason) ? "kicked by a moderator" : reason).Frame());
+            Note("kicked " + name + " from " + where + " (by " + by + ")");
+            return "Kicked " + name + " from " + where;
         }
         static string Apply(Request r, string by) =>
             r.Act == P.ActBan ? DoBan(r.Key, r.Device, r.Name, r.Hours, r.Reason, r.By + ", approved by " + by)
