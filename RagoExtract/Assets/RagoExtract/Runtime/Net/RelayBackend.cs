@@ -127,7 +127,8 @@ namespace Rago
         }
         public void ShopUnlist(int entryId, Action<bool> cb) { if (!MarketReady) { cb?.Invoke(false); return; } _unlistCb[entryId] = cb; _link.Send(new W(P.ShopUnlist).I32(entryId).Frame()); }
 
-        /// <summary>A moderator's ban / unban / wipe / Market kick: goes to the owner for approval.</summary>
+        /// <summary>A moderator's ban / unban / wipe / kick (3.76: applied straight away by the server, no owner approval;
+        /// hours = ban length, 0 = permanent).</summary>
         public void ModRequest(byte act, string target, string reason, int hours)
         {
             if (_link == null || !_link.Connected) { LastModReply = "Not connected to the server."; return; }
@@ -390,9 +391,9 @@ namespace Rago
                 }
                 case P.Wipe:
                 {
-                    Log("your progress was wiped by the server owner", true);
+                    Log("your progress was wiped by a moderator", true);
                     Profile.Current?.Wipe();
-                    RagoGame.I?.Player?.Hud?.Center("YOUR PROGRESS WAS WIPED\n<size=34>by the server owner</size>", 6f);
+                    RagoGame.I?.Player?.Hud?.Center("YOUR PROGRESS WAS WIPED\n<size=34>by a moderator</size>", 6f);
                     if (RagoGame.I != null && (RagoGame.I.Area == Area.Bunker || RagoGame.I.Area == Area.Market)) { RagoGame.SkipHubSave = true; RagoGame.I.GoTo(Area.Bunker); }   // reload the (now empty) bunker without saving the old one back
                     break;
                 }
@@ -401,8 +402,9 @@ namespace Rago
                     string why = r.Str();
                     Log("kicked: " + why, true);
                     ClearRoom();
-                    RagoGame.I?.Player?.Toast("Kicked from the Market: " + why);
-                    if (RagoGame.I != null && RagoGame.I.Area == Area.Market) RagoGame.I.GoTo(Area.Bunker);
+                    // (3.76) a moderator's kick works wherever you are online (Market or raid): back to your bunker
+                    RagoGame.I?.Player?.Hud?.Center("KICKED BY A MODERATOR\n<size=34>" + why + "</size>", 6f);
+                    if (RagoGame.I != null && RagoGame.I.Area != Area.Bunker) RagoGame.I.GoTo(Area.Bunker);
                     break;
                 }
                 case P.ModReply: LastModReply = r.Str(); RagoGame.I?.Player?.Toast(LastModReply); break;

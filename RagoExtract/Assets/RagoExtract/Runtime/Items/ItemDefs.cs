@@ -539,8 +539,8 @@ namespace Rago
             T(6, "vest_jugg", "T6 Titan Juggernaut Armor", ArmorSlot.Vest, V, 18000, blk, gold, "Tier 6 - vault-only. A massive layered shell with huge pauldrons. Walk through gunfire.");
 
             // ---------------- BACKPACKS (bigger = more loot out of the raid)
-            P("pack_day", "Daypack", new Vector3(0.26f, 0.32f, 0.17f), 1, 0, C, 400, new Color(0.3f, 0.32f, 0.3f), "Small pack. Meds, junk and a pistol. One rifle strap.");
-            P("pack_assault", "Assault Pack", new Vector3(0.3f, 0.4f, 0.22f), 1, 1, U, 1500, new Color(0.32f, 0.34f, 0.26f), "Military pack. Fits a helmet or a folded vest. One rifle strap.");
+            P("pack_day", "Daypack", new Vector3(0.26f, 0.32f, 0.17f), 1, 0, C, 400, new Color(0.56f, 0.44f, 0.3f), "Small pack. Meds, junk and a pistol. One rifle strap.");
+            P("pack_assault", "Assault Pack", new Vector3(0.3f, 0.4f, 0.22f), 1, 1, U, 1500, new Color(0.5f, 0.4f, 0.27f), "Military pack. Fits a helmet or a folded vest. One rifle strap.");
             P("pack_raid", "Raid Pack", new Vector3(0.34f, 0.46f, 0.25f), 2, 2, R, 3800, new Color(0.55f, 0.47f, 0.34f), "Big pack with two rifle straps. An SMG fits standing up.");
             P("pack_tactical", "Tactical Pack", new Vector3(0.38f, 0.52f, 0.27f), 2, 3, R, 5600, new Color(0.14f, 0.14f, 0.15f), "Frame pack with MOLLE and two rifle straps.");
             P("pack_expedition", "Expedition Pack", new Vector3(0.42f, 0.62f, 0.3f), 2, 4, E, 11000, new Color(0.22f, 0.3f, 0.4f), "Tall expedition pack with a hip belt and sleeping mat. Armor, SMGs and a lot of loot.");
@@ -551,6 +551,9 @@ namespace Rago
             M("key_xmas", "North Pole Keycard", ItemKind.Key, V, 30000, 1, new Color(0.75f, 0.06f, 0.06f), "A big festive keycard. Opens the giant present vault on the North Pole - inside: the best loot in the game and four skins you can't get anywhere else. Only ever found inside Christmas presents - most often on the North Pole.");
             M("key_swamp", "Swamp Keycard", ItemKind.Key, E, 9000, 0, new Color(0.25f, 0.6f, 0.2f), "Unlocks THE SWAMP for raids: put it on the TURN-IN board in your bunker. Bosses sometimes carry one; safes and air drops now and then.");
             M("key_vault", "Vault Keycard", ItemKind.Key, E, 14000, 0, new Color(0.85f, 0.15f, 0.12f), "Opens any raid vault: hold it to the card reader by the vault door. Found in safes and lying around on desks.");
+            // (3.76) the AMMO PACK a player drops when they die (AmmoPackItem). Not in Misc: never sold, never rolled as loot.
+            Reg(AmmoPackItem.Id, new SimpleDef { id = AmmoPackItem.Id, name = "Ammo Pack", kind = ItemKind.Ammo, rarity = Rarity.Uncommon, price = 0, shape = 1,
+                color = new Color(0.34f, 0.36f, 0.24f), desc = "A dead operator's ammo. Grab it to see what's inside; let go of it at your yellow AMMO pouch to take every round." });
         }
 
         /// <summary>Tier armour: protection 0.15 (T1) up to 0.65 (T6) - armour class 1.5 .. 6.5 against the round's penetration.</summary>

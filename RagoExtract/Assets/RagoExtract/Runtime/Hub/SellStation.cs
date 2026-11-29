@@ -130,7 +130,7 @@ namespace Rago
         {
             int total = 0, n = 0;
             foreach (var s in _bin.slots)
-                if (s.item != null) { total += Offer(s.item, out _); n++; var it = s.item; s.Release(it); Item.Discard(it); }
+                if (s.item != null) { total += Offer(s.item, out _); n++; var it = s.item; var sd = it.def; s.Release(it); Item.Discard(it); TraderQuests.Report(TraderQuests.Obj.Sell, null, sd); }
             if (n == 0) return;
             total *= LiveEvent.Mult(LiveEvent.DoubleCash);   // live event
             _last = n + " item(s)  $" + total.ToString("N0");

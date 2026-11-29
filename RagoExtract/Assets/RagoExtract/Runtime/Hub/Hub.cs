@@ -451,13 +451,27 @@ namespace Rago
             // trays on the counter
             _delivery = ItemContainer.Grid(transform, new Vector3(-1.1f, 1.08f, -0.05f), Quaternion.identity, 2, 2, new Vector2(0.36f, 0.3f), 0.3f);
             TrayVisual(new Vector3(-1.1f, 1.05f, -0.05f), "PICKUP", new Color(0.3f, 0.6f, 1f));
-            _sell = ItemContainer.Grid(transform, new Vector3(1.15f, 1.08f, -0.05f), Quaternion.identity, 2, 2, new Vector2(0.36f, 0.3f), 0.3f, it => _t.buys == null || _t.buys(it.def));
+            _sell = ItemContainer.Grid(transform, new Vector3(1.15f, 1.08f, -0.05f), Quaternion.identity, 2, 2, new Vector2(0.36f, 0.3f), 0.3f, it => Buys(it.def) || (it.def != null && TraderQuests.Wants(Profile.Current, _t.name, it.def.id) > 0));   // (3.76) + quest turn-ins
             TrayVisual(new Vector3(1.15f, 1.05f, -0.05f), "SELL - PUT IT HERE", new Color(1f, 0.12f, 0.08f));
             _sell.onChanged = Refresh;   // the red square: nothing sells until you press SELL
             // a receipt pad on a clipboard for selling
             var sp = UI.Panel(transform, "SellPanel", new Vector3(1.15f, 1.32f, 0.34f), Quaternion.Euler(30, 0, 0), new Vector2(0.66f, 0.24f), null, true, Skin.Paper);
             _sellLabel = UI.Text(sp, "", new Vector3(0, 0.035f, 0), 0.028f, UI.PaperInk);
             UI.Button(sp, "SELL", new Vector3(0, -0.06f, 0), new Vector2(0.3f, 0.08f), Sell, null, BtnStyle.Stamp);
+            // (3.76) this trader's QUEST LINE: a clipboard on a stand by the left end of the counter
+            if (TraderQuests.Lines.ContainsKey(_t.name))
+            {
+                var stand = new MB();
+                stand.Cyl(new Vector3(-2.45f, 0f, -0.25f), new Vector3(-2.45f, 1.1f, -0.25f), 0.025f, 0.025f, 8, new Color(0.25f, 0.25f, 0.25f));
+                stand.Box(new Vector3(-2.45f, 0.01f, -0.25f), new Vector3(0.4f, 0.02f, 0.4f), new Color(0.22f, 0.22f, 0.22f), 0.005f);
+                stand.Build("QuestStand", transform, Mats.Lit("stall_metal", Color.white, 0.6f, 0.4f, Mats.Metal, null, 0.4f, 0.4f));
+                AddCol(new Vector3(-2.45f, 0.55f, -0.25f), new Vector3(0.06f, 1.1f, 0.06f));
+                _quest = UI.Panel(transform, "Quests", new Vector3(-2.45f, 1.45f, -0.27f), Quaternion.Euler(10, -15, 0), new Vector2(0.95f, 0.85f), null, true, Skin.Paper);
+                UI.Text(_quest, _t.name.ToUpper() + "'S JOBS", new Vector3(-0.43f, 0.375f, 0), 0.04f, UI.PaperInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+                _questText = UI.Text(_quest, "", new Vector3(-0.43f, 0.32f, 0), 0.026f, UI.PaperInk, TextAnchor.UpperLeft);
+                UI.Text(_quest, "turn-in items: put them on the red SELL tray, then press", new Vector3(-0.43f, -0.31f, 0), 0.018f, UI.PaperDim, TextAnchor.MiddleLeft, FontStyle.Italic);
+                UI.Button(_quest, "HAND IN", new Vector3(0.27f, -0.37f, 0), new Vector2(0.3f, 0.08f), HandIn, null, BtnStyle.Stamp);
+            }
             // the trader
             _npcPos = transform.TransformPoint(new Vector3(-0.2f, 0, 1.0f));
             _npc = HumanRig.Build(_t.outfit, seed, transform);
@@ -508,7 +522,7 @@ namespace Rago
             }
             _money.text = "level " + Levels.Current + "   your cash  $" + Profile.Current.money.ToString("N0");
             int v = 0, n = 0;
-            foreach (var s in _sell.slots) if (s.item != null) { v += SellValue(s.item); n++; }
+            foreach (var s in _sell.slots) if (s.item != null && Buys(s.item.def)) { v += SellValue(s.item); n++; }
             _sellLabel.text = n == 0 ? "Put items on the SELL tray" : n + " item(s) for <color=#1d6b2a>$" + v.ToString("N0") + "</color>";
         }
 
@@ -524,10 +538,40 @@ namespace Rago
             else m = d.rarity == Rarity.Common ? 1.8f : d.rarity == Rarity.Uncommon ? 2.4f : d.rarity == Rarity.Rare ? 3.2f : d.rarity == Rarity.Epic ? 4.2f : 5.5f;
             return Mathf.Max(10, Mathf.RoundToInt(d.price * m / 50f) * 50);
         }
+        bool Buys(ItemDef d) => d != null && (_t.buys == null || _t.buys(d));
         int SellValue(Item it) => Mathf.Max(1, Mathf.RoundToInt(it.Value * _t.sellRate * (it.def != null && it.def.kind == ItemKind.Valuable ? _t.valuableBonus : 1f)));
 
         float _buyT, _sellAt;
-        void Update() { if (_sellAt > 0f && Time.time >= _sellAt) { _sellAt = 0f; Sell(); } }
+        Transform _quest; TextMesh _questText;
+        void Update()
+        {
+            if (_sellAt > 0f && Time.time >= _sellAt) { _sellAt = 0f; Sell(); }
+            if (_questText != null && Time.frameCount % 20 == 0) _questText.text = TraderQuests.Checklist(Profile.Current, _t.name);
+        }
+
+        /// <summary>(3.76) Items on the SELL tray that this trader's current job wants are handed in (the rest stay on the tray).</summary>
+        void HandIn()
+        {
+            var p = Profile.Current; if (p == null) return;
+            var q = TraderQuests.Current(p, _t.name);
+            if (q == null) { Sfx.UI(Synth.UiError(), 0.3f); RagoGame.I.Player.Toast(_t.name + " has no more jobs for you"); return; }
+            int n = 0;
+            foreach (var s in _sell.slots)
+            {
+                if (s.item == null || s.item.def == null) continue;
+                if (TraderQuests.Wants(p, _t.name, s.item.def.id) <= 0) continue;
+                var it = s.item; string id = it.def.id;
+                s.Release(it); Item.Discard(it);
+                TraderQuests.HandIn(p, _t.name, id);
+                n++;
+            }
+            if (n == 0) { Sfx.UI(Synth.UiError(), 0.3f); RagoGame.I.Player.Toast("Nothing on the SELL tray that " + _t.name + "'s job needs"); return; }
+            p.Save();
+            Sfx.UI(Synth.Cash(), 0.5f);
+            RagoGame.I.Player.Toast("Handed " + n + " item(s) to " + _t.name);
+            if (_questText != null) _questText.text = TraderQuests.Checklist(p, _t.name);
+            Refresh();
+        }
         void Buy(ItemDef d)
         {
             if (Time.unscaledTime < _buyT) return;   // one press = one purchase
@@ -564,7 +608,7 @@ namespace Rago
         {
             int total = 0;
             foreach (var s in _sell.slots)
-                if (s.item != null) { total += SellValue(s.item); var it = s.item; s.Release(it); Item.Discard(it); }
+                if (s.item != null && Buys(s.item.def)) { total += SellValue(s.item); var it = s.item; var sd = it.def; s.Release(it); Item.Discard(it); TraderQuests.Report(TraderQuests.Obj.Sell, null, sd); }
             if (total == 0) { Sfx.UI(Synth.UiError(), 0.3f); return; }
             total *= LiveEvent.Mult(LiveEvent.DoubleCash);   // live event
             Profile.Current.money += total;

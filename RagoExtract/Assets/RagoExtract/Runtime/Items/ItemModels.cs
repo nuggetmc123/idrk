@@ -111,6 +111,7 @@ namespace Rago
             switch (d.kind)
             {
                 case ItemKind.Med: Med(mb, d, c); break;
+                case ItemKind.Ammo when d.id == AmmoPackItem.Id: AmmoPouch(mb); break;
                 case ItemKind.Ammo: AmmoBox(mb, d); break;
                 case ItemKind.Key: Keycard(mb, d, c); break;
                 default: Valuable(mb, d, c); break;
@@ -310,6 +311,25 @@ namespace Rago
         }
 
         // ------------------------------------------------------------------------------------------------ ammo
+        /// <summary>(3.76) The ammo pack a dead player drops: an olive canvas dump pouch, cinched at the top, a yellow AMMO band
+        /// round the middle and brass peeking out of the mouth.</summary>
+        static void AmmoPouch(MB mb)
+        {
+            Color canvas = new Color(0.34f, 0.36f, 0.24f), band = new Color(0.9f, 0.76f, 0.2f);
+            mb.Sub(2).Box(new Vector3(0, -0.01f, 0), new Vector3(0.15f, 0.1f, 0.09f), canvas, 0.025f);                 // the bulging body
+            mb.Sub(2).Box(new Vector3(0, 0.05f, 0), new Vector3(0.11f, 0.03f, 0.065f), canvas * 0.9f, 0.012f);         // gathered neck
+            mb.Sub(2).Cyl(new Vector3(-0.045f, 0.067f, 0), new Vector3(0.045f, 0.067f, 0), 0.006f, 0.006f, 8, canvas * 0.7f);   // drawstring
+            mb.Sub(0).Box(new Vector3(0, -0.012f, 0.0455f), new Vector3(0.152f, 0.03f, 0.002f), band, 0.001f);         // AMMO band (front)
+            mb.Sub(0).Box(new Vector3(0, -0.012f, -0.0455f), new Vector3(0.152f, 0.03f, 0.002f), band, 0.001f);        // ...and back
+            mb.Sub(2).Box(new Vector3(0, -0.012f, 0.047f), new Vector3(0.03f, 0.06f, 0.004f), canvas * 0.75f, 0.002f); // MOLLE strap
+            for (int i = 0; i < 5; i++)
+            {
+                float x = -0.024f + i * 0.012f, z = (i % 2 == 0 ? -0.008f : 0.008f);
+                mb.Sub(1).Cyl(new Vector3(x, 0.055f, z), new Vector3(x, 0.08f, z), 0.0048f, 0.0048f, 10, Brass);
+                mb.Sub(1).Cyl(new Vector3(x, 0.08f, z), new Vector3(x, 0.089f, z), 0.0045f, 0.0012f, 10, new Color(0.75f, 0.42f, 0.25f));
+            }
+        }
+
         static void AmmoBox(MB mb, SimpleDef d)
         {
             // a cardboard carton: a lid, a coloured type label, a calibre stripe - and a few rounds standing in the cut-out

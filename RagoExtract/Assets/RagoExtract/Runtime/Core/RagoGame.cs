@@ -687,6 +687,7 @@ namespace Rago
             prof.loadout.ammo = null;
             int lootXp = Mathf.Clamp((Value(gear) - _startValue) / 100, 0, 500);   // $100 of loot brought out = 1 XP, up to 500
             Levels.Award(Levels.ExtractXp + lootXp, "extracted");   // kills already paid out as they happened
+            TraderQuests.Report(TraderQuests.Obj.Extract, _map != null ? _map.Id : "");   // (3.76) trader quest lines
             prof.Save();
             Sfx.UI(Synth.Extracted(), 0.7f);
             _g.LastResult = new RaidResult { extracted = true, map = _map.DisplayName, exit = exit, value = Value(gear) - _startValue, kills = NpcDirector.I != null ? NpcDirector.I.Kills : 0, killNames = NpcDirector.I != null ? new List<string>(NpcDirector.I.KillNames) : new List<string>(), time = Time.time - _start };
@@ -751,6 +752,16 @@ namespace Rago
             BunkerJobs.RaidFinished(prof);
             var gear = _g.Player.Gear;
             var carried = gear.AllCarried();
+            // (3.76) your loose ammo: most of it drops in an AMMO PACK on your body (it shows what's inside when grabbed),
+            // and you keep the rest (AmmoPackItem.KeepShare) - it goes back to your stash
+            var ammoPack = AmmoPackItem.TakeFrom(gear);
+            if (ammoPack != null) carried.Add(ammoPack);
+            int kept = 0;
+            for (int i = 0; i < prof.stashAmmo.Length && i < gear.Ammo.Length; i++)
+            {
+                prof.stashAmmo[i] += gear.Ammo[i]; prof.stashAp[i] += gear.ApAmmo[i]; prof.stashInc[i] += gear.IncAmmo[i];
+                kept += gear.Ammo[i] + gear.ApAmmo[i] + gear.IncAmmo[i];
+            }
             // drop everything you carried as lootable items around your body
             var pos = _g.Player.Body.Rig.chest.position;
             NetGame.I?.LocalDied(pos, carried);
@@ -765,7 +776,8 @@ namespace Rago
             prof.Save();
             DeathCause(killer, out string by, out string with);
             _g.LastResult = new RaidResult { extracted = false, map = _map.DisplayName, killer = by, weapon = with, kills = NpcDirector.I != null ? NpcDirector.I.Kills : 0, killNames = NpcDirector.I != null ? new List<string>(NpcDirector.I.KillNames) : new List<string>(), time = Time.time - _start };
-            _g.Player.Hud.Center("DIED IN ACTION\n<size=40>" + (with != null ? "Killed by " + by + " - " + with : by) + "</size>", 6f);
+            _g.Player.Hud.Center("DIED IN ACTION\n<size=40>" + (with != null ? "Killed by " + by + " - " + with : by) + "</size>"
+                + (kept > 0 ? "\n<size=30>You kept " + kept + " rounds of your ammo</size>" : ""), 6f);
         }
 
         /// <summary>Who or what killed you, and with what: "Scav" / "The Courier" / a player's callsign, and the gun's name.</summary>

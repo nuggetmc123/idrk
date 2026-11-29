@@ -33,21 +33,24 @@ namespace Rago
         public static Vector3 BagHinge(BackpackDef d) => new Vector3(0, d.inner.y + BagCollar * 0.75f, -BagOuter(d).z * 0.5f + 0.004f);
 
         // rounded-rectangle ("squircle") cross-section, angle t from +x towards +z
+        // (3.76) squarer (0.4 -> 0.26): a boxy soft bag with rounded corners, like a real opened rucksack compartment
         static Vector3 Sq(float t, float a, float b)
         {
             float c = Mathf.Cos(t), s = Mathf.Sin(t);
-            return new Vector3(a * Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), 0.4f), 0, b * Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), 0.4f));
+            return new Vector3(a * Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), 0.26f), 0, b * Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), 0.26f));
         }
 
         static void BagBody(MB mb, BackpackDef d, bool open, int cloth, int strap)
         {
             Vector3 n = d.inner;
             float H = n.y, a = n.x * 0.58f + BagWall, b = n.z * 0.58f + BagWall;
-            Color c = Lin(d.color), c2 = Lin(d.color * 0.82f), c3 = Lin(d.color * 0.68f), dk = Lin(new Color(0.15f, 0.15f, 0.14f)), liner = Lin(new Color(0.11f, 0.11f, 0.1f));
+            Color c = Lin(d.color), c2 = Lin(d.color * 0.82f), c3 = Lin(d.color * 0.68f), dk = Lin(new Color(0.15f, 0.15f, 0.14f));
+            // (3.76) the inside is the same fabric as the outside, just in shadow (it used to be a near-black liner)
+            Color liner = Lin(d.color * 0.6f), linerLo = Lin(d.color * 0.46f);
             const int NU = 44;
-            // body profile: rounded bottom, belly bulge, slightly narrower mouth
-            float[] ys = { -0.04f, -0.036f, -0.022f, 0f, H * 0.3f, H * 0.6f, H * 0.84f, H };
-            float[] sc = { 0.08f, 0.6f, 0.88f, 0.97f, 1.03f, 1.04f, 1.0f, 0.96f };
+            // body profile: (3.76) flat bottom, nearly straight walls, the mouth as wide as the body - an open box of fabric
+            float[] ys = { -0.04f, -0.039f, -0.03f, 0f, H * 0.3f, H * 0.6f, H * 0.84f, H };
+            float[] sc = { 0.1f, 0.78f, 0.95f, 0.99f, 1.015f, 1.02f, 1.01f, 1.0f };
             System.Func<int, int, Vector3> outer = (u, v) =>
             {
                 float t = u / (float)NU * Mathf.PI * 2f;
@@ -60,41 +63,72 @@ namespace Rago
                 return q;
             };
             mb.Sub(cloth).Patch(NU, ys.Length - 1, outer, c, true, false, 5f, 2f);
-            // rim piping
-            mb.Sub(strap).Patch(NU, 8, (u, v) =>
+            // rim: (3.76) open = a fat padded roll in the bag's own fabric; closed = thin piping under the drawn collar
+            float rimR = open ? 0.016f : 0.009f;
+            mb.Sub(open ? cloth : strap).Patch(NU, 8, (u, v) =>
             {
                 var r = outer(u, 7); var rad = new Vector3(r.x, 0, r.z).normalized; float ph = v / 8f * Mathf.PI * 2f;
-                return r + rad * (0.009f * Mathf.Cos(ph)) + Vector3.up * (0.009f * Mathf.Sin(ph));
-            }, dk, true);
+                float t = u / (float)NU * Mathf.PI * 2f;
+                float lump = open ? 1f + 0.12f * Mathf.Sin(t * 5f + 0.7f) : 1f;   // the padding bunches a little
+                return r + rad * (rimR * lump * (0.6f + 0.4f * Mathf.Cos(ph)) + (open ? rimR * 0.4f : 0f)) + Vector3.up * (rimR * lump * Mathf.Sin(ph));
+            }, open ? c2 : dk, true);
             if (open)
             {
-                // inside: dark liner, same shape inset by the wall, plus the floor
+                // inside: the same fabric in shadow, inset by the wall, with soft creases running down the walls; the floor
+                // sags in folds. Darker towards the bottom.
                 float ka = (a - BagWall) / a, kb = (b - BagWall) / b;
-                System.Func<int, int, Vector3> inner = (u, v) => { var q = outer(u, v + 3); q.x *= ka; q.z *= kb; return q; };
-                mb.Sub(cloth).Patch(NU, 4, inner, liner, true, true, 5f, 2f);
-                mb.Sub(cloth).Patch(NU, 1, (u, v) => v == 0 ? new Vector3(0, 0.002f, 0) : inner(u, 0) + Vector3.up * 0.002f, liner, true, true);
+                const int NV = 8;
+                System.Func<int, int, Vector3> inner = (u, v) =>
+                {
+                    float f = v / (float)NV;                                   // 0 = floor edge, 1 = rim
+                    float y = Mathf.Lerp(0f, H, f);
+                    float t = u / (float)NU * Mathf.PI * 2f;
+                    float s = Mathf.Lerp(0.99f, 1.0f, f);
+                    var q = Sq(t, a * s * ka, b * s * kb);
+                    if (q.z < 0) q.z *= 0.9f;
+                    // creases: a few long vertical folds plus a slack wave, strongest mid-wall
+                    float crease = 0.0055f * Mathf.Sin(t * 7f + 1.3f) * Mathf.Sin(f * Mathf.PI) + 0.003f * Mathf.Sin(t * 13f + f * 5f);
+                    q -= new Vector3(Mathf.Cos(t), 0, Mathf.Sin(t)) * crease;
+                    q.y = y;
+                    return q;
+                };
+                mb.Sub(cloth).Patch(NU, NV, inner, liner, true, true, 5f, 2f);
+                // floor: rings out from the middle, with a couple of slack folds
+                const int NR = 5;
+                mb.Sub(cloth).Patch(NU, NR, (u, v) =>
+                {
+                    float r = v / (float)NR; float t = u / (float)NU * Mathf.PI * 2f;
+                    var e = inner(u, 0);
+                    var q = new Vector3(e.x * r, 0, e.z * r);
+                    q.y = 0.002f + 0.006f * Mathf.Sin(r * Mathf.PI) * (0.6f + 0.4f * Mathf.Sin(t * 3f + 0.4f)) * (1f - r * 0.3f);
+                    return q;
+                }, linerLo, true, true);
             }
-            // cinch collar: open = loose and flared, closed = drawn tight under the flap
-            float ch = BagCollar;
-            float[] cy = { H, H + ch * 0.45f, H + ch };
-            float[] cs = open ? new[] { 0.96f, 0.99f, 1.03f } : new[] { 0.96f, 0.86f, 0.62f };
-            System.Func<int, int, Vector3> collar = (u, v) =>
+            // cinch collar: (3.76) open = rolled down into the padded rim (none showing, like a real opened bag);
+            // closed = drawn tight under the flap
+            if (!open)
             {
-                float t = u / (float)NU * Mathf.PI * 2f;
-                var q = Sq(t, a * cs[v], b * cs[v]);
-                if (q.z < 0) q.z *= 0.9f;
-                q += new Vector3(Mathf.Cos(t), 0, Mathf.Sin(t)) * ((0.003f + v * 0.004f) * Mathf.Sin(t * 14f + v));
-                q.y = cy[v];
-                return q;
-            };
-            mb.Sub(cloth).Patch(NU, 2, collar, c3, true, false, 5f, 1f);
-            mb.Sub(cloth).Patch(NU, 2, collar, liner, true, true, 5f, 1f);
-            mb.Sub(strap).Patch(NU, 6, (u, v) =>
-            {
-                var r = collar(u, 2); var rad = new Vector3(r.x, 0, r.z).normalized; float ph = v / 6f * Mathf.PI * 2f;
-                return r + rad * (0.0045f * Mathf.Cos(ph)) + Vector3.up * (0.0045f * Mathf.Sin(ph));
-            }, dk, true);
-            mb.Sub(strap).Box(collar(NU / 4, 2) + new Vector3(0.03f, -0.015f, 0.008f), new Vector3(0.018f, 0.028f, 0.014f), dk, 0.005f); // cord lock
+                float ch = BagCollar;
+                float[] cy = { H, H + ch * 0.45f, H + ch };
+                float[] cs = { 0.96f, 0.86f, 0.62f };
+                System.Func<int, int, Vector3> collar = (u, v) =>
+                {
+                    float t = u / (float)NU * Mathf.PI * 2f;
+                    var q = Sq(t, a * cs[v], b * cs[v]);
+                    if (q.z < 0) q.z *= 0.9f;
+                    q += new Vector3(Mathf.Cos(t), 0, Mathf.Sin(t)) * ((0.003f + v * 0.004f) * Mathf.Sin(t * 14f + v));
+                    q.y = cy[v];
+                    return q;
+                };
+                mb.Sub(cloth).Patch(NU, 2, collar, c3, true, false, 5f, 1f);
+                mb.Sub(cloth).Patch(NU, 2, collar, liner, true, true, 5f, 1f);
+                mb.Sub(strap).Patch(NU, 6, (u, v) =>
+                {
+                    var r = collar(u, 2); var rad = new Vector3(r.x, 0, r.z).normalized; float ph = v / 6f * Mathf.PI * 2f;
+                    return r + rad * (0.0045f * Mathf.Cos(ph)) + Vector3.up * (0.0045f * Mathf.Sin(ph));
+                }, dk, true);
+                mb.Sub(strap).Box(collar(NU / 4, 2) + new Vector3(0.03f, -0.015f, 0.008f), new Vector3(0.018f, 0.028f, 0.014f), dk, 0.005f); // cord lock
+            }
 
             // front pocket (pillow) with a zip, MOLLE rows on tactical bags
             float fz = b * 1.02f;

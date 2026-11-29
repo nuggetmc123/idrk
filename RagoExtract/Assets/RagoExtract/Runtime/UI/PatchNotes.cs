@@ -5,9 +5,16 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
+            ("3.76", "Trader jobs, ammo packs and new bags", new[] {
+                "TRADER JOBS: Viktor, Mara, Doc Hale and Silas each have their own line of 4 jobs, on a clipboard by their counter. Every job has a checklist (like \"Turn in 2 Tin Cans 0/2\", \"Open an air drop 0/1\", \"Sell a T2 Light Plate Carrier 0/1\") and pays cash, XP and sometimes gear.",
+                "Turn-in items: put them on the trader's red SELL tray and press HAND IN. Kills, headshots, bosses, air drops, extracts and sales count by themselves.",
+                "AMMO PACKS: when a player dies in a raid, most of their loose ammo drops in a canvas pouch on their body. Grab it to see exactly what's inside, then let go of it at your yellow AMMO pouch to take every round. The player who died keeps 40% of their ammo.",
+                "Raiders now have 100 health like players (heavies too - their armour is what makes them tough) and their bullets hit 30% softer.",
+                "Backpacks redone: open them and you look into a deep, soft fabric compartment with a padded rim, like a real rucksack. The Daypack and Assault Pack are tan now.",
+                "Moderators: bans (1 hour up to permanent), wipes and kicks happen straight away. A kick sends the player home from the Market or a raid.",
+            }),
             ("3.75", "Moderators: instant 1-day ban + kick", new[] {
                 "Moderators can now BAN someone for 1 day, and KICK someone from the Market, straight from the MOD tab - no waiting for the owner to approve it.",
-                "Longer bans (7 / 30 days / permanent), UNBAN and WIPE still go to the owner to approve.",
             }),
             ("3.74", "New gun: VAL Spectre", new[] {
                 "NEW GUN - THE VAL SPECTRE: an integrally-suppressed 9x39mm rifle (the real AS VAL). Heavy subsonic rounds - it's quiet, has almost no muzzle flash, and hits hard up close with good armour penetration. 20-round mags, full-auto. Rare: look for it in weapon cases and on the black market.",

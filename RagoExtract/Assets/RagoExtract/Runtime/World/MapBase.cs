@@ -1406,6 +1406,7 @@ namespace Rago
             if (opened) return;
             opened = true;
             if (tell && !local && NetGame.Live) NetGame.I.CrateOpened(index);
+            if (tell && kind == Kind.AirDrop) TraderQuests.Report(TraderQuests.Obj.AirDrop);   // (3.76) we opened it ourselves
             Sfx.Play(kind == Kind.Safe ? Synth.SlideBack() : Synth.Grab(1), transform.position, 0.6f, kind == Kind.Safe ? 0.6f : 0.8f, 1f, 10f);
             foreach (var s in _box.slots) s.enabled = true;
             var rng = new Rng(_map.Seed * 7349 + index * 131);

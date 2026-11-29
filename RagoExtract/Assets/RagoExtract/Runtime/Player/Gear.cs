@@ -653,7 +653,8 @@ namespace Rago
             bp._lid = new GameObject("Flap").transform;
             bp._lid.SetParent(go.transform, false);
             var hinge = ArmorBuilder.BagHinge(d);
-            bp._lid.localPosition = new Vector3(hinge.x, hinge.y, -hinge.z);
+            // (3.76) the open bag has no collar any more (it's rolled into the padded rim): hinge the flap on the rim
+            bp._lid.localPosition = new Vector3(hinge.x, d.inner.y + 0.012f, -hinge.z);
             bp._lid.localRotation = Quaternion.Euler(0, 180f, 0);
             ArmorBuilder.BagFlap(d).Build("FlapMesh", bp._lid, ArmorBuilder.BagMats);
             // colliders on the walls only, so your hand can reach in and grab what's inside

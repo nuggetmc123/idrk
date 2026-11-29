@@ -27,7 +27,8 @@ namespace Rago.Relay
         // Search: callsigns starting with / containing some text (as you type). Shop*: the black market, kept on the
         // server so shops stay open while their owner is offline.
         // EventReq: a moderator starts (kind, minutes) or stops (kind 0) a LIVE EVENT for everyone on the server
-        // ModReq: a moderator asks for a ban / unban / wipe / Market kick (the owner approves it on the web panel)
+        // ModReq: a moderator bans (hours, 0 = permanent) / unbans / wipes / kicks a player - (3.76) the server applies it
+        // straight away (no owner approval) and answers with ModReply
         // server -> game
         public const byte Welcome = 101, Joined = 102, JoinFail = 103, DataIn = 104, Props = 105, Rooms = 106, WhisperIn = 107, NoSuch = 108,
                           Host = 109, Pong = 110, PeerJoin = 111, PeerLeft = 112, Online = 113, FastIn = 114, Bye = 115,

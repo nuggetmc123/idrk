@@ -110,6 +110,10 @@ namespace Rago
             if (Profile.Current != null) Profile.Current.kills++;
             int xp = (n.IsBoss ? Levels.BossXp : Levels.KillXp) + (n.KillerHeadshot ? Levels.HeadshotXp : 0);
             Levels.Award(xp, (n.IsBoss ? "boss killed" : "kill") + (n.KillerHeadshot ? " - HEADSHOT" : ""));
+            // (3.76) trader quest lines
+            TraderQuests.Report(TraderQuests.Obj.Kill);
+            if (n.KillerHeadshot) TraderQuests.Report(TraderQuests.Obj.Headshot);
+            if (n.IsBoss) TraderQuests.Report(TraderQuests.Obj.Boss);
         }
 
         public Npc Get(int id) => _byId.TryGetValue(id, out var n) ? n : null;
