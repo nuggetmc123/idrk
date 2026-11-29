@@ -99,8 +99,9 @@ namespace Rago
         static int _wallMask = 0;
         /// <summary>All bullet damage x this (players and raiders alike): fights last longer (2.57: was 1).</summary>
         public const float DamageScale = 0.65f;
-        /// <summary>(3.76) Raiders' bullets (shooter id 1000+) hit for this much less on top of DamageScale.</summary>
-        public const float RaiderDamageScale = 0.7f;
+        /// <summary>(3.76) Raiders' and bosses' bullets (shooter id 1000+): the damage is their gun's, worked out exactly like a
+        /// player's shot with that gun (falloff, hit zone, armour), then x this.</summary>
+        public const float RaiderDamageScale = 0.6f;
 
         /// <summary>World geometry only (not items, hands, bodies or players).</summary>
         public static int WallMask

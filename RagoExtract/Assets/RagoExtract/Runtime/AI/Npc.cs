@@ -94,9 +94,10 @@ namespace Rago
             n.Heavy = heavy;
             n.BossName = boss;
             n.DisplayName = boss ?? HumanRig.ScavName(seed);
-            // (3.76) every raider has 100 HP like a player (heavies too - their armour is what makes them tough, and it
-            // works exactly like a player's: ArmorDef.Reduction in TakeHit); a boss soaks up a magazine or two
-            n.MaxHealth = n.Health = boss != null ? 1400 : 100;
+            // (3.76) every raider AND boss has 100 HP, exactly like a player: what makes heavies and bosses tough is the armour
+            // they wear, which works the same as a player's (ArmorDef.Reduction in TakeHit) - a boss is as hard to kill as a
+            // player wearing that boss's helmet and vest
+            n.MaxHealth = n.Health = 100;
             n.Rig = HumanRig.Build(boss != null ? BossOutfit(boss) : heavy ? Outfit.RaiderHeavy : Outfit.Raider, seed, go.transform);
             HumanRig.NameTape(n.Rig, boss != null ? boss.Replace("The ", "") : HumanRig.ScavName(seed));   // name on the chest
             foreach (var c in n.Rig.colliders)

@@ -797,6 +797,32 @@ namespace Rago
             // (like a real bag). Only if it really can't sit like that does the bag find it the nearest spot that works.
             if (!(worldPos.HasValue && PlaceAsHeld(it, lp, cur, out rot, out sc, out size, out x, out z, out bottom))
                 && !FindSpot(it, new Vector2(lp.x, lp.z), cur, null, out rot, out sc, out size, out x, out z, out bottom)) return false;
+            Place(it, rot, sc, size, x, z, bottom, sound);
+            return true;
+        }
+
+        /// <summary>(3.76 dupe fix) Something that was saved INSIDE this bag always goes back in, even when the packing can't
+        /// find it a proper spot this time (the bag rebuilt on another player's machine, or loaded from a save, packs things
+        /// in a different order than the hand that put them there). It used to fall out onto the ground as a NEW shared item
+        /// while the bag's owner still had it inside - a copy for everyone. Now it's shrunk to the bag's footprint and laid
+        /// on top of whatever's there (it may poke out of the mouth).</summary>
+        void ForcePlace(Item it)
+        {
+            var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
+            Quaternion rot = Quaternion.identity; float sc = 1f; Vector3 size = b; float best = -1f;
+            foreach (var q in Orient)
+            {
+                Vector3 e = Abs(q * b);
+                float s = Mathf.Min(1f, In.x / e.x, In.z / e.z);
+                float score = s * 10f - e.y * s;   // biggest it can stay, lying as flat as it can
+                if (score > best) { best = score; rot = q; sc = s; size = e * s; }
+            }
+            float bottom = BaseAt(0f, 0f, size, null);
+            Place(it, rot, sc, size, 0f, 0f, bottom, false);
+        }
+
+        void Place(Item it, Quaternion rot, float sc, Vector3 size, float x, float z, float bottom, bool sound)
+        {
             var sgo = new GameObject("In_" + it.name);
             sgo.transform.SetParent(_space, false);
             var sl = sgo.AddComponent<Slot>();
@@ -811,7 +837,6 @@ namespace Rago
             sl.onChanged = s => { if (s.item == null) OnTakenOut(st); };
             if (sound) Sfx.Play(Synth.Grab(2), transform.position, 0.4f, 0.8f, 0.5f, 6f);
             ContentsChanged();
-            return true;
         }
 
         // (3.57) a bag dropped in a raid / the Market is shared with the other players (it used to be invisible to them):
@@ -916,8 +941,13 @@ namespace Rago
             foreach (var d in items) { var it = ItemFactory.Spawn(d, transform.position + Vector3.up * 0.3f, transform.rotation); if (it != null) spawned.Add(it); }
             spawned.Sort((a, b) => (b.localBounds.size.x * b.localBounds.size.y * b.localBounds.size.z).CompareTo(a.localBounds.size.x * a.localBounds.size.y * a.localBounds.size.z));
             _filling = true;
+            // (3.76 dupe fix) nothing that was in the bag ever falls out of it here: dropping it made a second, shared copy
             foreach (var it in spawned)
-                if (!AddAt(it, null, false)) { if (_netApplying) Destroy(it.gameObject); else it.Drop(Vector3.zero, Vector3.zero); } // doesn't fit: falls out (a copy from the network just goes)
+                if (!AddAt(it, null, false))
+                {
+                    if (it is Backpack || it.rb == null) { it.Consumed = true; Destroy(it.gameObject); continue; }   // can't go inside a bag at all (never saved in one)
+                    ForcePlace(it);
+                }
             _filling = false;
         }
 
