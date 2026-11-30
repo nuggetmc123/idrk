@@ -312,6 +312,17 @@ namespace Rago
             var me = Profile.Current;
             if (me == null) { _cloudSynced = true; return; }
             Profile cloud = has && blob != null && blob.Length > 0 ? Profile.FromSealed(blob) : null;
+            // (3.77) sent while we're playing (not the fetch on connect): the server's anti-cheat put a number back. Take just
+            // those numbers - reloading the whole profile sent you to your bunker in the middle of the Market or a sale
+            if (_cloudSynced && cloud != null)
+            {
+                // (taken even if we've saved again since - otherwise the next upload carries the old numbers and is caught again)
+                Log("the server corrected this save (money $" + me.money + " -> $" + cloud.money + ")", true);
+                me.money = cloud.money; me.xp = cloud.xp; me.raids = cloud.raids; me.extracts = cloud.extracts; me.kills = cloud.kills;
+                me.cloudRev = Mathf.Max(me.cloudRev, cloud.cloudRev);
+                try { me.SaveLocalOnly(); } catch { }
+                return;
+            }
             // (3.76) a profile converted from an old plain-text save never beats the server's copy
             if (cloud != null && (cloud.cloudRev > me.cloudRev || me.fromPlainText))
             {

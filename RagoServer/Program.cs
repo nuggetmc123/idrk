@@ -39,6 +39,7 @@ namespace RagoServer
             public readonly List<Client> Members = new List<Client>();
             public readonly Dictionary<string, string> Props = new Dictionary<string, string>();
             public long TrustedAskT;   // (3.76) a moderator / test account asked the host to spawn a raider (ms tick)
+            public int GameNpcSpawns;  // (3.77) raiders the game spawned itself (air drop: The Courier + 2 guards) - allowed up to AirDropNpcCap
         }
 
         static readonly object Lock = new object();

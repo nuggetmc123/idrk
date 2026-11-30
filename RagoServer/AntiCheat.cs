@@ -58,6 +58,16 @@ namespace RagoServer
                     T = L(13), Credit = L(14), Strikes = (int)L(15), Frozen = f[16] == "1", Last = f[17], LastT = f.Length > 18 ? L(18) : 0
                 };
             }
+            // (3.77) one-time amnesty: air drops gave everyone false "spawned a raider" strikes, and 3 strikes froze their
+            // money (selling paid nothing, the save was put back and they were sent to the bunker). Clear them all, once.
+            if (!Lines("ac_amnesty.txt").Any(f => f.Length > 0 && f[0] == "3.77"))
+            {
+                int n = 0;
+                foreach (var l in Ledgers.Values) if (l.Strikes > 0 || l.Frozen) { l.Strikes = 0; l.Frozen = false; l.BudMoney = MoneyBurst; l.Last = "cleared (3.77: air drop false strikes)"; l.LastT = Now; n++; }
+                Save("ac_amnesty.txt", new[] { "3.77" });
+                if (n > 0) { _ledgersDirty = true; SaveLedgers(); }
+                Log("anti-cheat: cleared the strikes of " + n + " player(s) (air drop false positives)");
+            }
         }
 
         static void SaveLedgers()
@@ -291,6 +301,7 @@ namespace RagoServer
         // [2][len lo][len hi][msg type][...]... (channel 1 = system text, passed on). Msg types are NetGame.Msg.
         const byte MsgItemSpawned = 7, MsgHidden = 18, MsgNpcSpawnAsk = 19, MsgNpcSpawned = 20, MsgCartSpawn = 31;
         const int ItemsPerMinFlag = 150, ItemsPerMinMax = 300;
+        const int AirDropNpcCap = 15;   // 3 per air drop: the random one plus a few radio calls
 
         static bool Trusted(Client c) => !string.IsNullOrEmpty(c.Key) && (Mods.ContainsKey(c.Key) || IsDev(c.Key));
 
@@ -317,7 +328,15 @@ namespace RagoServer
                     case MsgNpcSpawned:
                         // a raider spawned by a tester tool: fine from a moderator / test account, or from the raid's host
                         // straight after one of them asked it to
-                        if (!trusted && !(c.Room != null && c.Room.Host == c && Environment.TickCount64 - c.Room.TrustedAskT < 10000)) bad = "spawned a raider (tester tool)";
+                        // (3.77) or by the game itself: an air drop lands with The Courier and two guards, spawned by one player
+                        // for everyone. That used to count as the tester tool - a strike each, kicked to the bunker on the third,
+                        // and after 3 strikes the player's money was frozen (selling paid nothing and reset them). A raid gets
+                        // AirDropNpcCap of these (a few drops' worth); only past that is it the cheat.
+                        if (!trusted && !(c.Room != null && c.Room.Host == c && Environment.TickCount64 - c.Room.TrustedAskT < 10000))
+                        {
+                            if (c.Room != null && c.Room.GameNpcSpawns < AirDropNpcCap) c.Room.GameNpcSpawns++;
+                            else bad = "spawned a raider (tester tool)";
+                        }
                         break;
                     case MsgCartSpawn:
                         if (!trusted) bad = "spawned a vehicle (tester tool)";
