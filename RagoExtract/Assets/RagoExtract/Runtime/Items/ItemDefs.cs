@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Rago
@@ -520,6 +520,13 @@ namespace Rago
             M("val_necklace", "Ruby Necklace", ItemKind.Valuable, E, 11000, 43, new Color(1f, 0.78f, 0.3f), "A fine gold chain with a big cut ruby. Somebody's going to miss this.");
             M("val_goldskull", "Golden Skull", ItemKind.Valuable, E, 14000, 46, new Color(1f, 0.76f, 0.22f), "A solid gold skull with ruby eyes. Creepy. Priceless.");
             M("val_egg", "Jeweled Egg", ItemKind.Valuable, V, 32000, 47, new Color(0.08f, 0.16f, 0.6f), "Vault-only. A blue enamel egg banded in gold and studded with rubies and emeralds. One of a kind.");
+            // (3.76) the expensive tier: Epic ones in safes, vaults and air drops; Vault ones only in vaults and air drops
+            M("val_emerald", "Giant Emerald", ItemKind.Valuable, E, 17000, 51, new Color(0.05f, 0.75f, 0.35f), "A step-cut emerald the size of a walnut. A buyer's dream.");
+            M("val_bonds", "Briefcase of Bearer Bonds", ItemKind.Valuable, E, 20000, 54, new Color(0.75f, 0.77f, 0.8f), "An aluminium case stuffed with bearer bonds. Whoever holds them, owns them.");
+            M("val_platinum", "Platinum Bar", ItemKind.Valuable, V, 22000, 50, new Color(0.88f, 0.9f, 0.93f), "Vault-only. A bar of pure platinum - worth more than gold.");
+            M("val_tiara", "Diamond Tiara", ItemKind.Valuable, V, 28000, 52, new Color(0.9f, 0.92f, 0.96f), "Vault-only. A silver tiara set with diamonds, a huge one in the middle. Fit for a queen.");
+            M("val_mask", "Golden Death Mask", ItemKind.Valuable, V, 40000, 53, new Color(1f, 0.78f, 0.25f), "Vault-only. An ancient king's gold burial mask, striped with lapis. Priceless - almost.");
+            M("val_meteorite", "Glowing Meteorite", ItemKind.Valuable, V, 50000, 55, new Color(0.12f, 0.11f, 0.13f), "Vault-only. A lump of space iron split by glowing violet cracks. The most valuable thing you can carry out.");
             M("val_ring", "Silver Ring", ItemKind.Valuable, U, 1100, 16, new Color(0.85f, 0.85f, 0.9f), "Engraved. Not yours.");
             M("val_laptop", "Rugged Laptop", ItemKind.Valuable, R, 6500, 17, new Color(0.25f, 0.27f, 0.25f), "Field laptop full of data.");
             M("val_idol", "Gold Idol", ItemKind.Valuable, E, 16000, 18, new Color(1f, 0.75f, 0.25f), "A small golden statue. Huge payday.");
@@ -549,16 +556,17 @@ namespace Rago
             T(4, "vest_heavy", "T4 Heavy Plate Carrier", ArmorSlot.Vest, R, 6000, olive, blk, "Tier 4. Thick plates, side plates, shoulder armour and a collar.");
             T(5, "vest_assault", "T5 Assault Armor", ArmorSlot.Vest, E, 9800, blk, gray, "Tier 5. Full torso coverage: groin flap, layered shoulder armour and a throat guard.");
             // boss-only armour (worn by the map bosses, dropped when they die)
-            A("boss_helm_courier", "Courier's Steel Pot", ArmorSlot.Helmet, 0.55f, 1, Rarity.Boss, 14000, new Color(0.16f, 0.16f, 0.18f), new Color(0.45f, 0.08f, 0.08f), "Boss-only (The Courier, air drops). Charcoal steel helmet with a red band.");
-            A("boss_vest_courier", "Courier's Drop Rig", ArmorSlot.Vest, 0.6f, 3, Rarity.Boss, 17000, new Color(0.16f, 0.16f, 0.18f), new Color(0.45f, 0.08f, 0.08f), "Boss-only (The Courier, air drops). Heavy charcoal plate carrier.");
-            A("boss_helm_kessler", "Kessler's Hazard Visor", ArmorSlot.Helmet, 0.55f, 3, Rarity.Boss, 14000, new Color(0.85f, 0.86f, 0.84f), new Color(0.75f, 0.12f, 0.1f), "Boss-only. A lab-white visor helmet with a red cross.");
-            A("boss_vest_kessler", "Kessler's Lab Plate", ArmorSlot.Vest, 0.58f, 3, Rarity.Boss, 16000, new Color(0.85f, 0.86f, 0.84f), new Color(0.75f, 0.12f, 0.1f), "Boss-only. White full-torso plates.");
-            A("boss_helm_harbor", "Harbormaster's Dive Helm", ArmorSlot.Helmet, 0.6f, 4, Rarity.Boss, 15000, new Color(0.62f, 0.3f, 0.12f), new Color(0.8f, 0.62f, 0.3f), "Boss-only. A rust-orange full-face helm with brass trim.");
-            A("boss_vest_harbor", "Harbormaster's Deck Armor", ArmorSlot.Vest, 0.55f, 2, Rarity.Boss, 15000, new Color(0.7f, 0.32f, 0.1f), new Color(0.15f, 0.15f, 0.16f), "Boss-only. Heavy orange plates and shoulder guards.");
-            A("boss_helm_warden", "Warden's Ranger Helmet", ArmorSlot.Helmet, 0.5f, 1, V, 12000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Vault find (The Warden is gone). Forest-green helmet with ear protection.");
-            A("boss_vest_warden", "Warden's Field Rig", ArmorSlot.Vest, 0.55f, 1, V, 13000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Vault find (The Warden is gone). Green plate carrier, light and quiet.");
-            A("boss_helm_banker", "Banker's Gilded Helmet", ArmorSlot.Helmet, 0.55f, 2, V, 16000, new Color(0.1f, 0.1f, 0.11f), new Color(0.9f, 0.7f, 0.2f), "Vault find (The Banker is gone). Black high-cut helmet with gold rails.");
-            A("boss_vest_banker", "Banker's Gold Plate", ArmorSlot.Vest, 0.6f, 3, V, 20000, new Color(0.88f, 0.68f, 0.22f), new Color(0.1f, 0.1f, 0.11f), "Vault find (The Banker is gone). Gold-plated assault armour. Very subtle.");
+            // (3.76) BOSS ARMOUR beats T6: protection 0.70-0.75 = armour class 7.0-7.5 (T6 is 6.5). AP rounds and the big sniper calibres still get through
+            A("boss_helm_courier", "Courier's Steel Pot", ArmorSlot.Helmet, 0.72f, 1, Rarity.Boss, 14000, new Color(0.16f, 0.16f, 0.18f), new Color(0.45f, 0.08f, 0.08f), "Boss-only (The Courier, air drops). Charcoal steel helmet with a red band.");
+            A("boss_vest_courier", "Courier's Drop Rig", ArmorSlot.Vest, 0.74f, 3, Rarity.Boss, 17000, new Color(0.16f, 0.16f, 0.18f), new Color(0.45f, 0.08f, 0.08f), "Boss-only (The Courier, air drops). Heavy charcoal plate carrier.");
+            A("boss_helm_kessler", "Kessler's Hazard Visor", ArmorSlot.Helmet, 0.72f, 3, Rarity.Boss, 14000, new Color(0.85f, 0.86f, 0.84f), new Color(0.75f, 0.12f, 0.1f), "Boss-only. A lab-white visor helmet with a red cross.");
+            A("boss_vest_kessler", "Kessler's Lab Plate", ArmorSlot.Vest, 0.73f, 3, Rarity.Boss, 16000, new Color(0.85f, 0.86f, 0.84f), new Color(0.75f, 0.12f, 0.1f), "Boss-only. White full-torso plates.");
+            A("boss_helm_harbor", "Harbormaster's Dive Helm", ArmorSlot.Helmet, 0.75f, 4, Rarity.Boss, 15000, new Color(0.62f, 0.3f, 0.12f), new Color(0.8f, 0.62f, 0.3f), "Boss-only. A rust-orange full-face helm with brass trim.");
+            A("boss_vest_harbor", "Harbormaster's Deck Armor", ArmorSlot.Vest, 0.72f, 2, Rarity.Boss, 15000, new Color(0.7f, 0.32f, 0.1f), new Color(0.15f, 0.15f, 0.16f), "Boss-only. Heavy orange plates and shoulder guards.");
+            A("boss_helm_warden", "Warden's Ranger Helmet", ArmorSlot.Helmet, 0.70f, 1, V, 12000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Vault find (The Warden is gone). Forest-green helmet with ear protection.");
+            A("boss_vest_warden", "Warden's Field Rig", ArmorSlot.Vest, 0.71f, 1, V, 13000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Vault find (The Warden is gone). Green plate carrier, light and quiet.");
+            A("boss_helm_banker", "Banker's Gilded Helmet", ArmorSlot.Helmet, 0.72f, 2, V, 16000, new Color(0.1f, 0.1f, 0.11f), new Color(0.9f, 0.7f, 0.2f), "Vault find (The Banker is gone). Black high-cut helmet with gold rails.");
+            A("boss_vest_banker", "Banker's Gold Plate", ArmorSlot.Vest, 0.75f, 3, V, 20000, new Color(0.88f, 0.68f, 0.22f), new Color(0.1f, 0.1f, 0.11f), "Vault find (The Banker is gone). Gold-plated assault armour. Very subtle.");
             T(6, "vest_jugg", "T6 Titan Juggernaut Armor", ArmorSlot.Vest, V, 18000, blk, gold, "Tier 6 - vault-only. A massive layered shell with huge pauldrons. Walk through gunfire.");
 
             // ---------------- BACKPACKS (bigger = more loot out of the raid)

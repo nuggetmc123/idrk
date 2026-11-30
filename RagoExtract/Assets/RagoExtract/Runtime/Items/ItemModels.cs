@@ -21,7 +21,7 @@ namespace Rago
             var m1 = Mats.Lit("item_metal", w, 0.9f, 0.7f, Mats.Metal, null, 0.1f, 0.2f);
             var m2 = Mats.Lit("item_cloth", w, 0f, 0.2f, Mats.Fabric, Mats.FabricN, 0.2f, 0f);
             var m3 = Mats.Lit("item_gloss", w, 0.1f, 0.92f, null, null, 0.02f, 0.02f);
-            bool gold = d.kind == ItemKind.Valuable && (d.shape == 6 || d.shape == 0 || d.shape == 18 || d.shape == 19 || d.shape == 33 || d.shape == 36 || d.shape == 38 || d.shape == 41 || d.shape == 42 || d.shape == 43 || d.shape == 45 || d.shape == 46 || d.shape == 47 || d.shape == 48);   // 42-48: (3.76) the new gold valuables   // 33: the operator figurine's gold armour trim; 41: the owner's crown and hammer
+            bool gold = d.kind == ItemKind.Valuable && (d.shape == 6 || d.shape == 0 || d.shape == 18 || d.shape == 19 || d.shape == 33 || d.shape == 36 || d.shape == 38 || d.shape == 41 || d.shape == 42 || d.shape == 43 || d.shape == 45 || d.shape == 46 || d.shape == 47 || d.shape == 48 || d.shape == 53);   // 42-48, 53: (3.76) the new gold valuables   // 33: the operator figurine's gold armour trim; 41: the owner's crown and hammer
             if (gold) m1 = Mats.Gold;
             if (d.kind == ItemKind.Valuable && d.shape == 7) m1 = Mats.Unlit("diamond", new Color(0.5f, 0.85f, 1f, 0.85f));
             if (d.kind == ItemKind.Valuable && d.shape == 36)   // the OLIVER kicks: glowing mint stripe, gold bolt and purple piping
@@ -34,7 +34,7 @@ namespace Rago
                     Mats.Lit("item_glow_purple", new Color(0.75f, 0.45f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(0.9f, 0.4f, 1.6f)),
                     Mats.Lit("item_glow_violet", new Color(0.8f, 0.5f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(1.5f, 0.55f, 2.6f)),
                     Mats.Lit("item_chrome", w, 1f, 0.95f, Mats.Metal, null, 0f, 0.05f) };
-            if (d.kind == ItemKind.Valuable && (d.shape == 32 || d.shape == 33 || d.shape == 40 || d.shape == 41))   // the streamer figurines: their display base's LED ring glows
+            if (d.kind == ItemKind.Valuable && (d.shape == 32 || d.shape == 33 || d.shape == 40 || d.shape == 41 || d.shape == 55))   // the streamer figurines: their display base's LED ring glows; (3.76) the meteorite's cracks
                 return new[] { m0, m1, m2, m3, Mats.Lit("item_glow_purple", new Color(0.75f, 0.45f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(0.9f, 0.4f, 1.6f)) };
             return new[] { m0, m1, m2, m3 };
         }
@@ -1327,6 +1327,89 @@ namespace Rago
                     foreach (var bp in new[] { new Vector2(0.018f, -0.022f), new Vector2(0.03f, -0.016f) }) mb.Sub(3).Cyl(new Vector3(bp.x, bp.y, 0.014f), new Vector3(bp.x, bp.y, 0.0175f), 0.0055f, 0.0055f, 14, new Color(0.7f, 0.1f, 0.25f));
                     for (int i = 0; i < 2; i++) mb.Sub(0).Box(new Vector3(-0.006f + i * 0.012f, -0.046f, 0.0142f), new Vector3(0.009f, 0.0025f, 0.001f), new Color(0.4f, 0.4f, 0.42f), 0.001f, 1, Quaternion.Euler(0, 0, 25f));   // start / select
                     for (int i = 0; i < 5; i++) mb.Sub(0).Box(new Vector3(0.022f + i * 0.004f, -0.058f + i * 0.002f, 0.0142f), new Vector3(0.0015f, 0.014f, 0.001f), new Color(0.4f, 0.4f, 0.42f), 0.0005f, 1, Quaternion.Euler(0, 0, 30f));   // speaker slots
+                    break;
+                }
+                case 50: // (3.76) platinum bar: a bright silver-white ingot, bevelled, with a stamped panel
+                {
+                    var plat = new Color(0.88f, 0.9f, 0.93f);
+                    mb.Sub(1).Extrude(new List<Vector2> { new Vector2(-0.075f, 0f), new Vector2(0.075f, 0f), new Vector2(0.062f, 0.032f), new Vector2(-0.062f, 0.032f) }, 0.05f, plat, 0.004f);
+                    mb.Sub(1).Box(new Vector3(0, 0.0325f, 0), new Vector3(0.07f, 0.0012f, 0.028f), plat * 0.9f, 0.0006f);   // the stamped panel
+                    mb.Sub(0).Box(new Vector3(0, 0.0335f, -0.006f), new Vector3(0.05f, 0.0008f, 0.004f), new Color(0.35f, 0.36f, 0.4f), 0f);   // stamp lines
+                    mb.Sub(0).Box(new Vector3(0, 0.0335f, 0.004f), new Vector3(0.036f, 0.0008f, 0.003f), new Color(0.35f, 0.36f, 0.4f), 0f);
+                    break;
+                }
+                case 51: // (3.76) giant emerald: a big step-cut green gem on its side
+                {
+                    var em = new Color(0.05f, 0.75f, 0.35f);
+                    mb.Sub(3).Cyl(new Vector3(0, 0, 0), new Vector3(0, 0.018f, 0), 0.036f, 0.026f, 8, em);   // crown
+                    mb.Sub(3).Cyl(new Vector3(0, -0.032f, 0), new Vector3(0, 0, 0), 0.004f, 0.036f, 8, em * 0.8f);   // pavilion
+                    mb.Sub(3).Cyl(new Vector3(0, 0.018f, 0), new Vector3(0, 0.0185f, 0), 0.026f, 0.026f, 8, Color.Lerp(em, Color.white, 0.3f));   // the table
+                    break;
+                }
+                case 52: // (3.76) diamond tiara: a silver band with five rising points, set with diamonds, a big one in the middle
+                {
+                    var silver = new Color(0.9f, 0.92f, 0.96f); var dia = new Color(0.75f, 0.92f, 1f);
+                    for (int i = 0; i < 24; i++)
+                    {
+                        float a0 = Mathf.Lerp(-120f, 120f, i / 24f) * Mathf.Deg2Rad, a1 = Mathf.Lerp(-120f, 120f, (i + 1) / 24f) * Mathf.Deg2Rad;
+                        mb.Sub(1).Capsule(new Vector3(Mathf.Sin(a0) * 0.07f, 0, Mathf.Cos(a0) * 0.07f), new Vector3(Mathf.Sin(a1) * 0.07f, 0, Mathf.Cos(a1) * 0.07f), 0.004f, 8, silver);
+                    }
+                    for (int k = -2; k <= 2; k++)
+                    {
+                        float a = k * 28f * Mathf.Deg2Rad, h = k == 0 ? 0.05f : Mathf.Abs(k) == 1 ? 0.034f : 0.022f;
+                        var bp = new Vector3(Mathf.Sin(a) * 0.07f, 0, Mathf.Cos(a) * 0.07f);
+                        foreach (float sx in new[] { -1f, 1f }) { var side = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a)) * 0.012f * sx; mb.Sub(1).Capsule(bp + side, bp + Vector3.up * h, 0.0025f, 6, silver); }
+                        mb.Sub(3).Sphere(bp + Vector3.up * (h + 0.004f), Vector3.one * (k == 0 ? 0.009f : 0.0055f), 10, dia);
+                        mb.Sub(3).Sphere(bp + Vector3.up * (h * 0.45f), Vector3.one * 0.004f, 8, dia);
+                    }
+                    break;
+                }
+                case 53: // (3.76) golden death mask: a pharaoh-style gold face with blue stripes, dark-lined eyes and a braided beard
+                {
+                    Color gold = new Color(1f, 0.78f, 0.25f), lapis = new Color(0.1f, 0.2f, 0.65f);
+                    mb.Sub(1).Sphere(new Vector3(0, 0.02f, 0), new Vector3(0.05f, 0.065f, 0.035f), 22, gold, 0.5f, 1f);   // the face (front half)
+                    for (int i = 0; i < 6; i++)   // the striped headdress falling either side
+                        foreach (float sx in new[] { -1f, 1f })
+                            mb.Sub(i % 2 == 0 ? 1 : 3).Box(new Vector3(sx * (0.058f + i * 0.0015f), 0.03f - i * 0.012f, -0.005f), new Vector3(0.022f, 0.012f, 0.03f), i % 2 == 0 ? gold : lapis, 0.002f, 1, Quaternion.Euler(0, 0, sx * -8f));
+                    mb.Sub(1).Box(new Vector3(0, 0.082f, -0.005f), new Vector3(0.11f, 0.02f, 0.04f), gold, 0.006f, 2);   // brow band
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        mb.Sub(0).Sphere(new Vector3(sx * 0.018f, 0.035f, 0.032f), new Vector3(0.011f, 0.006f, 0.003f), 12, Color.white);
+                        mb.Sub(0).Sphere(new Vector3(sx * 0.018f, 0.035f, 0.034f), new Vector3(0.004f, 0.004f, 0.002f), 10, Black);
+                        mb.Sub(3).Box(new Vector3(sx * 0.028f, 0.033f, 0.031f), new Vector3(0.012f, 0.002f, 0.002f), lapis, 0f, 1, Quaternion.Euler(0, 0, sx * -10f));   // kohl lines
+                    }
+                    mb.Sub(1).Box(new Vector3(0, 0.02f, 0.036f), new Vector3(0.008f, 0.02f, 0.008f), gold, 0.003f);   // nose
+                    mb.Sub(3).Box(new Vector3(0, 0.0f, 0.033f), new Vector3(0.018f, 0.003f, 0.003f), new Color(0.6f, 0.2f, 0.15f), 0.001f);   // lips
+                    for (int i = 0; i < 4; i++) mb.Sub(i % 2 == 0 ? 1 : 3).Box(new Vector3(0, -0.03f - i * 0.01f, 0.02f), new Vector3(0.012f, 0.009f, 0.01f), i % 2 == 0 ? gold : lapis, 0.002f);   // braided beard
+                    break;
+                }
+                case 54: // (3.76) briefcase of bearer bonds: a silver aluminium case, a black handle, two latches - and a bond sticking out
+                {
+                    var alu = new Color(0.75f, 0.77f, 0.8f);
+                    mb.Sub(1).Box(Vector3.zero, new Vector3(0.24f, 0.17f, 0.06f), alu, 0.008f, 2);
+                    for (int i = 0; i < 2; i++) mb.Sub(1).Box(new Vector3(0, -0.04f + i * 0.08f, 0.0305f), new Vector3(0.235f, 0.004f, 0.002f), alu * 0.85f, 0.001f);   // ribs
+                    mb.Sub(0).Box(new Vector3(0, 0.098f, 0), new Vector3(0.07f, 0.016f, 0.02f), Black, 0.007f);   // handle
+                    foreach (float sx in new[] { -1f, 1f }) { mb.Sub(0).Box(new Vector3(sx * 0.03f, 0.091f, 0), new Vector3(0.012f, 0.016f, 0.016f), Black, 0.003f); mb.Sub(1).Box(new Vector3(sx * 0.075f, 0.075f, 0.031f), new Vector3(0.022f, 0.012f, 0.006f), Steel, 0.002f); }   // latches
+                    mb.Sub(2).Box(new Vector3(0.06f, 0.09f, -0.006f), new Vector3(0.09f, 0.04f, 0.002f), new Color(0.85f, 0.88f, 0.75f), 0f, 1, Quaternion.Euler(0, 0, 12f));   // a bond poking out of the lid
+                    mb.Sub(0).Box(new Vector3(0.06f, 0.097f, -0.0045f), new Vector3(0.05f, 0.004f, 0.0008f), new Color(0.15f, 0.4f, 0.2f), 0f, 1, Quaternion.Euler(0, 0, 12f));
+                    break;
+                }
+                case 55: // (3.76) GLOWING METEORITE: a lumpy black-iron rock split by glowing violet cracks
+                {
+                    var rock = new Color(0.12f, 0.11f, 0.13f);
+                    var rnd = new System.Random(55);
+                    mb.Sub(0).Sphere(Vector3.zero, new Vector3(0.05f, 0.042f, 0.046f), 16, rock);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        var dir = new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f).normalized;
+                        mb.Sub(0).Sphere(Vector3.Scale(dir, new Vector3(0.04f, 0.032f, 0.036f)), Vector3.one * (0.018f + (float)rnd.NextDouble() * 0.014f), 10, rock * (0.9f + (float)rnd.NextDouble() * 0.3f));
+                    }
+                    for (int i = 0; i < 14; i++)   // the glowing cracks, on the surface
+                    {
+                        float a = (float)rnd.NextDouble() * Mathf.PI * 2f, b = ((float)rnd.NextDouble() - 0.5f) * 2.4f;
+                        Vector3 P(float aa, float bb) => new Vector3(Mathf.Cos(aa) * Mathf.Cos(bb) * 0.056f, Mathf.Sin(bb) * 0.048f, Mathf.Sin(aa) * Mathf.Cos(bb) * 0.052f);
+                        mb.Sub(4).Capsule(P(a, b), P(a + 0.35f, b + ((float)rnd.NextDouble() - 0.5f) * 0.6f), 0.0024f, 6, Color.white);
+                    }
                     break;
                 }
                 case 34: // tennis ball: fuzzy yellow-green with the curving white seam
