@@ -7,6 +7,8 @@ namespace Rago
         {
             ("3.77", "Callsigns, a fairer queue and anti-cheat", new[] {
                 "EVERYONE NEEDS A CALLSIGN: if you never picked one (or yours isn't allowed) you'll be asked to pick one before you can play. The game stays offline until you have one. Playing online as OPERATOR is banned.",
+                "THE WARDEN AND THE BANKER ARE BACK: the Warden holds the command bunker at Pinewood Outpost and the Banker holds the First National Bank in Old Town, each with heavy guards, in some raids (like the Harbormaster). They wear and drop their own gear again - the Warden's Longbow, the Golden Parachute and their helmets and vests (still vault finds too). The map board shows them.",
+                "NO TWO PLAYERS CAN HAVE THE SAME CALLSIGN (whatever the #tag). When you pick one, the ID terminal checks it with the server first. If two players already shared a callsign, whoever had it first keeps it - the other is sent back to the ID terminal to pick a new one.",
                 "QUEUE COUNTDOWN: once 2 players are in, the raid counts down from 15 - back to 15 every time someone else joins - and from 5 once the lobby is full.",
                 "FIXED: when an air drop landed you could get sent back to your bunker, and selling at the shops or the Exchange could pay nothing and reset you (or bounce you to your bunker from the Market). The anti-cheat mistook the air drop's Courier and guards for a cheat - that's fixed and everyone's false strikes are cleared.",
                 "ANTI-CHEAT: the server now spots speed and fly hacks, and money has to come from actually playing (extracting and selling). The tester tools aren't in the public game any more.",

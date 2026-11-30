@@ -296,6 +296,7 @@ namespace Rago
             var cb = b.Building(o + new Vector3(0, 0, 9), 0, new Vector2(12.5f, 8), 1, Maps.ConcreteDark, new Color(0.62f, 0.64f, 0.6f), Maps.Concrete, Maps.ConcreteDark, 0, false, false, 3.2f, 2);
             pts.AddRange(cb);
             AddVault(o + new Vector3(0, 0, 13f), 0, true, Maps.ConcreteDark, new Color(0.62f, 0.64f, 0.6f), 3.2f, true, 6f, 0.25f);   // same concrete as the bunker; its door is the doorway in the bunker's back wall
+            Boss(o + new Vector3(0, 0.1f, 7.5f), "The Warden");   // (3.77) THE WARDEN IS BACK: he holds the command bunker, in front of its vault
             // supply crates around the yard, only where they fit (not in the bunker, the vault, the tents or the towers)
             for (int i = 0; i < 8; i++) { float yw = b.Rng.Range(0, 90f); if (b.Spot(() => o + new Vector3(b.Rng.Range(-20f, 20f), 0, b.Rng.Range(-18f, 18f)), new Vector3(1.25f, 0.9f, 1.25f), yw, out var sp)) b.Crate(sp, yw, new Vector3(1.2f, 0.9f, 1.2f)); }
             // cabins
@@ -439,6 +440,7 @@ namespace Rago
             AddVault(c + new Vector3(0, 0.16f, 4.875f - 5.2f - 0.02f), 0, false, Maps.Brick, new Color(0.85f, 0.8f, 0.75f), 3.1f, false);
             pts.RemoveAll(p => Mathf.Abs(p.x - c.x) < 4.4f && p.z > c.z - 2.2f && p.y < c.y + 2.5f);   // not inside / in front of the vault
             ScatterLoot(pts, 0.9f);
+            Boss(c + new Vector3(2f, 0.26f, -6.5f), "The Banker");   // (3.77) THE BANKER IS BACK: in the banking hall, between the counter and the door
         }
 
         void Plaza(Vector3 c)

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Rago
@@ -365,12 +365,12 @@ namespace Rago
             lancet.suppressed = true;
             var anchor = G("boss_anchor", "Harbormaster's Anchor", GunClass.Shotgun, GunStyle.BoxShotgun, FireAction.Auto, Caliber.C12g, 16, 360, 20, 1.4f, 3.6f, Rarity.Boss, 20000, true, Finish.Gray, Finish.Wood, 0.46f, "Boss-only (The Harbormaster, Dockyard). Full-auto drum shotgun with a wooden deck stock.");
             anchor.drum = true;
-            G("boss_longbow", "Warden's Longbow", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C338, 135, 55, 5, 1.8f, 0.05f, Rarity.Vault, 24000, true, Finish.Od, Finish.Wood, 0.78f, "Vault find (The Warden is gone). Hand-built .338 that never misses.");
+            G("boss_longbow", "Warden's Longbow", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C338, 135, 55, 5, 1.8f, 0.05f, Rarity.Vault, 24000, true, Finish.Od, Finish.Wood, 0.78f, "Carried by The Warden (Pinewood Outpost); also a vault find. Hand-built .338 that never misses.");
             // the Thompson: the air-drop boss's gun - one of the best guns in the game. Hits like a rifle at SMG speed,
             // 100-round drum, very accurate for a sub-gun
             var tommy = G("boss_tommy", "Chicago Typewriter", GunClass.SMG, GunStyle.Tommy, FireAction.Auto, Caliber.C45, 44, 800, 100, 0.42f, 0.55f, Rarity.Boss, 30000, true, Finish.Black, Finish.Wood, 0.3f, "Boss-only (The Courier, from the air drop). A .45 Thompson with a finned barrel, Cutts compensator and a 100-round drum. One of the best guns there is.");
             tommy.drum = true;
-            G("boss_parachute", "Golden Parachute", GunClass.Rifle, GunStyle.Bullpup, FireAction.Auto, Caliber.C762, 46, 750, 30, 0.55f, 0.6f, Rarity.Vault, 26000, true, Finish.Gold, Finish.Black, 0.48f, "Vault find (The Banker is gone). Gold-plated 7.62 bullpup.");
+            G("boss_parachute", "Golden Parachute", GunClass.Rifle, GunStyle.Bullpup, FireAction.Auto, Caliber.C762, 46, 750, 30, 0.55f, 0.6f, Rarity.Vault, 26000, true, Finish.Gold, Finish.Black, 0.48f, "Carried by The Banker (Old Town); also a vault find. Gold-plated 7.62 bullpup.");
 
             // ---------------- LMGs (4)
             var lan = G("lancer", "Lancer RPK", GunClass.LMG, GunStyle.AK, FireAction.Auto, Caliber.C545, 31, 600, 75, 0.6f, 1.4f, U, 6200, true, Finish.Black, Finish.Wood, 0.59f, "Squad support AK with a 75-round drum.");
@@ -563,10 +563,10 @@ namespace Rago
             A("boss_vest_kessler", "Kessler's Lab Plate", ArmorSlot.Vest, 0.73f, 3, Rarity.Boss, 16000, new Color(0.85f, 0.86f, 0.84f), new Color(0.75f, 0.12f, 0.1f), "Boss-only. White full-torso plates.");
             A("boss_helm_harbor", "Harbormaster's Dive Helm", ArmorSlot.Helmet, 0.75f, 4, Rarity.Boss, 15000, new Color(0.62f, 0.3f, 0.12f), new Color(0.8f, 0.62f, 0.3f), "Boss-only. A rust-orange full-face helm with brass trim.");
             A("boss_vest_harbor", "Harbormaster's Deck Armor", ArmorSlot.Vest, 0.72f, 2, Rarity.Boss, 15000, new Color(0.7f, 0.32f, 0.1f), new Color(0.15f, 0.15f, 0.16f), "Boss-only. Heavy orange plates and shoulder guards.");
-            A("boss_helm_warden", "Warden's Ranger Helmet", ArmorSlot.Helmet, 0.70f, 1, V, 12000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Vault find (The Warden is gone). Forest-green helmet with ear protection.");
-            A("boss_vest_warden", "Warden's Field Rig", ArmorSlot.Vest, 0.71f, 1, V, 13000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Vault find (The Warden is gone). Green plate carrier, light and quiet.");
-            A("boss_helm_banker", "Banker's Gilded Helmet", ArmorSlot.Helmet, 0.72f, 2, V, 16000, new Color(0.1f, 0.1f, 0.11f), new Color(0.9f, 0.7f, 0.2f), "Vault find (The Banker is gone). Black high-cut helmet with gold rails.");
-            A("boss_vest_banker", "Banker's Gold Plate", ArmorSlot.Vest, 0.75f, 3, V, 20000, new Color(0.88f, 0.68f, 0.22f), new Color(0.1f, 0.1f, 0.11f), "Vault find (The Banker is gone). Gold-plated assault armour. Very subtle.");
+            A("boss_helm_warden", "Warden's Ranger Helmet", ArmorSlot.Helmet, 0.70f, 1, V, 12000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Carried by The Warden (Pinewood Outpost); also a vault find. Forest-green helmet with ear protection.");
+            A("boss_vest_warden", "Warden's Field Rig", ArmorSlot.Vest, 0.71f, 1, V, 13000, new Color(0.2f, 0.3f, 0.16f), new Color(0.38f, 0.28f, 0.16f), "Carried by The Warden (Pinewood Outpost); also a vault find. Green plate carrier, light and quiet.");
+            A("boss_helm_banker", "Banker's Gilded Helmet", ArmorSlot.Helmet, 0.72f, 2, V, 16000, new Color(0.1f, 0.1f, 0.11f), new Color(0.9f, 0.7f, 0.2f), "Carried by The Banker (Old Town); also a vault find. Black high-cut helmet with gold rails.");
+            A("boss_vest_banker", "Banker's Gold Plate", ArmorSlot.Vest, 0.75f, 3, V, 20000, new Color(0.88f, 0.68f, 0.22f), new Color(0.1f, 0.1f, 0.11f), "Carried by The Banker (Old Town); also a vault find. Gold-plated assault armour. Very subtle.");
             T(6, "vest_jugg", "T6 Titan Juggernaut Armor", ArmorSlot.Vest, V, 18000, blk, gold, "Tier 6 - vault-only. A massive layered shell with huge pauldrons. Walk through gunfire.");
 
             // ---------------- BACKPACKS (bigger = more loot out of the raid)

@@ -256,6 +256,12 @@ namespace Rago
 
         /// <summary>(3.77) A callsign has been picked. Until then the game stays offline: the server bans anyone playing as
         /// OPERATOR (the name every game starts with), so going online on the welcome screen would get a new player banned.</summary>
+        /// <summary>(3.77) The ID terminal asking the server whether a callsign is free: 1 = waiting, 2 = free, 3 = refused
+        /// (RefusedName / RefusedWhy say which and why).</summary>
+        public static int NameCheck;
+        public static string RefusedName = "", RefusedWhy = "";
+        /// <summary>(3.77) True while the game is trying to reach the server (so the ID terminal waits for its answer).</summary>
+        public static bool TryingOnline { get { var b = Instance; return b != null && b._wantOnline && !Banned && !_toldOutdated && (b._link == null || !b._link.Failed); } }
         static bool Named { get { var p = Profile.Current; return p != null && p.nameSet && !Profile.NeedsName(p.name); } }
 
         void Connect()
@@ -361,6 +367,7 @@ namespace Rago
                     _status = "Online (Rago server)";
                     _retryT = 0f;
                     _welcomed = true;
+                    if (NameCheck == 1) NameCheck = 2;   // (3.77) the callsign just picked is free
                     if (Outdated) Outdated = false;   // the server takes this version (again)
                     _cloudSynced = false; _link.Send(new W(P.CloudGet).Frame());   // (3.73) fetch my cloud save
                     FlushCheatReports();   // (3.76) anything the game's cheat checks caught while offline
@@ -428,6 +435,25 @@ namespace Rago
                     _status = "BANNED from online play: " + why;
                     Log(_status, true);
                     RagoGame.I?.Player?.Hud?.Center("BANNED FROM ONLINE PLAY\n<size=34>" + why + "</size>", 8f);
+                    break;
+                }
+                case P.NameRefused:
+                {
+                    // (3.77) someone else already has this callsign (or it isn't allowed): back to the ID terminal to pick
+                    // another. The server closes the connection; once a new callsign is picked, Update() connects again
+                    string nm = r.Str(), why = r.More ? r.Str() : "that callsign can't be used";
+                    RefusedName = nm; RefusedWhy = why;
+                    if (NameCheck == 1) NameCheck = 3;
+                    var pf = Profile.Current;
+                    if (pf != null && pf.nameSet) { pf.nameSet = false; pf.Save(); }
+                    _status = "Pick a new callsign to go online (" + why + ")";
+                    Log("callsign refused: " + why, true);
+                    var g = RagoGame.I;
+                    if (g != null && g.Area != Area.Welcome)
+                    {
+                        g.Player?.Hud?.Center("PICK A NEW CALLSIGN\n<size=34>" + why + ".\nCallsigns are one per player - pick a new one at the ID terminal.</size>", 8f);
+                        if (!RagoGame.Travelling && (g.Area == Area.Bunker || g.Area == Area.Market)) g.GoTo(Area.Welcome);   // (in a raid: after it)
+                    }
                     break;
                 }
                 case P.Wipe:

@@ -309,6 +309,8 @@ namespace Rago
         IEnumerator Travel(Area to, RaidStart rs)
         {
             _travelling = true; _recovered = false; _travelStart = Time.unscaledTime;
+            // (3.77) no callsign (never picked, or the server said someone else already has it): the ID terminal first
+            if (to == Area.Bunker && Profile.Current != null && !Profile.Current.nameSet) to = Area.Welcome;
             // a recording that was following the camera around (handed to someone / taken off) ends with the raid
             if (CreatorCamRecorder.Active && Player != null && Player.Gear != null && !Player.Gear.CamWorn) CreatorCamRecorder.Stop(Player);
             RemoveEditorPreview();

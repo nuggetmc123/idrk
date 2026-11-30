@@ -6,8 +6,8 @@ namespace Rago
     // ======================================================================================= ID TERMINAL
     /// <summary>
     /// The terminal on the first-launch welcome screen where you register your callsign. It can never be changed afterwards.
-    /// Names are 3-14 letters/numbers. Every operator also carries a 4-digit tag (REX#4821), so no two players
-    /// ever show the same name; if two meet online with the same name and tag, one of them gets a new tag.
+    /// Names are 3-14 letters/numbers. Every operator also carries a 4-digit tag (REX#4821). (3.77) A callsign is one per
+    /// player: online, the server refuses one someone else already has (whatever the tag) and you pick again.
     /// </summary>
     public class IdTerminal : MonoBehaviour
     {
@@ -65,7 +65,8 @@ namespace Rago
             UI.Button(s, "CONFIRM", new Vector3(0.48f, -0.45f, 0), new Vector2(0.48f, 0.1f), Confirm, null, BtnStyle.Crt);
             var p = Profile.Current;
             _name = p != null && p.nameSet ? p.name : "";
-            Refresh("CHOOSE CAREFULLY - YOUR CALLSIGN IS PERMANENT.");
+            // (3.77) sent back here because the server refused the callsign (someone else already has it)
+            Refresh(RelayBackend.RefusedName.Length > 0 ? RefusedText() : "CHOOSE CAREFULLY - YOUR CALLSIGN IS PERMANENT.");
         }
 
         void Type(char c)
@@ -115,9 +116,47 @@ namespace Rago
             if (!p.colorLocked) p.LockColor();   // your colour, fixed from now on
             p.Save();
             _locked = true;
+            // (3.77) callsigns are one per player: online, the server says whether someone else already has it
+            if (RelayBackend.TryingOnline)
+            {
+                RelayBackend.NameCheck = 1; _checkT = 0f;
+                Sfx.UI(Synth.Beep(), 0.4f);
+                Refresh("CHECKING \"" + _name + "\" WITH THE SERVER...");
+                return;
+            }
+            Accepted();
+        }
+
+        float _checkT = -1f;
+        void Accepted()
+        {
+            _checkT = -1f;
+            var p = Profile.Current;
+            RelayBackend.RefusedName = "";
             Sfx.UI(Synth.Ding(), 0.5f);
-            Refresh("WELCOME, " + p.DisplayName + ". DEPLOYING TO YOUR BUNKER...");
+            Refresh("WELCOME, " + (p != null ? p.DisplayName : _name) + ". DEPLOYING TO YOUR BUNKER...");
             Invoke(nameof(GoToBunker), 2.5f);
+        }
+
+        static string RefusedText() => RelayBackend.RefusedWhy.ToUpperInvariant() + " - PICK ANOTHER.";
+
+        /// <summary>(3.77) Waiting for the server's answer about the callsign just picked.</summary>
+        void CheckTick()
+        {
+            if (_checkT < 0f) return;
+            _checkT += Time.unscaledDeltaTime;
+            int v = RelayBackend.NameCheck;
+            if (v == 3)
+            {
+                // someone else has it: the profile is unnamed again (RelayBackend) - pick another
+                _checkT = -1f; _locked = false; _armed = null; RelayBackend.NameCheck = 0;
+                var p = Profile.Current; if (p != null && p.nameSet) { p.nameSet = false; p.Save(); }
+                Sfx.UI(Synth.UiError(), 0.5f);
+                Refresh(RefusedText());
+                return;
+            }
+            // free - or the server can't be reached / doesn't answer: play on (it's checked again next time you're online)
+            if (v == 2 || _checkT > 10f || !RelayBackend.TryingOnline) { RelayBackend.NameCheck = 0; Accepted(); }
         }
 
         void GoToBunker() { if (RagoGame.I != null) RagoGame.I.GoTo(Area.Bunker); }
@@ -135,6 +174,7 @@ namespace Rago
         void Update()
         {
             _blink += Time.deltaTime;
+            CheckTick();
             Blink(Mathf.Repeat(_blink, 1f) < 0.5f);
             // desktop: look at the screen and just type (movement keys pause while you do)
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;

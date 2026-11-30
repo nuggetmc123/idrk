@@ -71,6 +71,15 @@ namespace RagoServer
         const string OperatorBanReason = "playing as OPERATOR (no callsign)";
         static string BaseName(string n) { n = (n ?? "").Trim(); int h = n.IndexOf('#'); return (h >= 0 ? n.Substring(0, h) : n).Trim().ToUpperInvariant(); }
         static bool IsOperatorName(string n) => BaseName(n).StartsWith("OPERATOR");
+        /// <summary>(3.77) The player who has this callsign (the #tag doesn't count, nor upper / lower case). If two
+        /// players had it before names had to be different, the one the server met first keeps it.</summary>
+        static Known NameOwner(string name)
+        {
+            string b = BaseName(name);
+            if (b.Length == 0 || b == "?") return null;
+            foreach (var k in Players.Values) if (BaseName(k.Name) == b) return k;   // (in the order the server first met them)
+            return null;
+        }
 
         static void BanOperatorsOnce()
         {
@@ -171,6 +180,16 @@ namespace RagoServer
                 c.Out.Writer.TryComplete();
                 return false;
             }
+            // (3.77) one callsign, one player: someone else already has it (whoever had it first keeps it)
+            if (c.Ver != "check" && !string.IsNullOrEmpty(c.Key) && NameOwner(c.Name) is Known owner && owner.Key != c.Key)
+            {
+                string bn = BaseName(c.Name);
+                if (v >= 3077) Send(c, new W(P.NameRefused).Str(bn).Str("someone else already has the callsign " + bn).Frame());
+                else Send(c, new W(P.Banned).Str("someone else already has the callsign " + bn + " - install the latest Rago Extract to pick a new one").Frame());
+                LeaveRoom(c); c.Refused = true; c.Out.Writer.TryComplete();
+                Log(c + " - callsign " + bn + " is already " + owner.Name + "'s - refused");
+                return false;
+            }
             if (!string.IsNullOrEmpty(c.Key))
             {
                 Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "" };
@@ -228,7 +247,8 @@ namespace RagoServer
             if (!NameFilter.Bad(c.Name) || !Players.ContainsKey(c.Key)) return false;
             // (3.77) not renamed OPERATOR any more - that name is banned now. Their game (3.77+) makes them pick a new
             // callsign; older games are sent away to update
-            Send(c, new W(P.Banned).Str("that callsign isn't allowed - install the latest Rago Extract and pick a new one").Frame());
+            if (VerNum(c.Ver) >= 3077) Send(c, new W(P.NameRefused).Str(BaseName(c.Name)).Str("that callsign isn't allowed").Frame());
+            else Send(c, new W(P.Banned).Str("that callsign isn't allowed - install the latest Rago Extract and pick a new one").Frame());
             LeaveRoom(c); c.Refused = true; c.Out.Writer.TryComplete();
             Log("callsign not allowed - refused: " + c.Name);
             return true;

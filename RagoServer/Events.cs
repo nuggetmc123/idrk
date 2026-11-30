@@ -109,7 +109,7 @@ namespace RagoServer
             var n = CleanCallsign(newName);
             if (n == null) return "Callsign must be 3-14 letters, numbers or _";
             string old = k.Name, shown = WithTag(old, n);
-            if (Players.Values.Any(o => o.Key != key && string.Equals(o.Name, shown, StringComparison.OrdinalIgnoreCase))) return shown + " is already taken";
+            if (Players.Values.Any(o => o.Key != key && BaseName(o.Name) == BaseName(shown))) return n + " is already taken";   // (3.77) callsigns are one per player
             k.Name = shown; _playersDirty = true;
             if (Mods.ContainsKey(key)) { Mods[key] = shown; SaveMods(); }
             var on = Clients.Values.FirstOrDefault(x => x.Key == key && !x.Refused);
