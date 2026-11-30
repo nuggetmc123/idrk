@@ -129,6 +129,7 @@ namespace RagoServer
                     // sold: off the shop for good, the sale kept for the seller
                     sh.Items.Remove(l); sh.Gone.Add(l.Id);
                     var sale = new Sale { SellerKey = sellerKey, EntryId = l.Id, Money = forMoney ? l.Price : 0, Buyer = c.Name, Items = forMoney ? new List<string>() : offers.Take(Math.Max(1, l.Price)).ToList() };
+                    if (forMoney) AcCredit(sellerKey, l.Price);   // (3.76) real money from a real sale: the anti-cheat allows it
                     var seller = Clients.Values.FirstOrDefault(x => x.Key == sellerKey);
                     if (seller != null) Send(seller, SoldFrame(sale)); else { Sales.Add(sale); SaveSales(); }
                     SaveShops();

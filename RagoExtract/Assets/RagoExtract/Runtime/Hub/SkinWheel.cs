@@ -81,7 +81,8 @@ namespace Rago
         {
             if (_cash == null) return;
             int have = 0; foreach (var s in _skins) if (GunSkins.Owned(s)) have++;
-            _cash.text = "CASH $" + Casino.Cash.ToString("N0") + "     SKINS " + have + " / " + _skins.Count;
+            string s2 = "CASH $" + Casino.Cash.ToString("N0") + "     SKINS " + have + " / " + _skins.Count;
+            if (_cash.text != s2) _cash.text = s2;   // (3.76) don't rebuild the text's mesh twice a second for nothing
         }
 
         void Spin()

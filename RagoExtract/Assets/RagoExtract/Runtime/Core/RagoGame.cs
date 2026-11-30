@@ -173,16 +173,18 @@ namespace Rago
             return order;
         }
 
-        public void GoTo(Area a) { if (a != Area.Bunker && Locked()) return; if (!_travelling) StartCoroutine(Safe(Travel(a, null))); }
-        public void StartRaid(RaidStart rs) { if (Locked()) return; if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
+        public void GoTo(Area a) { if (a == Area.Market && Locked()) return; if (!_travelling) StartCoroutine(Safe(Travel(a, null))); }
+        public void StartRaid(RaidStart rs) { if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
 
-        // (3.58) an old version the server no longer takes: only your bunker works, with a message to update
-        static string OutdatedText => "UPDATE REQUIRED\n<size=34>This version (" + PatchNotes.All[0].version + ") no longer works.\nInstall the latest Rago Extract" + (Rago.RelayBackend.NeedVersion.Length > 0 ? " (" + Rago.RelayBackend.NeedVersion + ")" : "") + " to keep playing.</size>";
+        // (3.58) an old version the server no longer takes. (3.76) It isn't locked any more: you play OFFLINE (your bunker and
+        // solo raids with AI) and are told you're on an outdated version - only the online parts (the Market, other players)
+        // need the update. The server refuses the connection, so the raid queue is the offline one by itself.
+        static string OutdatedText => "OUTDATED VERSION\n<size=34>You're on an outdated version (" + PatchNotes.All[0].version + ")" + (Rago.RelayBackend.NeedVersion.Length > 0 ? " - the latest is " + Rago.RelayBackend.NeedVersion + " or newer" : "") + ".\nYou're playing OFFLINE: your bunker and solo raids with AI work.\nUpdate Rago Extract to play online.</size>";
         bool Locked()
         {
             if (!Rago.RelayBackend.Outdated) return false;
             Player?.Hud?.Center(OutdatedText, 8f);
-            Player?.Toast("UPDATE REQUIRED - install the latest version");
+            Player?.Toast("OUTDATED VERSION - offline only, update to play online");
             Sfx.UI(Synth.UiError(), 0.4f);
             return true;
         }
@@ -274,7 +276,7 @@ namespace Rago
                 Profile.SaveWasTampered = false;
                 Player.Hud?.Center("SAVE FILE CHECK\n<size=34>Your save had been edited by hand, so the edited parts were undone.\nSaves are protected now - edited saves don't load.</size>", 10f);
             }
-            if (Rago.RelayBackend.Outdated && Area != Area.Raid && Time.unscaledTime > _lockNagT) { _lockNagT = Time.unscaledTime + 25f; Player?.Hud?.Center(OutdatedText, 10f); }
+            if (Rago.RelayBackend.Outdated && Area == Area.Bunker && !_travelling && Time.unscaledTime > _lockNagT) { _lockNagT = Time.unscaledTime + 300f; Player?.Hud?.Center(OutdatedText, 10f); }
             // watchdog: dead for 15 seconds and nothing has taken you home - go home now
             if (Player != null && Player.Dead && !_travelling)
             {
@@ -358,7 +360,8 @@ namespace Rago
             if (to != Area.Raid)
                 foreach (var l in MapRoot.GetComponentsInChildren<Light>(true))
                     if (l.type != LightType.Directional && l.GetComponent<Flicker>() == null)
-                        l.renderMode = l.range >= 4f && l.intensity >= 0.6f ? LightRenderMode.ForcePixel : LightRenderMode.ForceVertex;   // small accent lights stay cheap
+                        l.renderMode = to == Area.Market ? (l.name == MarketMap.KeyLight ? LightRenderMode.ForcePixel : LightRenderMode.ForceVertex)   // (3.76) the Market: 2 key lights only (it had ~18 pixel lights - the lag)
+                            : l.range >= 4f && l.intensity >= 0.6f ? LightRenderMode.ForcePixel : LightRenderMode.ForceVertex;   // small accent lights stay cheap
             QualitySettings.pixelLightCount = to == Area.Raid ? (Application.platform == RuntimePlatform.Android ? 1 : 3) : 4;
             if (Application.platform == RuntimePlatform.Android) QualitySettings.shadows = to == Area.Raid ? ShadowQuality.Disable : ShadowQuality.HardOnly;
             if (Player.Cam != null)

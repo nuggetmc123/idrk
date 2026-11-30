@@ -11,7 +11,7 @@ namespace Rago
     public enum Caliber { C9mm, C45, C57, C556, C545, C762, C308, C338, C50BMG, C12g, C50AE, C357, C20mm, C939 }
     /// <summary>What's loaded in a magazine: standard ball, armour-piercing, or incendiary (sets people on fire).</summary>
     public enum AmmoType : byte { Standard, AP, Incendiary }
-    public enum GunStyle { Pistol, Revolver, SmgBox, SmgMac, SmgVector, Bullpup, AR, AK, Battle, Bolt, Pump, Double, BoxShotgun, Lmg, AntiMat, Tommy }
+    public enum GunStyle { Pistol, Revolver, SmgBox, SmgMac, SmgVector, Bullpup, AR, AK, Battle, Bolt, Pump, Double, BoxShotgun, Lmg, AntiMat, Tommy, Fal }
     public enum Finish { Black, Fde, Od, Wood, Chrome, Gold, Tan, Plum, Gray }
 
     public class ItemDef
@@ -152,7 +152,7 @@ namespace Rago
     /// <summary>A backpack: an open main compartment (pull it off your left shoulder to open it) plus side straps for long guns.</summary>
     public class BackpackDef : ItemDef
     {
-        public Vector3 inner;   // open compartment, metres: width (x), height (y), depth (z)
+        public Vector3 inner;   // (3.76) compartment, metres: width (x), depth back panel -> opening (y), height (z)
         public int sides;       // long-gun straps on the sides (0-2)
         public Color color;
         public int style;
@@ -175,6 +175,8 @@ namespace Rago
 
     public static class Db
     {
+        /// <summary>(3.76) The owner figurine's id: kept out of every loot pool, box, quest and trade list - spawn tools only.</summary>
+        public const string OwnerFigurine = "owner_fig";
         public static readonly Dictionary<string, ItemDef> All = new Dictionary<string, ItemDef>();
         public static readonly List<GunDef> Guns = new List<GunDef>();
         public static readonly List<SightDef> Sights = new List<SightDef>();
@@ -325,13 +327,15 @@ namespace Rago
             G("reaper", "Reaper 416", GunClass.Rifle, GunStyle.AR, FireAction.Auto, Caliber.C556, 34, 850, 30, 0.5f, 0.85f, R, 6400, true, Finish.Tan, Finish.Black, 0.36f, "Piston-driven premium carbine.");
             G("ironclad", "Ironclad X", GunClass.Rifle, GunStyle.AR, FireAction.Auto, Caliber.C556, 36, 900, 40, 0.4f, 0.7f, E, 8800, true, Finish.Gray, Finish.Tan, 0.38f, "Prototype rifle with a 40-round mag.");
             G("oblivion", "Oblivion X-9", GunClass.Rifle, GunStyle.AK, FireAction.Auto, Caliber.C762, 44, 800, 40, 0.55f, 0.6f, V, 16000, true, Finish.Black, Finish.Gold, 0.42f, "Vault-only. Black and gold 7.62 monster.");
-            var val = G("val", "VAL Spectre", GunClass.Rifle, GunStyle.AK, FireAction.Auto, Caliber.C939, 42, 900, 20, 0.5f, 1.0f, R, 7200, true, Finish.Black, Finish.Black, 0.2f, "Integrally suppressed 9x39 rifle. Heavy subsonic rounds - quiet, hard-hitting, murder up close. Takes 20-round mags.");
+            var val = G("val", "VAL Spectre", GunClass.Rifle, GunStyle.AK, FireAction.Auto, Caliber.C939, 42, 900, 20, 0.65f, 1.0f, R, 7200, true, Finish.Black, Finish.Black, 0.2f, "Integrally suppressed 9x39 rifle. Heavy subsonic rounds - quiet, hard-hitting, murder up close. Takes 20-round mags.");
             val.suppressed = true;
 
             // ---------------- BATTLE RIFLES / DMRs (6)
             G("grizzly", "Grizzly G3", GunClass.BattleRifle, GunStyle.Battle, FireAction.Auto, Caliber.C308, 52, 550, 20, 1.2f, 1.0f, U, 5200, true, Finish.Black, Finish.Od, 0.45f, "Heavy roller-delayed battle rifle.");
             G("longshot", "Longshot 14", GunClass.DMR, GunStyle.Battle, FireAction.Semi, Caliber.C308, 58, 400, 20, 1.1f, 0.4f, U, 4800, true, Finish.Gray, Finish.Wood, 0.56f, "Wood-stocked marksman rifle.");
             G("bastion", "Bastion 17H", GunClass.BattleRifle, GunStyle.Battle, FireAction.Auto, Caliber.C308, 54, 600, 20, 1.1f, 0.8f, R, 7400, true, Finish.Fde, Finish.Black, 0.41f, "Modern 7.62 rifle with a folding stock.");
+            // (3.76) the FAL: the classic 7.62 battle rifle - long ribbed handguard, side carry handle, fixed stock. Kicks harder than the other battle rifles.
+            G("fal", "FAL Falcon", GunClass.BattleRifle, GunStyle.Fal, FireAction.Auto, Caliber.C308, 55, 650, 20, 1.35f, 0.9f, R, 7600, true, Finish.Black, Finish.Black, 0.53f, "The right arm of the free world: a 7.62 battle rifle with a long ribbed handguard and a carry handle. Hits hard, kicks harder. 20-round mags.");
             G("bulwark", "Bulwark 308", GunClass.BattleRifle, GunStyle.Battle, FireAction.Auto, Caliber.C308, 50, 600, 20, 1.15f, 0.95f, R, 7800, true, Finish.Tan, Finish.Black, 0.43f, "Tan 7.62 battle rifle. Slow, heavy, punches through plates.");
             G("vigil", "Vigil DMR", GunClass.DMR, GunStyle.AR, FireAction.Semi, Caliber.C308, 62, 450, 20, 0.95f, 0.3f, R, 7000, true, Finish.Black, Finish.Fde, 0.5f, "Precision gas gun. One shot, one problem solved.");
             G("sentry", "Sentry SR-25", GunClass.DMR, GunStyle.AR, FireAction.Semi, Caliber.C308, 60, 450, 20, 1.0f, 0.3f, R, 7600, true, Finish.Fde, Finish.Fde, 0.5f, "Semi-auto 7.62 marksman AR with a cheek riser.");
@@ -493,6 +497,10 @@ namespace Rago
             // (3.65) the Swamp: the King's crown (boss drop) and croc teeth (from the crocodiles) - for the TURN-IN board in your bunker
             M("croc_crown", "Swamp King's Crown", ItemKind.Valuable, Rarity.Boss, 12000, 38, new Color(1f, 0.78f, 0.25f), "Pulled off the Swamp King's head. Gold, spiked, set with green stones. Take it to the TURN-IN board in your bunker...");
             M("croc_tooth", "Croc Tooth", ItemKind.Valuable, U, 260, 39, new Color(0.95f, 0.92f, 0.82f), "A crocodile's tooth, as long as your finger. The TURN-IN board in your bunker wants five.");
+            // (3.76) UNOPIZZA: a streamer drop (streamer box only, like the other sb_ items)
+            M("sb_unopizza", "Unopizza Figurine", ItemKind.Valuable, E, 8500, 40, new Color(1f, 0.82f, 0.32f), "A streamer drop: UNOPIZZA - a cartoon pizza slice in a gaming headset, pepperoni and dripping cheese, waving to chat on the LIVE display base. Collectors pay a fortune.");
+            // (3.76) the OWNER figurine: never found anywhere - only the spawn tools (testers / moderators) can make one. Worth $1 so nobody can farm it.
+            M(OwnerFigurine, "Owner Figurine", ItemKind.Valuable, Rarity.Vault, 1, 41, new Color(1f, 0.78f, 0.25f), "The rarest thing in Rago Extract: the OWNER in a black suit and a gold crown, ban hammer raised. You can't find it anywhere - if you've got one, the owner gave it to you.");
             M("sb_skid", "S1KDM0R3 Statue", ItemKind.Valuable, E, 9500, 37, new Color(0.05f, 0.05f, 0.06f), "A streamer drop: S1KDM0R3 - the grim reaper, hooded, scythe in hand, eyes glowing purple, on the LIVE display base. Collectors pay a fortune.");
             M("val_oways", "Oways Cereal", ItemKind.Valuable, E, 8000, 35, new Color(0.95f, 0.55f, 0.1f), "A streamer collectible: OWAYS CEREAL, the streamer's own cereal - a sealed box of crunchy rings with the LIVE sticker on the front. Collectors pay a fortune.");
             M("val_shush", "Shushed Figurine", ItemKind.Valuable, E, 9000, 33, new Color(0.08f, 0.08f, 0.09f), "A streamer collectible: SHUSHED, the operator in full Juggernaut armour, red helmet on, one finger to his lips - shhh. Collectors pay a fortune.");
@@ -569,8 +577,12 @@ namespace Rago
             Armor.Add(a); Reg(id, a); return a;
         }
 
+        /// <param name="inner">the compartment as (width, height, depth front-to-back)</param>
         static BackpackDef P(string id, string name, Vector3 inner, int sides, int style, Rarity r, int price, Color col, string desc)
         {
+            // (3.76) front-loading bags: BackpackDef.inner is (width, depth, height) - depth is the axis things stack along
+            // from the back panel towards the opening (ArmorBuilder / Backpack bag space)
+            inner = new Vector3(inner.x, inner.z, inner.y);
             var b = new BackpackDef { id = id, name = name, inner = inner, sides = sides, style = style, rarity = r, price = price, color = col, kind = ItemKind.Backpack, desc = desc };
             Packs.Add(b); Reg(id, b); return b;
         }
@@ -649,7 +661,7 @@ namespace Rago
             }
             // vault keycards and military radios only lie at their own spots on each map - never in crates, safes or on bodies
             pool.RemoveAll(d => d.id.StartsWith("sb_") || d.id.StartsWith("croc_"));   // croc_: only from the Swamp's crocodiles and their King   // (3.64) streamer drops: the streamer box only
-            pool.RemoveAll(d => d.kind == ItemKind.Key || d.id == "val_radio" || d.id == "candycane" || d.id == "key_xmas" || d.id == "gift" || d.id == "gift_santa" || d.id == "cc_trophy");   // the CC trophy: only from the owner
+            pool.RemoveAll(d => d.kind == ItemKind.Key || d.id == "val_radio" || d.id == "candycane" || d.id == "key_xmas" || d.id == "gift" || d.id == "gift_santa" || d.id == "cc_trophy" || d.id == OwnerFigurine);   // the CC trophy: only from the owner; the owner figurine: spawn tools only
             float total = 0;
             foreach (var d in pool) total += Weight(d.rarity, t) * (d.kind == ItemKind.Key ? 0.08f : 1f);
             if (total <= 0) return Get("bandage");

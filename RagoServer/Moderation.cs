@@ -126,7 +126,8 @@ namespace RagoServer
             {
                 Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now };
                 _playersDirty = true;
-                if (Mods.ContainsKey(c.Key)) { Mods[c.Key] = c.Name; Send(c, new W(P.Role).U8(1).Frame()); }
+                if (Mods.ContainsKey(c.Key)) Mods[c.Key] = c.Name;
+                if (Mods.ContainsKey(c.Key) || IsDev(c.Key)) Send(c, RoleFrame(c.Key));
                 if (Wipes.Remove(c.Key)) { Send(c, new W(P.Wipe).Frame()); SaveWipes(); Note("wiped " + c.Name + " (on connect)"); }
                 DeliverSales(c);   // black market sales made while they were away
                 DeliverGifts(c);   // things the owner gave them while they were away
@@ -485,11 +486,14 @@ namespace RagoServer
                 }
                 case "stopevent": return StartEvent(0, 0, "owner");
                 case "minver": return SetMinVer(G("ver"));
+                case "acclear": return AcClear(key);
+                case "dev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, true); }
+                case "undev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, false); }
                 case "mod":
                 {
                     var k = K(); if (k == null) return "Unknown player";
                     Mods[k.Key] = k.Name; SaveMods();
-                    var on = Clients.Values.FirstOrDefault(x => x.Key == k.Key); if (on != null) Send(on, new W(P.Role).U8(1).Frame());
+                    var on = Clients.Values.FirstOrDefault(x => x.Key == k.Key); if (on != null) Send(on, RoleFrame(k.Key));
                     Note(k.Name + " is now a moderator");
                     return k.Name + " is now a moderator";
                 }
@@ -497,7 +501,7 @@ namespace RagoServer
                 {
                     if (!Mods.TryGetValue(key, out var nm)) return "Not a moderator";
                     Mods.Remove(key); SaveMods();
-                    var on = Clients.Values.FirstOrDefault(x => x.Key == key); if (on != null) Send(on, new W(P.Role).U8(0).Frame());
+                    var on = Clients.Values.FirstOrDefault(x => x.Key == key); if (on != null) Send(on, RoleFrame(key));
                     Note(nm + " is no longer a moderator");
                     return nm + " is no longer a moderator";
                 }
@@ -538,6 +542,7 @@ namespace RagoServer
                       .Append(Btn(sess, "approve", "", "Approve", "<input type=hidden name=id value=" + r.Id + ">", "green")).Append(Btn(sess, "deny", "", "Deny", "<input type=hidden name=id value=" + r.Id + ">")).Append("</td></tr>");
                 sb.Append("</table>");
             }
+            AcPanel(sb, sess);   // (3.76) who the anti-cheat caught
             // (3.58) game versions: the oldest one allowed, and who's on what
             sb.Append("<h2>Game version</h2><p>Oldest version allowed: <b>").Append(VerText(MinVer)).Append("</b> - older games can't connect and are told to update. Online now: ");
             var vers = Clients.Values.Where(c => c.Name != "?" && c.Ver != "check" && !c.Refused).GroupBy(c => VerNum(c.Ver)).OrderByDescending(g => g.Key).ToList();
@@ -572,6 +577,7 @@ namespace RagoServer
                 sb.Append(Btn(sess, "wipe", k.Key, "Wipe", "", "orange"));
                 if (on != null && InMarket(on)) sb.Append(Btn(sess, "kick", k.Key, "Kick from Market"));
                 sb.Append(mod ? Btn(sess, "unmod", k.Key, "Remove mod") : Btn(sess, "mod", k.Key, "Make mod"));
+                sb.Append(IsDev(k.Key) ? Btn(sess, "undev", k.Key, "Remove test account") : Btn(sess, "dev", k.Key, "Make test account"));
                 sb.Append(Btn(sess, "cc", k.Key, "Give CC", "<select name=what><option value=trophy>CC trophy</option><option value=skin>CC skin</option><option value=both>Trophy + skin</option></select> ", "green"));
                 sb.Append(Btn(sess, "betaskin", k.Key, "Give Beta skin", "", "green"));
                 sb.Append(Btn(sess, "rename", k.Key, "Rename", "<input name=name placeholder='new callsign' size=10 maxlength=14> "));

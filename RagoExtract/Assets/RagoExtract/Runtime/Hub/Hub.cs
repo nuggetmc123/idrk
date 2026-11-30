@@ -6,8 +6,8 @@ namespace Rago
 {
     // ======================================================================================= KIOSK
     /// <summary>
-    /// Raid kiosk: pick a map, queue up and wait for other operators. Raids hold 4-16 players; the queue tries to
-    /// reach 8 and launches with whoever is queued once the timer hits 1 minute.
+    /// Raid kiosk: pick a map, queue up and wait for other operators. Raids hold up to 16 players; (3.76) once 2 are in
+    /// the queue a 5-second countdown starts and the raid launches, and on your own it launches after 30 seconds.
     /// </summary>
     public class Kiosk : MonoBehaviour
     {
@@ -256,7 +256,7 @@ namespace Rago
 
         void StartQueue()
         {
-            _queued = true; AnyQueued = true; _joining = false; _queueStart = Time.time;
+            _queued = true; AnyQueued = true; _joining = false; _queueStart = Time.time; _lastCd = 0;
             HudQueue("FINDING " + Maps.NameWithDifficulty(_map), true);   // e.g. FINDING OLD TOWN - NORMAL
             _queueBtn.SetText("CANCEL"); _queueBtn.SetColor(new Color(0.6f, 0.14f, 0.1f));
             Sfx.UI(Synth.Beep(), 0.5f);
@@ -276,10 +276,18 @@ namespace Rago
             HudQueue("");
         }
 
+        int _lastCd;
         void OnStatus(QueueStatus s)
         {
             if (!_queued) return;
             _status.text = "> " + UI.Wrap((s.text ?? QueueRules.Describe(s.players, s.elapsed)).ToUpper(), 44);
+            // (3.76) the 5..1 countdown once 2+ players are in: on the HUD (you may have walked away from the terminal), a beep each second
+            if (s.countdown != _lastCd)
+            {
+                if (s.countdown > 0) { HudQueue("RAID STARTING IN " + s.countdown + "  (" + s.players + " OPERATORS)"); Sfx.UI(Synth.Beep(), s.countdown == 1 ? 0.6f : 0.4f); }
+                else if (_lastCd > 0) HudQueue("FINDING " + Maps.NameWithDifficulty(_map), true);   // someone left: back to searching
+                _lastCd = s.countdown;
+            }
         }
 
         void OnFailed(string why)
@@ -546,7 +554,8 @@ namespace Rago
         void Update()
         {
             if (_sellAt > 0f && Time.time >= _sellAt) { _sellAt = 0f; Sell(); }
-            if (_questText != null && Time.frameCount % 20 == 0) _questText.text = TraderQuests.Checklist(Profile.Current, _t.name);
+            // (3.76) every second, staggered per trader, and only when it changed (re-setting the text rebuilt its mesh 3x a second, x4 traders)
+            if (_questText != null && (Time.frameCount + GetInstanceID()) % 72 == 0) { var cl = TraderQuests.Checklist(Profile.Current, _t.name); if (cl != _questText.text) _questText.text = cl; }
         }
 
         /// <summary>(3.76) Items on the SELL tray that this trader's current job wants are handed in (the rest stay on the tray).</summary>
@@ -626,6 +635,8 @@ namespace Rago
             Vector3 head = _npcPos + Vector3.up * (1.62f + Mathf.Sin(t * 1.6f) * 0.006f);
             Vector3 look = p.Head.position;
             bool near = Vector3.Distance(look, _npcPos) < 7f;
+            // (3.76) MARKET LAG: a trader across the hall only needs re-posing every 3rd frame (5 posed bodies every frame added up)
+            if (!near && (Time.frameCount + GetInstanceID()) % 3 != 0) return;
             Vector3 dir = near ? (look - head).normalized : transform.rotation * Quaternion.Euler(0, Mathf.Sin(t * 0.3f) * 30f, 0) * Vector3.back;
             Quaternion hr = Quaternion.Slerp(transform.rotation * Quaternion.Euler(0, 180, 0), Quaternion.LookRotation(dir), 0.8f);
             Quaternion yaw = Quaternion.Euler(0, _yaw, 0);

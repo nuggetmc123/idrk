@@ -21,7 +21,7 @@ namespace Rago
             var m1 = Mats.Lit("item_metal", w, 0.9f, 0.7f, Mats.Metal, null, 0.1f, 0.2f);
             var m2 = Mats.Lit("item_cloth", w, 0f, 0.2f, Mats.Fabric, Mats.FabricN, 0.2f, 0f);
             var m3 = Mats.Lit("item_gloss", w, 0.1f, 0.92f, null, null, 0.02f, 0.02f);
-            bool gold = d.kind == ItemKind.Valuable && (d.shape == 6 || d.shape == 0 || d.shape == 18 || d.shape == 19 || d.shape == 33 || d.shape == 36 || d.shape == 38);   // 33: the operator figurine's gold armour trim
+            bool gold = d.kind == ItemKind.Valuable && (d.shape == 6 || d.shape == 0 || d.shape == 18 || d.shape == 19 || d.shape == 33 || d.shape == 36 || d.shape == 38 || d.shape == 41);   // 33: the operator figurine's gold armour trim; 41: the owner's crown and hammer
             if (gold) m1 = Mats.Gold;
             if (d.kind == ItemKind.Valuable && d.shape == 7) m1 = Mats.Unlit("diamond", new Color(0.5f, 0.85f, 1f, 0.85f));
             if (d.kind == ItemKind.Valuable && d.shape == 36)   // the OLIVER kicks: glowing mint stripe, gold bolt and purple piping
@@ -34,7 +34,7 @@ namespace Rago
                     Mats.Lit("item_glow_purple", new Color(0.75f, 0.45f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(0.9f, 0.4f, 1.6f)),
                     Mats.Lit("item_glow_violet", new Color(0.8f, 0.5f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(1.5f, 0.55f, 2.6f)),
                     Mats.Lit("item_chrome", w, 1f, 0.95f, Mats.Metal, null, 0f, 0.05f) };
-            if (d.kind == ItemKind.Valuable && (d.shape == 32 || d.shape == 33))   // the streamer figurines: their display base's LED ring glows
+            if (d.kind == ItemKind.Valuable && (d.shape == 32 || d.shape == 33 || d.shape == 40 || d.shape == 41))   // the streamer figurines: their display base's LED ring glows
                 return new[] { m0, m1, m2, m3, Mats.Lit("item_glow_purple", new Color(0.75f, 0.45f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(0.9f, 0.4f, 1.6f)) };
             return new[] { m0, m1, m2, m3 };
         }
@@ -70,6 +70,8 @@ namespace Rago
             if (d.shape == 32) { at = new Vector3(0, -0.0655f, 0.0464f); return "PEANUT8"; }
             if (d.shape == 33) { at = new Vector3(0, -0.0935f, 0.0524f); return "SHUSHED"; }
             if (d.shape == 37) { at = new Vector3(0, -0.0935f, 0.0524f); return "S1KDM0R3"; }
+            if (d.shape == 40) { at = new Vector3(0, -0.0935f, 0.0524f); return "UNOPIZZA"; }
+            if (d.shape == 41) { at = new Vector3(0, -0.0935f, 0.0524f); return "OWNER"; }
             return null;
         }
 
@@ -100,6 +102,7 @@ namespace Rago
                 return l.ToArray();
             }
             if (d == null || d.kind != ItemKind.Valuable) return null;
+            if (d.shape == 41) return new[] { ("BAN", new Vector3(0.04f, 0.115f, 0.0145f), 0.009f, new Color(0.08f, 0.06f, 0.02f)) };   // on the owner's hammer
             if (d.shape == 35) return new[] { ("OWAYS", new Vector3(0, 0.081f, 0.0272f), 0.024f, Color.white), ("CEREAL", new Vector3(0, 0.0605f, 0.0272f), 0.012f, new Color(1f, 0.85f, 0.3f)), ("crunchy rings", new Vector3(-0.024f, 0.022f, 0.0262f), 0.0075f, Color.white), ("LIVE", new Vector3(0.049f, 0.012f, 0.0272f), 0.008f, Color.white), ("NET WT 12 OZ (340 g)", new Vector3(-0.042f, -0.093f, 0.0258f), 0.0032f, Color.white) };   // big enough to read from arm's length
             return null;
         }
@@ -1098,6 +1101,115 @@ namespace Rago
                     mb.Sub(3).Cyl(new Vector3(0, -0.02f, 0), new Vector3(0, 0.0f, 0.002f), 0.008f, 0.009f, 8, new Color(0.6f, 0.5f, 0.38f));
                     mb.Sub(3).Cyl(new Vector3(0, 0.0f, 0.002f), new Vector3(0, 0.02f, 0.006f), 0.009f, 0.006f, 8, ivory);
                     mb.Sub(3).Cyl(new Vector3(0, 0.02f, 0.006f), new Vector3(0, 0.036f, 0.012f), 0.006f, 0.0008f, 8, ivory);
+                    break;
+                }
+                case 40: // (3.76) UNOPIZZA streamer figurine: a cartoon pizza slice standing on its tip - pepperoni, dripping cheese,
+                         // a big grin, a gaming headset with a mic, one glove waving - on the LIVE display base
+                {
+                    DisplayBase(mb, -0.083f, 0.046f);
+                    Color cheese = c, drip = Color.Lerp(c, Color.white, 0.25f), crust = new Color(0.82f, 0.55f, 0.25f), sauce = new Color(0.75f, 0.12f, 0.06f), pep = new Color(0.7f, 0.14f, 0.09f);
+                    float Half(float y) => 0.042f * Mathf.Clamp01((y + 0.062f) / 0.117f);   // the slice's half-width at a height
+                    // the slice: a thick triangle, tip down (extruded along Z)
+                    mb.Push(Vector3.zero, Quaternion.Euler(0, -90f, 0));
+                    mb.Sub(3).Extrude(new List<Vector2> { new Vector2(0f, -0.062f), new Vector2(0.042f, 0.055f), new Vector2(-0.042f, 0.055f) }, 0.012f, cheese, 0.002f);
+                    mb.Pop();
+                    mb.Sub(0).Box(new Vector3(0, 0.054f, 0), new Vector3(0.086f, 0.006f, 0.013f), sauce, 0.002f);   // sauce under the crust
+                    mb.Sub(0).Capsule(new Vector3(-0.045f, 0.063f, 0), new Vector3(0.045f, 0.063f, 0), 0.011f, 14, crust);   // the crust
+                    // pepperoni (kept off the face)
+                    foreach (var (p, r) in new[] { (new Vector2(-0.025f, 0.045f), 0.008f), (new Vector2(0.025f, 0.044f), 0.008f), (new Vector2(0f, -0.006f), 0.007f), (new Vector2(0.002f, -0.032f), 0.005f) })
+                        mb.Sub(3).Sphere(new Vector3(p.x, p.y, 0.0065f), new Vector3(r, r, 0.0016f), 14, pep);
+                    // cheese dripping off both edges
+                    foreach (float sx in new[] { -1f, 1f })
+                        foreach (float y in new[] { 0.035f, 0.005f, -0.025f })
+                        {
+                            float x = sx * (Half(y) - 0.001f);
+                            mb.Sub(3).Capsule(new Vector3(x, y, 0.004f), new Vector3(x * 1.04f, y - 0.011f, 0.004f), 0.0028f, 0.0022f, 8, drip);
+                        }
+                    // the face: big glossy eyes, eyebrows, an open grin with teeth
+                    foreach (float x in new[] { -1f, 1f })
+                    {
+                        mb.Sub(3).Sphere(new Vector3(x * 0.009f, 0.03f, 0.0068f), new Vector3(0.0066f, 0.0076f, 0.003f), 14, Color.white);
+                        mb.Sub(3).Sphere(new Vector3(x * 0.008f, 0.0295f, 0.0095f), new Vector3(0.0032f, 0.0037f, 0.0014f), 12, Black);
+                        mb.Sub(3).Sphere(new Vector3(x * 0.0068f, 0.0315f, 0.0108f), Vector3.one * 0.001f, 6, Color.white);   // catch-lights
+                        mb.Sub(0).Capsule(new Vector3(x * 0.004f, 0.04f, 0.0068f), new Vector3(x * 0.014f, 0.042f, 0.0066f), 0.001f, 6, new Color(0.45f, 0.25f, 0.08f));   // eyebrows
+                    }
+                    mb.Sub(3).Sphere(new Vector3(0, 0.015f, 0.0066f), new Vector3(0.0095f, 0.0062f, 0.0024f), 16, new Color(0.3f, 0.05f, 0.05f), 0.5f, 1f);   // the open grin
+                    mb.Sub(3).Box(new Vector3(0, 0.0145f, 0.0084f), new Vector3(0.012f, 0.002f, 0.001f), Color.white, 0.0005f);   // teeth
+                    // gaming headset: a band over the crust, ear cups with glowing rings at the edges, a boom mic
+                    Color hs = new Color(0.12f, 0.12f, 0.14f), glow = new Color(0.66f, 0.35f, 1f);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a0 = Mathf.Lerp(25f, 155f, i / 12f) * Mathf.Deg2Rad, a1 = Mathf.Lerp(25f, 155f, (i + 1) / 12f) * Mathf.Deg2Rad;
+                        mb.Sub(3).Capsule(new Vector3(Mathf.Cos(a0) * 0.05f, 0.03f + Mathf.Sin(a0) * 0.05f, -0.002f), new Vector3(Mathf.Cos(a1) * 0.05f, 0.03f + Mathf.Sin(a1) * 0.05f, -0.002f), 0.003f, 8, hs);
+                    }
+                    foreach (float x in new[] { -1f, 1f })
+                    {
+                        mb.Sub(3).Cyl(new Vector3(x * 0.03f, 0.034f, 0), new Vector3(x * 0.045f, 0.034f, 0), 0.011f, 0.0105f, 20, hs);
+                        mb.Sub(3).Tube(new Vector3(x * 0.0451f, 0.034f, 0), new Vector3(x * 0.0459f, 0.034f, 0), 0.0095f, 0.0065f, 20, glow);
+                    }
+                    mb.Sub(1).Capsule(new Vector3(-0.04f, 0.03f, 0.008f), new Vector3(-0.012f, 0.014f, 0.011f), 0.0013f, 6, Steel);   // boom
+                    mb.Sub(2).Sphere(new Vector3(-0.01f, 0.0135f, 0.0115f), new Vector3(0.0036f, 0.003f, 0.003f), 10, Black);       // foam tip
+                    // rubber-hose arms in white cartoon gloves: one waving, one on the hip
+                    Color arm = new Color(0.08f, 0.08f, 0.09f);
+                    mb.Sub(0).Capsule(new Vector3(0.021f, 0.0f, 0.002f), new Vector3(0.042f, 0.018f, 0.008f), 0.0024f, 8, arm);
+                    mb.Sub(0).Capsule(new Vector3(0.042f, 0.018f, 0.008f), new Vector3(0.048f, 0.034f, 0.01f), 0.0024f, 8, arm);
+                    Glove(mb, new Vector3(0.05f, 0.042f, 0.011f), Quaternion.Euler(0, 0, -12f), 0.0055f, true);
+                    mb.Sub(0).Capsule(new Vector3(-0.021f, 0.0f, 0.002f), new Vector3(-0.038f, -0.016f, 0.008f), 0.0024f, 8, arm);
+                    mb.Sub(0).Capsule(new Vector3(-0.038f, -0.016f, 0.008f), new Vector3(-0.02f, -0.026f, 0.012f), 0.0024f, 8, arm);
+                    Glove(mb, new Vector3(-0.017f, -0.027f, 0.014f), Quaternion.Euler(-70f, 0, -60f), 0.0045f, false);
+                    // little legs and chunky sneakers
+                    foreach (float x in new[] { -1f, 1f })
+                    {
+                        mb.Sub(0).Capsule(new Vector3(x * 0.005f, -0.05f, 0), new Vector3(x * 0.011f, -0.076f, 0.002f), 0.0024f, 8, arm);
+                        mb.Sub(0).Box(new Vector3(x * 0.012f, -0.0815f, 0.006f), new Vector3(0.011f, 0.003f, 0.018f), Color.white, 0.0012f, 2);
+                        mb.Sub(3).Sphere(new Vector3(x * 0.012f, -0.0785f, 0.005f), new Vector3(0.0056f, 0.004f, 0.0085f), 14, x < 0 ? Red : new Color(0.15f, 0.55f, 0.2f));
+                    }
+                    break;
+                }
+                case 41: // (3.76) the OWNER figurine (spawn tools only): a faceless figure in a black suit, red cape, sunglasses and a
+                         // gold crown, the gold BAN HAMMER raised high - on the LIVE display base
+                {
+                    DisplayBase(mb, -0.083f, 0.046f);
+                    Color suit = new Color(0.05f, 0.05f, 0.06f), skin = new Color(0.86f, 0.82f, 0.77f), cape = new Color(0.62f, 0.05f, 0.05f), gold = new Color(1f, 0.78f, 0.25f), gem = new Color(0.85f, 0.08f, 0.15f);
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        mb.Sub(2).Capsule(new Vector3(sx * 0.011f, -0.074f, 0), new Vector3(sx * 0.011f, -0.018f, 0), 0.0085f, 12, suit);   // legs
+                        mb.Sub(3).Box(new Vector3(sx * 0.011f, -0.0785f, 0.004f), new Vector3(0.016f, 0.009f, 0.028f), Black, 0.003f, 2);   // polished shoes
+                    }
+                    mb.Sub(2).Box(new Vector3(0, -0.014f, 0), new Vector3(0.046f, 0.022f, 0.026f), suit, 0.008f, 2);   // hips
+                    mb.Sub(2).Box(new Vector3(0, 0.019f, 0), new Vector3(0.054f, 0.054f, 0.03f), suit, 0.012f, 2);     // jacket
+                    mb.Sub(0).Box(new Vector3(0, 0.03f, 0.0152f), new Vector3(0.013f, 0.026f, 0.002f), Color.white, 0.001f);   // shirt
+                    mb.Sub(1).Box(new Vector3(0, 0.026f, 0.0168f), new Vector3(0.005f, 0.022f, 0.0015f), gold, 0.0008f);       // gold tie
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        mb.Sub(3).Box(new Vector3(sx * 0.0085f, 0.031f, 0.016f), new Vector3(0.005f, 0.026f, 0.0016f), new Color(0.1f, 0.1f, 0.11f), 0.0008f, 1, Quaternion.Euler(0, 0, sx * 18f));   // lapels
+                        mb.Sub(1).Sphere(new Vector3(sx * 0.022f, 0.042f, 0.006f), Vector3.one * 0.0035f, 8, gold);   // cape clasps
+                    }
+                    for (int i = 0; i < 2; i++) mb.Sub(1).Sphere(new Vector3(0.006f, 0.008f - i * 0.009f, 0.0156f), Vector3.one * 0.0015f, 6, gold);   // buttons
+                    mb.Sub(2).Box(new Vector3(0, -0.005f, -0.019f), new Vector3(0.06f, 0.1f, 0.003f), cape, 0.0012f, 1, Quaternion.Euler(-8f, 0, 0));   // cape
+                    // head: neck, a smooth faceless head, black sunglasses, the gold crown with red stones
+                    mb.Sub(3).Cyl(new Vector3(0, 0.044f, 0), new Vector3(0, 0.053f, 0), 0.007f, 0.007f, 12, skin);
+                    mb.Sub(3).Sphere(new Vector3(0, 0.066f, 0), new Vector3(0.0155f, 0.018f, 0.0165f), 20, skin);
+                    mb.Sub(3).Box(new Vector3(0, 0.068f, 0.0152f), new Vector3(0.026f, 0.0055f, 0.003f), Black, 0.001f);
+                    mb.Sub(1).Tube(new Vector3(0, 0.077f, 0), new Vector3(0, 0.087f, 0), 0.0148f, 0.0125f, 24, gold);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i / 6f * Mathf.PI * 2f; var dir = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                        mb.Sub(1).Cyl(dir * 0.0138f + Vector3.up * 0.086f, dir * 0.0145f + Vector3.up * 0.097f, 0.004f, 0.0006f, 6, gold);
+                        mb.Sub(1).Sphere(dir * 0.0145f + Vector3.up * 0.098f, Vector3.one * 0.0016f, 6, gold);
+                        mb.Sub(3).Sphere(dir * 0.0152f + Vector3.up * 0.081f, new Vector3(0.0022f, 0.0026f, 0.0022f), 8, gem);
+                    }
+                    // left arm down by his side
+                    mb.Sub(2).Capsule(new Vector3(-0.031f, 0.037f, 0), new Vector3(-0.035f, 0.009f, 0.004f), 0.0068f, 10, suit);
+                    mb.Sub(2).Capsule(new Vector3(-0.035f, 0.009f, 0.004f), new Vector3(-0.033f, -0.014f, 0.008f), 0.0062f, 10, suit);
+                    mb.Sub(3).Sphere(new Vector3(-0.033f, -0.02f, 0.009f), new Vector3(0.0055f, 0.0065f, 0.0055f), 10, skin);
+                    // right arm up, holding the BAN HAMMER over his head
+                    mb.Sub(2).Capsule(new Vector3(0.031f, 0.037f, 0), new Vector3(0.045f, 0.056f, 0.004f), 0.0068f, 10, suit);
+                    mb.Sub(2).Capsule(new Vector3(0.045f, 0.056f, 0.004f), new Vector3(0.041f, 0.077f, 0.006f), 0.0062f, 10, suit);
+                    mb.Sub(3).Sphere(new Vector3(0.04f, 0.083f, 0.006f), new Vector3(0.0058f, 0.0065f, 0.0058f), 10, skin);
+                    mb.Sub(0).Capsule(new Vector3(0.04f, 0.066f, 0.006f), new Vector3(0.04f, 0.107f, 0.006f), 0.0026f, 8, new Color(0.25f, 0.15f, 0.08f));   // handle
+                    mb.Sub(1).Box(new Vector3(0.04f, 0.115f, 0.006f), new Vector3(0.036f, 0.017f, 0.016f), gold, 0.003f, 2);   // the hammer head
+                    foreach (float sx in new[] { -1f, 1f }) mb.Sub(1).Box(new Vector3(0.04f + sx * 0.019f, 0.115f, 0.006f), new Vector3(0.004f, 0.02f, 0.019f), gold * 0.85f, 0.0015f);   // its faces
                     break;
                 }
                 case 34: // tennis ball: fuzzy yellow-green with the curving white seam

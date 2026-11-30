@@ -639,6 +639,8 @@ namespace Rago
     /// <summary>The Market: shared hub where players meet, trade with NPC traders and queue for raids.</summary>
     public class MarketMap : MapBase
     {
+        /// <summary>(3.76) The name of the Market's only per-pixel lights.</summary>
+        public const string KeyLight = "KeyLight";
         public readonly List<TraderStall> Stalls = new List<TraderStall>();
         public QuestStall Foreman;
 
@@ -696,6 +698,11 @@ namespace Rago
                 b.AddLight(new Vector3(-7, 5f, z), new Color(1f, 0.78f, 0.5f), 12f, 1.2f);
                 b.AddLight(new Vector3(7, 5f, z), new Color(1f, 0.78f, 0.5f), 12f, 1.2f);
             }
+            // (3.76) MARKET LAG: every lamp in here used to be a full per-pixel light - about 18 of them - and each one
+            // redraws every surface it reaches, so the floor and walls were drawn ~19 times a frame. Now just these two
+            // big warm KEY lights are per-pixel (RagoGame makes every other Market lamp a cheap vertex light)
+            b.AddLight(new Vector3(-8f, 5.5f, 0f), new Color(1f, 0.8f, 0.55f), 17f, 1.25f).name = KeyLight;
+            b.AddLight(new Vector3(8f, 5.5f, 0f), new Color(1f, 0.8f, 0.55f), 17f, 1.25f).name = KeyLight;
 
             // ---- traders along the back wall, each under a banner with their name
             var defs = TraderStall.Defaults();

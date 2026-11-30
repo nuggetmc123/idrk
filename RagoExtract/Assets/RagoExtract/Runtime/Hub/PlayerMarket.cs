@@ -396,6 +396,8 @@ namespace Rago
 
         /// <summary>Called every frame by the screens in the Market.</summary>
         static int _tickFrame = -1;
+        /// <summary>(3.76) Is the player standing at one of the black-market screens? (set by the screens each frame)</summary>
+        public static bool Watching;
         public static void Tick()
         {
             if (_tickFrame == Time.frameCount) return;   // several screens call this: once a frame
@@ -404,7 +406,8 @@ namespace Rago
             if (ServerMode)
             {
                 // every shop on the server, refreshed every few seconds while you're at a screen
-                if ((_fetchT -= Time.deltaTime) <= 0f)
+                _fetchT -= Time.deltaTime;
+                if (_fetchT <= 0f && Watching)   // (3.76) only while someone's at a screen (it used to fetch - and redraw all three screens - every 5 s wherever you were)
                 {
                     _fetchT = 5f;
                     Srv.ShopGet(list =>
@@ -674,7 +677,7 @@ namespace Rago
                 case 9: l.AddRange(Db.Misc.FindAll(m => m.kind == ItemKind.Throwable || m.kind == ItemKind.Melee)); break;
                 case 10: l.AddRange(Db.Misc.FindAll(m => m.kind != ItemKind.Med && m.kind != ItemKind.Ammo && m.kind != ItemKind.Valuable && m.kind != ItemKind.Key && m.kind != ItemKind.Throwable && m.kind != ItemKind.Melee)); break;
             }
-            l.RemoveAll(d => d == null || d.rarity == Rarity.Boss);
+            l.RemoveAll(d => d == null || d.rarity == Rarity.Boss || d.id == Db.OwnerFigurine);   // (nobody can ask for the owner figurine)
             l.Sort((a, b) => string.Compare(a.name, b.name, System.StringComparison.OrdinalIgnoreCase));
             return _catItems[c] = l;
         }
@@ -735,9 +738,18 @@ namespace Rago
 
         void Go(Page p) { _page = p; _scroll = 0; _dirty = true; Sfx.UI(Synth.UiClick(), 0.3f); }
 
+        static int _nearFrame = -10;
         void Update()
         {
+            // (3.76) MARKET LAG: the three screens each rebuilt every button and line (new meshes) every 3 s and on every
+            // server refresh, wherever you were in the hall. Now a screen only redraws while you're standing at it; the
+            // rest wait (still marked dirty) until you walk up.
+            var pl = RagoGame.I != null ? RagoGame.I.Player : null;
+            bool near = pl == null || pl.Head == null || (pl.Head.position - transform.position).sqrMagnitude < 4.5f * 4.5f;
+            if (near) _nearFrame = Time.frameCount;
+            Shops.Watching = _nearFrame >= Time.frameCount - 1;   // at any screen this frame or the last (whichever screen updates first)
             Shops.Tick();
+            if (!near) return;
             if (_page != Page.Mine && (_redrawT -= Time.deltaTime) <= 0f) { _redrawT = 3f; _dirty = true; }   // keep other players' markets fresh
             if (_dirty) { _dirty = false; Draw(); }
         }

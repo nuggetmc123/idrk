@@ -9,6 +9,7 @@ namespace Rago
         public int players, max, target;
         public float elapsed, maxWait;
         public string text;
+        public int countdown;   // (3.76) 5..1: the raid is about to start (2+ players are in); 0 = still searching
     }
 
     public class RaidStart
@@ -26,15 +27,20 @@ namespace Rago
     }
 
     /// <summary>
-    /// Matchmaking rules for raids: 4-16 players per raid. The queue tries to reach 12 players;
-    /// at 10 it starts immediately, and once the queue timer hits the max wait (1 minute) it starts
-    /// with however many players are in the queue.
+    /// Matchmaking rules for raids: up to 16 players per raid. (3.76) As soon as 2 players are in the queue (together or
+    /// one after the other) a 5-second countdown starts and the raid launches; anyone else who joins in those seconds
+    /// comes too. On your own, the queue waits up to 30 seconds and then puts you in.
     /// </summary>
     public static class QueueRules
     {
         public const int Min = 4, Target = 12, Max = 16;   // bigger maps, bigger raids
-        public const float MaxWait = 60f;      // "if the timer goes to 1 minute just put them in"
+        public const float MaxWait = 30f;      // (3.76) was 1 minute: "make it so players don't wait 1 minute ... wait 30 seconds"
         public const float TargetGrace = 5f;   // once 8+ are in, wait a few seconds for stragglers
+        public const int AutoStartPlayers = 2; // (3.76) 2 players in the queue: start the countdown
+        public const float Countdown = 5f;     // (3.76) ... from 5 to START
+
+        /// <summary>(3.76) Is the queue ready to count down? 2+ players, and the whole party is in.</summary>
+        public static bool CountdownReady(int players, int partySize = 1) => players >= Mathf.Max(AutoStartPlayers, partySize);
 
         // per map: the Underground Sector is a tight 6-player raid with squads of up to 2
         public static int MaxFor(string map) => map == "underground" ? 8 : Max;
@@ -44,11 +50,12 @@ namespace Rago
         public static int PartyMaxFor(string map) => map == "underground" ? 2 : PartyMax;
 
         /// <summary>Should the host start the raid now?</summary>
-        public static bool ShouldStart(int players, float elapsed, float timeAtTarget, int partySize = 1, string map = null)
+        public static bool ShouldStart(int players, float elapsed, float timeAtTarget, int partySize = 1, string map = null, float countdownFor = -1f)
         {
             int max = MaxFor(map), target = TargetFor(map);
             if (players >= max) return true;
-            if (players < partySize && elapsed < MaxWait) return false;   // wait for the rest of the party (up to the 1:00 limit)
+            if (players < partySize && elapsed < MaxWait) return false;   // wait for the rest of the party (up to the 0:30 limit)
+            if (countdownFor >= Countdown && CountdownReady(players, partySize)) return true;   // (3.76) the 5-second countdown ran out
             if (players >= target && timeAtTarget >= TargetGrace) return true;
             if (elapsed >= MaxWait && players >= 1) return true;
             return false;
@@ -58,6 +65,7 @@ namespace Rago
         {
             float left = Mathf.Max(0, MaxWait - elapsed);
             if (players >= TargetFor(map)) return "Raid found! Launching...";
+            if (players >= AutoStartPlayers) return "Raid found! " + players + " operators - starting...";
             return "Searching for operators  " + players + "/" + MaxFor(map) + "   (launch in " + Mathf.CeilToInt(left) + "s)";
         }
     }

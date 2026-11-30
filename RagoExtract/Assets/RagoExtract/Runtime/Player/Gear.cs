@@ -632,7 +632,7 @@ namespace Rago
         float _lidOpen;
         bool _filling;
 
-        class Stored { public Item it; public Slot slot; public Vector3 size; public float x, z, bottom; }
+        class Stored { public Item it; public Slot slot; public Vector3 size; public float x, z, bottom, sc = 1f; public Quaternion rot = Quaternion.identity; }
         readonly List<Stored> _stored = new List<Stored>();
 
         const float Wall = ArmorBuilder.BagWall;
@@ -648,36 +648,35 @@ namespace Rago
             Vector3 n = d.inner, o = ArmorBuilder.BagOuter(d);
             float W = n.x + Wall * 2, H = n.y, D = n.z + Wall * 2;
             ArmorBuilder.OpenBag(d).Build("Model", go.transform, ArmorBuilder.BagMats);
-            // flap: hinged on the FAR rim (the front of the bag, away from you as you hold it), closed on the ground, flips
-            // open away from you when you hold the bag - so the open mouth faces you and the flap's never in your way
+            // (3.76) FRONT-LOADER: the front panel (flap) is hinged along the bottom edge of the opening. Shut on the ground
+            // (the bag lies on its back); when you hold the bag it unzips and folds down below it, out of your way, and
+            // you look straight into the bag
             bp._lid = new GameObject("Flap").transform;
             bp._lid.SetParent(go.transform, false);
-            var hinge = ArmorBuilder.BagHinge(d);
-            // (3.76) the open bag has no collar any more (it's rolled into the padded rim): hinge the flap on the rim
-            bp._lid.localPosition = new Vector3(hinge.x, d.inner.y + 0.012f, -hinge.z);
-            bp._lid.localRotation = Quaternion.Euler(0, 180f, 0);
+            bp._lid.localPosition = ArmorBuilder.BagHinge(d);
+            bp._lid.localRotation = Quaternion.identity;
             ArmorBuilder.BagFlap(d).Build("FlapMesh", bp._lid, ArmorBuilder.BagMats);
-            // colliders on the walls only, so your hand can reach in and grab what's inside
-            float cw = o.x * 0.94f, cd = o.z * 0.9f, t = 0.02f;
-            AddCol(go, new Vector3(0, -t * 0.5f - 0.02f, 0), new Vector3(cw, t + 0.04f, cd));
-            AddCol(go, new Vector3(-cw / 2 + t / 2, H / 2, 0), new Vector3(t, H, cd));
+            // colliders on the back panel and the four sides only, so your hand can reach in and grab what's inside
+            float cw = o.x * 0.94f, cd = o.z * 0.94f, t = 0.02f;
+            AddCol(go, new Vector3(0, -t * 0.5f - 0.02f, 0), new Vector3(cw, t + 0.04f, cd));           // back panel
+            AddCol(go, new Vector3(-cw / 2 + t / 2, H / 2, 0), new Vector3(t, H, cd));                  // left / right
             AddCol(go, new Vector3(cw / 2 - t / 2, H / 2, 0), new Vector3(t, H, cd));
-            AddCol(go, new Vector3(0, H / 2, -cd / 2 + t / 2), new Vector3(cw, H, t + 0.03f));
-            AddCol(go, new Vector3(0, H * 0.4f, cd / 2 + 0.02f), new Vector3(cw, H * 0.8f, t + 0.06f));
+            AddCol(go, new Vector3(0, H / 2, -cd / 2 + t / 2), new Vector3(cw, H, t + 0.02f));          // bottom / top
+            AddCol(go, new Vector3(0, H / 2, cd / 2 - t / 2), new Vector3(cw, H, t + 0.02f));
             go.AddComponent<SurfaceTag>().surface = Synth.Surface.Dirt;
             bp.localBounds = new Bounds(new Vector3(0, H / 2, 0), new Vector3(o.x, H + 0.08f, o.z));
             bp._space = new GameObject("Compartment").transform;
             bp._space.SetParent(go.transform, false);
-            // rifle straps on the sides: the gun rides vertically, muzzle up
+            // rifle straps on the sides: the gun rides along the bag's height (+z), muzzle up, its top facing the front
             for (int i = 0; i < Mathf.Clamp(d.sides, 0, 2); i++)
             {
                 float sx = i == 0 ? 1 : -1;
                 var sgo = new GameObject("SideStrap" + i);
                 sgo.transform.SetParent(go.transform, false);
-                sgo.transform.localPosition = new Vector3(sx * (o.x / 2 + 0.04f), H * 0.62f, 0);
+                sgo.transform.localPosition = new Vector3(sx * (o.x / 2 + 0.04f), H * 0.5f, 0);
                 var sl = sgo.AddComponent<Slot>();
                 sl.radius = 0.22f; sl.fit = 0f;
-                sl.storeRot = Quaternion.Euler(-90, 0, 0);
+                sl.storeRot = Quaternion.identity;
                 sl.filter = it => it is Gun g && g.g.TwoHanded && (bp.Open || bp._filling);
                 bp.Sides.Add(sl);
             }
@@ -754,20 +753,44 @@ namespace Rago
 
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
-        bool PlaceAsHeld(Item it, Vector3 lp, Quaternion cur, out Quaternion rot, out float scale, out Vector3 size, out float x, out float z, out float bottom)
+        static Vector3 BoxAt(Vector3 b, Quaternion q)
         {
-            rot = cur; scale = 1f; x = z = bottom = 0;
-            var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
-            // the box it takes up at this angle
-            var m = Matrix4x4.Rotate(cur);
-            size = new Vector3(Mathf.Abs(m.m00) * b.x + Mathf.Abs(m.m01) * b.y + Mathf.Abs(m.m02) * b.z,
+            var m = Matrix4x4.Rotate(q);
+            return new Vector3(Mathf.Abs(m.m00) * b.x + Mathf.Abs(m.m01) * b.y + Mathf.Abs(m.m02) * b.z,
                                Mathf.Abs(m.m10) * b.x + Mathf.Abs(m.m11) * b.y + Mathf.Abs(m.m12) * b.z,
                                Mathf.Abs(m.m20) * b.x + Mathf.Abs(m.m21) * b.y + Mathf.Abs(m.m22) * b.z);
-            if (size.x > In.x || size.z > In.z) return false;   // too wide held like that
-            float hx = (In.x - size.x) / 2f, hz = (In.z - size.z) / 2f;
+        }
+
+        /// <summary>(3.76) Put in by hand: it stays EXACTLY where you let go of it and at the angle you held it - anywhere in
+        /// the bag, at any depth. Only nudged in from the side walls so it doesn't poke through them, lifted off anything
+        /// it was let go inside of, and shrunk (never refused) if it's too big at that angle.</summary>
+        bool PlaceAsHeld(Item it, Vector3 lp, Quaternion cur, out Quaternion rot, out float scale, out Vector3 size, out float x, out float z, out float bottom)
+        {
+            rot = cur;
+            var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
+            var full = BoxAt(b, cur);   // the box it takes up at this angle
+            scale = Mathf.Clamp(Mathf.Min(1f, In.x / full.x, In.z / full.z, (In.y + 0.12f) / full.y), 0.3f, 1f);
+            size = full * scale;
+            float hx = Mathf.Max(0f, (In.x - size.x) / 2f), hz = Mathf.Max(0f, (In.z - size.z) / 2f);
             x = Mathf.Clamp(lp.x, -hx, hx); z = Mathf.Clamp(lp.z, -hz, hz);
-            bottom = BaseAt(x, z, size, null);
-            return bottom + size.y <= In.y + 0.06f;   // a little can stick out of the top
+            // where you let go (its middle), no deeper than the back panel and no further out than a little past the opening
+            float want = Mathf.Clamp(lp.y - size.y / 2f, 0f, Mathf.Max(0f, In.y + 0.06f - size.y * 0.5f));
+            bottom = Mathf.Max(want, Overlapping(x, z, size, want));
+            return true;
+        }
+
+        /// <summary>If a box at this depth would sit inside something already in the bag, the depth just in front of it.</summary>
+        float Overlapping(float x, float z, Vector3 size, float bottom)
+        {
+            float top = bottom;
+            foreach (var s in _stored)
+            {
+                if (s.it == null) continue;
+                bool side = Mathf.Abs(s.x - x) * 2f < s.size.x + size.x - 0.004f && Mathf.Abs(s.z - z) * 2f < s.size.z + size.z - 0.004f;
+                bool depth = bottom < s.bottom + s.size.y - 0.004f && bottom + size.y > s.bottom + 0.004f;
+                if (side && depth) top = Mathf.Max(top, s.bottom + s.size.y);
+            }
+            return top;
         }
 
         float BaseAt(float x, float z, Vector3 size, Stored ignore)
@@ -830,7 +853,7 @@ namespace Rago
             sl.storeRot = rot;
             float m = Mathf.Max(it.localBounds.size.x, Mathf.Max(it.localBounds.size.y, it.localBounds.size.z));
             sl.fit = sc < 0.999f ? m * sc : 0f;
-            var st = new Stored { it = it, slot = sl, size = size, x = x, z = z, bottom = bottom };
+            var st = new Stored { it = it, slot = sl, size = size, x = x, z = z, bottom = bottom, sc = sc, rot = rot };
             _stored.Add(st);
             sgo.transform.localPosition = new Vector3(x, bottom + size.y / 2f, z);
             sl.Store(it, false);
@@ -863,17 +886,8 @@ namespace Rago
             _stored.Remove(st);
             ContentsChanged();
             if (st.slot != null) Compat.Kill(st.slot.gameObject);
-            // everything that was resting on it settles down
-            _stored.Sort((a, b) => a.bottom.CompareTo(b.bottom));
-            var settled = new List<Stored>(_stored);
-            _stored.Clear();
-            foreach (var s in settled)
-            {
-                if (s.it == null) continue;
-                s.bottom = BaseAt(s.x, s.z, s.size, null);
-                if (s.slot != null) s.slot.transform.localPosition = new Vector3(s.x, s.bottom + s.size.y / 2f, s.z);
-                _stored.Add(s);
-            }
+            // (3.76) everything else stays exactly where it was put (it used to all slide back towards the back panel)
+            _stored.RemoveAll(s => s.it == null);
         }
 
         /// <summary>Called for any item let go of in the world: if it was released inside an open bag, it goes in.</summary>
@@ -887,7 +901,8 @@ namespace Rago
                 if (b == null || !b.Open || !b.Held) continue; // the flap has to be open: hold the bag
                 var lp = b._space.InverseTransformPoint(c);
                 var n = b.In;
-                if (Mathf.Abs(lp.x) > n.x / 2 + 0.02f || Mathf.Abs(lp.z) > n.z / 2 + 0.02f || lp.y < -0.04f || lp.y > n.y + 0.06f) continue;   // let go INSIDE it - near it isn't enough
+                // (3.76) anywhere in the bag, or just in front of its opening (within ~18 cm) - it goes in where you let go
+                if (Mathf.Abs(lp.x) > n.x / 2 + 0.06f || Mathf.Abs(lp.z) > n.z / 2 + 0.06f || lp.y < -0.06f || lp.y > n.y + 0.18f) continue;
                 float d = new Vector2(lp.x, lp.z).sqrMagnitude;
                 if (d < bd) { bd = d; best = b; }
             }
@@ -920,7 +935,8 @@ namespace Rago
         {
             var l = new List<ItemData>();
             foreach (var s in Sides) if (s.item != null) l.Add(s.item.Save());
-            foreach (var s in _stored) if (s.it != null) l.Add(s.it.Save());
+            // (3.76) with where and how each thing sits, so it comes back exactly there
+            foreach (var s in _stored) if (s.it != null) { var d = s.it.Save(); d.inBag = true; d.bagPos = new Vector3(s.x, s.bottom, s.z); d.bagRot = s.rot; d.bagSc = s.sc; l.Add(d); }
             return l;
         }
 
@@ -933,12 +949,32 @@ namespace Rago
 
         public override void Load(ItemData d) { if (d != null) Fill(Unpack(d.contents)); }
 
+        bool SideFree(Item it) { foreach (var s in Sides) if (s.Accepts(it)) return true; return false; }
+
         public void Fill(List<ItemData> items)
         {
             if (items == null) return;
-            // biggest things first so they end up at the bottom
             var spawned = new List<Item>();
-            foreach (var d in items) { var it = ItemFactory.Spawn(d, transform.position + Vector3.up * 0.3f, transform.rotation); if (it != null) spawned.Add(it); }
+            _filling = true;
+            foreach (var d in items)
+            {
+                var it = ItemFactory.Spawn(d, transform.position + Vector3.up * 0.3f, transform.rotation);
+                if (it == null) continue;
+                // (3.76) saved with its spot in the bag: straight back there, exactly as it was
+                if (d.inBag && !(it is Backpack) && it.rb != null && !(it is Gun gg && gg.g.TwoHanded && SideFree(it)))
+                {
+                    var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
+                    var q = d.bagRot; if (Mathf.Abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1f) > 0.01f) q = Quaternion.identity;
+                    float s = Mathf.Clamp(d.bagSc, 0.3f, 1f);
+                    var size = BoxAt(b, q) * s;
+                    float hx = Mathf.Max(0f, (In.x - size.x) / 2f), hz = Mathf.Max(0f, (In.z - size.z) / 2f);
+                    Place(it, q, s, size, Mathf.Clamp(d.bagPos.x, -hx, hx), Mathf.Clamp(d.bagPos.z, -hz, hz), Mathf.Clamp(d.bagPos.y, 0f, In.y + 0.06f), false);
+                    continue;
+                }
+                spawned.Add(it);
+            }
+            _filling = false;
+            // the rest (strapped rifles, things from older saves): biggest first so they end up at the back
             spawned.Sort((a, b) => (b.localBounds.size.x * b.localBounds.size.y * b.localBounds.size.z).CompareTo(a.localBounds.size.x * a.localBounds.size.y * a.localBounds.size.z));
             _filling = true;
             // (3.76 dupe fix) nothing that was in the bag ever falls out of it here: dropping it made a second, shared copy
@@ -964,7 +1000,7 @@ namespace Rago
             if (Mathf.Abs(_lidOpen - target) > 0.001f)
             {
                 _lidOpen = Mathf.MoveTowards(_lidOpen, target, Time.deltaTime * 4f);
-                _lid.localRotation = Quaternion.Euler(0, 180f, 0) * Quaternion.Euler(-200f * Mathf.SmoothStep(0, 1, _lidOpen), 0, 0);
+                _lid.localRotation = Quaternion.Euler(ArmorBuilder.FlapOpenDeg * Mathf.SmoothStep(0, 1, _lidOpen), 0, 0);   // the front panel folds down
             }
         }
 
@@ -991,7 +1027,10 @@ namespace Rago
             if (fwd.sqrMagnitude < 0.04f && pl != null) { fwd = a.position - pl.Head.position; fwd.y = 0; }
             if (fwd.sqrMagnitude < 0.0025f && pl != null) { fwd = pl.Head.forward; fwd.y = 0; }
             if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
-            var want = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            // (3.76) front-loader: the bag hangs upright (its top, +z, up - leaning a little away from you) with its open
+            // front (+y) facing you, so you look straight into it
+            Vector3 away = fwd.normalized;
+            var want = Quaternion.LookRotation((Vector3.up * 0.94f + away * 0.34f).normalized, -away);
             if (!_heldRotInit || Time.frameCount - _heldRotFrame > 2) _heldRot = want;
             else if (Time.frameCount != _heldRotFrame)
             {
@@ -1002,7 +1041,7 @@ namespace Rago
             _heldRotInit = true; _heldRotFrame = Time.frameCount;
             rot = _heldRot;
             var n = In;
-            Vector3 grip = new Vector3(0, n.y + 0.02f, -ArmorBuilder.BagOuter(bd).z / 2 - 0.01f); // by the haul loop
+            Vector3 grip = new Vector3(0, n.y + 0.01f, ArmorBuilder.BagOuter(bd).z / 2 + 0.01f); // (3.76) by the top edge of the opening
             pos = a.position - rot * grip;
         }
 

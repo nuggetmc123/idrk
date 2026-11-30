@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using Rago.Relay;
+
+namespace RagoServer
+{
+    /// <summary>
+    /// (3.76) SERVER ANTI-CHEAT. Anything checked only inside the game can be switched off by changing the game ("one line of
+    /// code"). This runs on the server, where players can't change it: every cloud save a player uploads is opened and
+    /// compared with the last one we accepted from them. Money, XP and raid stats can only go up as fast as playing can
+    /// make them (a budget that refills over time, plus what their black-market sales really paid). Anything above that is
+    /// undone - the save is corrected, re-sealed and sent back to the game, which loads it - and the player gets a strike on
+    /// the owner panel's ANTI-CHEAT list. 3 strikes = frozen: their money and XP can't go up at all until the owner clears
+    /// them. The game's own checks (speed hack, modified game) report here too. Nothing here bans by itself.
+    /// </summary>
+    static partial class Program
+    {
+        sealed class Ledger
+        {
+            public string Key, Name = "?";
+            public long Money, Xp, Raids, Extracts, Kills, Items;
+            public double BudMoney = MoneyBurst, BudXp = XpBurst, BudRaids = RaidBurst, BudKills = KillBurst, BudItems = ItemBurst;
+            public long T;            // when the last save was accepted (unix seconds)
+            public long Credit;       // black-market money paid to them since (real sales: always allowed)
+            public int Strikes; public bool Frozen;
+            public string Last = "";  // the last thing caught
+            public long LastT;
+        }
+
+        // how fast each thing can really go up (per hour of real time), and how much can build up (offline play, a big sell-off)
+        const double MoneyRate = 600000, MoneyBurst = 1000000;
+        const double XpRate = 40000, XpBurst = 40000;
+        const double RaidRate = 12, RaidBurst = 6;
+        const double KillRate = 150, KillBurst = 60;
+        const double ItemRate = 250, ItemBurst = 250;
+        const int FreezeAt = 3;
+
+        static readonly Dictionary<string, Ledger> Ledgers = new Dictionary<string, Ledger>();
+        static bool _ledgersLoaded, _ledgersDirty;
+
+        static void LoadLedgers()
+        {
+            if (_ledgersLoaded) return;
+            _ledgersLoaded = true;
+            foreach (var f in Lines("anticheat.tsv"))
+            {
+                if (f.Length < 18) continue;
+                long L(int i) => long.TryParse(f[i], out var v) ? v : 0;
+                double D(int i) => double.TryParse(f[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+                Ledgers[f[0]] = new Ledger
+                {
+                    Key = f[0], Name = f[1], Money = L(2), Xp = L(3), Raids = L(4), Extracts = L(5), Kills = L(6), Items = L(7),
+                    BudMoney = D(8), BudXp = D(9), BudRaids = D(10), BudKills = D(11), BudItems = D(12),
+                    T = L(13), Credit = L(14), Strikes = (int)L(15), Frozen = f[16] == "1", Last = f[17], LastT = f.Length > 18 ? L(18) : 0
+                };
+            }
+        }
+
+        static void SaveLedgers()
+        {
+            if (!_ledgersDirty) return;
+            _ledgersDirty = false;
+            string N(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            Save("anticheat.tsv", Ledgers.Values.Select(l => string.Join("\t", Clean(l.Key), Clean(l.Name), l.Money, l.Xp, l.Raids, l.Extracts, l.Kills, l.Items,
+                N(l.BudMoney), N(l.BudXp), N(l.BudRaids), N(l.BudKills), N(l.BudItems), l.T, l.Credit, l.Strikes, l.Frozen ? "1" : "0", Clean(l.Last), l.LastT)));
+        }
+
+        static Ledger LedgerFor(string key) { LoadLedgers(); return Ledgers.TryGetValue(key, out var l) ? l : null; }
+
+        /// <summary>A black-market sale paid this player real money: it's allowed on top of the budget.</summary>
+        static void AcCredit(string key, int money)
+        {
+            if (string.IsNullOrEmpty(key) || money <= 0) return;
+            var l = LedgerFor(key); if (l == null) return;
+            l.Credit += money; _ledgersDirty = true;
+        }
+
+        /// <summary>Wiped: start them from scratch (and forget their strikes - the cheated progress is gone).</summary>
+        static void AcForget(string key)
+        {
+            LoadLedgers();
+            if (key != null && Ledgers.Remove(key)) { _ledgersDirty = true; SaveLedgers(); }
+        }
+
+        static void AcFlag(Ledger l, string what, bool strike)
+        {
+            l.Last = what; l.LastT = Now;
+            if (strike) { l.Strikes++; if (l.Strikes >= FreezeAt && !l.Frozen) { l.Frozen = true; what += " - FROZEN (" + l.Strikes + " strikes)"; } }
+            _ledgersDirty = true;
+            Note("ANTI-CHEAT " + l.Name + ": " + what);
+        }
+
+        // ---- the save's seal (the same keys the game uses; the game's id differs on Quest and PC, so each is tried)
+        static readonly string[] AppIds = { "com.rago.extract", "com.Rago.RagoExtract", "com.Rago.Rago-Extract", "com.Rago.Rago Extract", "com.DefaultCompany.RagoExtract", "rago" };
+        static readonly byte[] SealMagic = { 0x52, 0x47, 0x58, 0x02 };
+        static readonly Dictionary<string, (byte[] k1, byte[] k2)> SealKeys = new Dictionary<string, (byte[], byte[])>();
+        static (byte[] k1, byte[] k2) KeysFor(string id)
+        {
+            if (SealKeys.TryGetValue(id, out var k)) return k;
+            string a = "r4g0", b = "-xtr4ct-", c = "s4v3", d = "|" + id + "|";
+            using var sha = SHA256.Create();
+            k = (sha.ComputeHash(Encoding.UTF8.GetBytes(c + d + a + b + "enc#7741")), sha.ComputeHash(Encoding.UTF8.GetBytes(b + a + d + c + "mac#1309")));
+            SealKeys[id] = k;
+            return k;
+        }
+
+        /// <summary>The save's JSON and which game id sealed it, or null if it doesn't open with any of them.</summary>
+        static (string json, string id)? Unseal(byte[] all)
+        {
+            if (all == null || all.Length < SealMagic.Length + 16 + 16 + 32) return null;
+            for (int i = 0; i < SealMagic.Length; i++) if (all[i] != SealMagic[i]) return null;
+            int bodyLen = all.Length - 32;
+            foreach (var id in AppIds)
+            {
+                var (k1, k2) = KeysFor(id);
+                byte[] mac; using (var h = new HMACSHA256(k2)) mac = h.ComputeHash(all, 0, bodyLen);
+                if (!CryptographicOperations.FixedTimeEquals(mac, all.AsSpan(bodyLen, 32))) continue;
+                try
+                {
+                    using var aes = Aes.Create();
+                    aes.Key = k1; aes.IV = all.AsSpan(SealMagic.Length, 16).ToArray();
+                    using var dec = aes.CreateDecryptor();
+                    var plain = dec.TransformFinalBlock(all, SealMagic.Length + 16, bodyLen - SealMagic.Length - 16);
+                    return (Encoding.UTF8.GetString(plain), id);
+                }
+                catch { return null; }
+            }
+            return null;
+        }
+
+        static byte[] Reseal(string json, string id)
+        {
+            var (k1, k2) = KeysFor(id);
+            using var aes = Aes.Create();
+            aes.Key = k1; aes.GenerateIV();
+            byte[] plain = Encoding.UTF8.GetBytes(json), cipher;
+            using (var enc = aes.CreateEncryptor()) cipher = enc.TransformFinalBlock(plain, 0, plain.Length);
+            var body = new byte[SealMagic.Length + 16 + cipher.Length];
+            Buffer.BlockCopy(SealMagic, 0, body, 0, SealMagic.Length);
+            Buffer.BlockCopy(aes.IV, 0, body, SealMagic.Length, 16);
+            Buffer.BlockCopy(cipher, 0, body, SealMagic.Length + 16, cipher.Length);
+            byte[] mac; using (var h = new HMACSHA256(k2)) mac = h.ComputeHash(body);
+            var outp = new byte[body.Length + 32];
+            Buffer.BlockCopy(body, 0, outp, 0, body.Length); Buffer.BlockCopy(mac, 0, outp, body.Length, 32);
+            return outp;
+        }
+
+        static long Num(JsonNode root, string f) { try { var v = root?[f]; return v == null ? 0 : (long)v.GetValue<double>(); } catch { return 0; } }
+        static int Count(JsonNode root, string f) { try { return root?[f] is JsonArray a ? a.Count : 0; } catch { return 0; } }
+
+        /// <summary>
+        /// Check an upload before it's stored. Returns the blob to store (the same one, or a corrected one), the revision to
+        /// store it under, and whether the player must be sent the corrected copy. Null = don't store it at all.
+        /// </summary>
+        static (byte[] blob, int rev, bool resend)? AcCheckSave(Client c, int rev, byte[] blob)
+        {
+            if (IsDev(c.Key)) { AcForget(c.Key); return (blob, rev, false); }   // the owner's test accounts spawn things on purpose
+            var open = Unseal(blob);
+            if (open == null)
+            {
+                // not sealed with any key we know: made by hand, or a game build with an id we don't know yet. Kept as it
+                // was before (the real game won't load a forged one anyway) and noted, without a strike.
+                var lb = LedgerFor(c.Key) ?? NewLedger(c);
+                if (!lb.Last.StartsWith("save couldn't be checked") || Now - lb.LastT > 3600) { AcFlag(lb, "save couldn't be checked (unknown seal - forged, or a new game build)", false); SaveLedgers(); }
+                return (blob, rev, false);
+            }
+            JsonNode root;
+            try { root = JsonNode.Parse(open.Value.json); } catch { return null; }
+            if (root == null) return null;
+
+            long money = Num(root, "money"), xp = Num(root, "xp"), raids = Num(root, "raids"), extracts = Num(root, "extracts"), kills = Num(root, "kills");
+            long items = Count(root, "stash") + Count(root, "bunkerFloor") + Count(root, "medCabinet") + Count(root, "mailbox");
+            long now = Now;
+            var l = LedgerFor(c.Key);
+            var fixes = new List<string>();
+
+            if (l == null)
+            {
+                // the first save we've seen from them: it's their starting point. Only the impossible is undone - an account
+                // with more than its own raid record could ever explain (the same rule the game uses on old saves).
+                l = NewLedger(c);
+                long moneyCap = 120000L + 120000L * Math.Max(0, Math.Min(extracts, raids)) + 30000L * Math.Max(0, raids);
+                long xpCap = 2000L + 6000L * Math.Max(0, raids);
+                if (money > moneyCap && money > 2000000) { fixes.Add("money " + money + " -> " + moneyCap); money = moneyCap; }
+                if (xp > xpCap && xp > 200000) { fixes.Add("xp " + xp + " -> " + xpCap); xp = xpCap; }
+                if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
+            }
+            else
+            {
+                // refill each budget for the time since the last save (capped), then spend it on what went up
+                double hours = Math.Clamp((now - l.T) / 3600.0, 0, 72);
+                l.BudMoney = Math.Min(MoneyBurst, l.BudMoney + MoneyRate * hours);
+                l.BudXp = Math.Min(XpBurst, l.BudXp + XpRate * hours);
+                l.BudRaids = Math.Min(RaidBurst, l.BudRaids + RaidRate * hours);
+                l.BudKills = Math.Min(KillBurst, l.BudKills + KillRate * hours);
+                l.BudItems = Math.Min(ItemBurst, l.BudItems + ItemRate * hours);
+
+                long Spend(string what, long had, long now_, ref double bud, long extra, bool frozen)
+                {
+                    long up = now_ - had;
+                    if (up <= 0) return now_;
+                    double room = frozen ? 0 : bud + extra;
+                    if (up <= room) { bud = Math.Max(0, bud - Math.Max(0, up - extra)); return now_; }
+                    long ok = had + (long)room;
+                    fixes.Add(what + " +" + up + " (allowed +" + (long)room + ")");
+                    bud = 0;
+                    return ok;
+                }
+                long credit = l.Credit; l.Credit = 0;
+                money = Spend("money", l.Money, money, ref l.BudMoney, credit, l.Frozen);
+                xp = Spend("xp", l.Xp, xp, ref l.BudXp, 0, l.Frozen);
+                raids = Spend("raids", l.Raids, raids, ref l.BudRaids, 0, false);
+                if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
+                if (extracts - l.Extracts > raids - l.Raids && extracts > l.Extracts) { fixes.Add("extracts jumped"); extracts = l.Extracts + Math.Max(0, raids - l.Raids); }
+                kills = Spend("kills", l.Kills, kills, ref l.BudKills, 0, false);
+                // items: only flagged (a big haul is possible; the owner decides)
+                long upItems = items - l.Items;
+                if (upItems > 0)
+                {
+                    if (upItems > l.BudItems) AcFlag(l, "stash +" + upItems + " items in one go (allowed ~" + (long)l.BudItems + ") - check them", false);
+                    l.BudItems = Math.Max(0, l.BudItems - upItems);
+                }
+            }
+
+            money = Math.Clamp(money, 0, int.MaxValue); xp = Math.Clamp(xp, 0, int.MaxValue);
+            l.Name = c.Name; l.Money = money; l.Xp = xp; l.Raids = raids; l.Extracts = extracts; l.Kills = kills; l.Items = items; l.T = now;
+            _ledgersDirty = true;
+
+            if (fixes.Count == 0) { SaveLedgers(); return (blob, rev, false); }
+
+            // caught: put the save right, seal it again and make it newer than theirs, so the game loads it
+            AcFlag(l, "impossible gain undone: " + string.Join(", ", fixes), true);
+            SaveLedgers();
+            int newRev = Math.Max(rev, 0) + 1;
+            root["money"] = (int)money; root["xp"] = (int)xp; root["raids"] = (int)raids; root["extracts"] = (int)extracts; root["kills"] = (int)kills;
+            root["cloudRev"] = newRev;
+            try { return (Reseal(root.ToJsonString(), open.Value.id), newRev, true); }
+            catch (Exception e) { Log("anti-cheat reseal: " + e.Message); return null; }
+        }
+
+        static Ledger NewLedger(Client c)
+        {
+            var l = new Ledger { Key = c.Key, Name = c.Name, T = Now };
+            Ledgers[c.Key] = l; _ledgersDirty = true;
+            return l;
+        }
+
+        /// <summary>The game's own checks caught something on this device.</summary>
+        static void OnAcReport(Client c, string what, string detail)
+        {
+            if (string.IsNullOrEmpty(c.Key)) return;
+            what = Clean(what); detail = Clean(detail);
+            if (what.Length > 40) what = what.Substring(0, 40);
+            if (detail.Length > 120) detail = detail.Substring(0, 120);
+            var l = LedgerFor(c.Key) ?? NewLedger(c);
+            l.Name = c.Name;
+            // one note per kind every 10 minutes (a speed hack would report over and over)
+            if (l.Last.StartsWith("game: " + what) && Now - l.LastT < 600) return;
+            AcFlag(l, "game: " + what + (detail.Length > 0 ? " (" + detail + ")" : ""), false);
+            SaveLedgers();
+        }
+
+        // ---- (3.76) TEST ACCOUNTS: the tester tools (god mode, spawning) used to unlock for whoever's callsign was
+        // "test#1714" - something the game decided on its own, so anyone could fake it. Now the server says who's a test
+        // account (owner panel: "Make test account"), in the Role message: U8 mod (1/0) then Bool test account.
+        static readonly Dictionary<string, string> Devs = new Dictionary<string, string>();
+        static bool _devsLoaded;
+        static bool IsDev(string key)
+        {
+            if (!_devsLoaded) { _devsLoaded = true; foreach (var f in Lines("devs.tsv")) if (f.Length >= 2) Devs[f[0]] = f[1]; }
+            return !string.IsNullOrEmpty(key) && Devs.ContainsKey(key);
+        }
+        static byte[] RoleFrame(string key) => new W(P.Role).U8((byte)(Mods.ContainsKey(key ?? "") ? 1 : 0)).Bool(IsDev(key)).Frame();
+        static string SetDev(string key, string name, bool on)
+        {
+            IsDev(key);
+            if (on) Devs[key] = name; else if (!Devs.Remove(key)) return name + " isn't a test account";
+            Save("devs.tsv", Devs.Select(kv => Clean(kv.Key) + "\t" + Clean(kv.Value)));
+            var c = Clients.Values.FirstOrDefault(x => x.Key == key); if (c != null) Send(c, RoleFrame(key));
+            Note(name + (on ? " is now a test account (tester tools)" : " is no longer a test account"));
+            return name + (on ? " is now a test account" : " is no longer a test account");
+        }
+
+        // ---- (3.76) RELAY FILTER. Everything players do in a raid goes through this server, so the server can refuse the
+        // tester-only actions (spawning raiders, carts, going invisible to AI, spawning loads of items) from anyone who isn't a
+        // moderator or test account - however the game on their headset has been modded. Game messages are batches:
+        // [2][len lo][len hi][msg type][...]... (channel 1 = system text, passed on). Msg types are NetGame.Msg.
+        const byte MsgItemSpawned = 7, MsgHidden = 18, MsgNpcSpawnAsk = 19, MsgNpcSpawned = 20, MsgCartSpawn = 31;
+        const int ItemsPerMinFlag = 150, ItemsPerMinMax = 300;
+
+        static bool Trusted(Client c) => !string.IsNullOrEmpty(c.Key) && (Mods.ContainsKey(c.Key) || IsDev(c.Key));
+
+        /// <summary>The data with any forbidden messages taken out (the same array if nothing was), or null if nothing's left.</summary>
+        static byte[] AcFilterRelay(Client c, byte[] data)
+        {
+            if (data == null || data.Length < 4 || data[0] != 2) return data;
+            bool trusted = Trusted(c);
+            List<(int at, int len)> keep = null;
+            int i = 1, end = data.Length, n = 0;
+            while (i + 2 <= end)
+            {
+                int len = data[i] | (data[i + 1] << 8);
+                if (len <= 0 || i + 2 + len > end) break;   // malformed: the game stops reading here too
+                int at = i; i += 2 + len; n++;
+                byte type = data[at + 2];
+                string bad = null;
+                switch (type)
+                {
+                    case MsgNpcSpawnAsk:
+                        if (trusted) { if (c.Room != null) c.Room.TrustedAskT = Environment.TickCount64; }
+                        else bad = "spawned a raider (tester tool)";
+                        break;
+                    case MsgNpcSpawned:
+                        // a raider spawned by a tester tool: fine from a moderator / test account, or from the raid's host
+                        // straight after one of them asked it to
+                        if (!trusted && !(c.Room != null && c.Room.Host == c && Environment.TickCount64 - c.Room.TrustedAskT < 10000)) bad = "spawned a raider (tester tool)";
+                        break;
+                    case MsgCartSpawn:
+                        if (!trusted) bad = "spawned a vehicle (tester tool)";
+                        break;
+                    case MsgHidden:
+                        if (!trusted && len >= 2 && data[at + 3] != 0) bad = "made themselves invisible to raiders (tester tool)";
+                        break;
+                    case MsgItemSpawned:
+                        if (trusted) break;
+                        long min = Environment.TickCount64 / 60000;
+                        if (c.ItemMin != min) { c.ItemMin = min; c.ItemN = 0; c.ItemFlagged = false; }
+                        c.ItemN++;
+                        if (c.ItemN > ItemsPerMinFlag && !c.ItemFlagged) { c.ItemFlagged = true; AcCaught(c, "spawned " + c.ItemN + "+ items in a minute", c.ItemN > ItemsPerMinMax); }
+                        if (c.ItemN > ItemsPerMinMax) bad = "spawning items (over " + ItemsPerMinMax + " a minute)";
+                        break;
+                }
+                if (bad != null)
+                {
+                    if (keep == null) { keep = new List<(int, int)>(); ScanKeep(data, at, keep); }
+                    AcCaught(c, bad, true);
+                    continue;
+                }
+                keep?.Add((at, 2 + len));
+            }
+            if (keep == null) return data;
+            if (keep.Count == 0) return null;
+            var outp = new byte[1 + keep.Sum(k => k.len)];
+            outp[0] = 2; int o = 1;
+            foreach (var (at, len) in keep) { Buffer.BlockCopy(data, at, outp, o, len); o += len; }
+            return outp;
+        }
+
+        /// <summary>The messages before <paramref name="upTo"/> (all allowed, or we'd have started the list sooner).</summary>
+        static void ScanKeep(byte[] data, int upTo, List<(int at, int len)> keep)
+        {
+            int i = 1;
+            while (i < upTo && i + 2 <= data.Length)
+            {
+                int len = data[i] | (data[i + 1] << 8);
+                if (len <= 0) break;
+                keep.Add((i, 2 + len)); i += 2 + len;
+            }
+        }
+
+        /// <summary>Someone used a cheat the server can see. A strike (at most one per kind every 10 minutes), and the third
+        /// time this connection does it they're kicked out of the raid / Market.</summary>
+        static void AcCaught(Client c, string what, bool strike)
+        {
+            if (string.IsNullOrEmpty(c.Key)) return;
+            long now = Now;
+            if (c.AcLastStrike.TryGetValue(what, out var t) && now - t < 600) { c.AcHits++; }
+            else
+            {
+                c.AcLastStrike[what] = now;
+                c.AcHits++;
+                var l = LedgerFor(c.Key) ?? NewLedger(c);
+                l.Name = c.Name;
+                AcFlag(l, "caught by the server: " + what, strike);
+                SaveLedgers();
+            }
+            if (c.AcHits == 3 && c.Room != null)
+            {
+                Note("ANTI-CHEAT kicked " + c.Name + " out of " + c.Room.Name + " (" + what + ")");
+                LeaveRoom(c);
+                Send(c, new W(P.Kicked).Str("kicked by the anti-cheat: " + what).Frame());
+                c.AcHits = 0;
+            }
+        }
+
+        static string AcClear(string key)
+        {
+            var l = LedgerFor(key); if (l == null) return "Not on the list";
+            l.Strikes = 0; l.Frozen = false; l.Last = ""; l.LastT = 0; _ledgersDirty = true; SaveLedgers();
+            Note("anti-cheat cleared for " + l.Name);
+            return "Cleared " + l.Name;
+        }
+
+        /// <summary>The owner panel's ANTI-CHEAT list: everyone caught, newest first.</summary>
+        static void AcPanel(StringBuilder sb, string sess)
+        {
+            LoadLedgers();
+            var caught = Ledgers.Values.Where(l => l.Strikes > 0 || l.Frozen || l.Last.Length > 0).OrderByDescending(l => l.LastT).Take(100).ToList();
+            sb.Append("<h2>Anti-cheat (").Append(caught.Count).Append(")</h2><p class=dim>Every save is checked here on the server: money, XP and raid stats can only go up as fast as playing can make them. ")
+              .Append("Impossible gains are undone by themselves and give a strike; ").Append(FreezeAt).Append(" strikes freeze their money and XP until you clear them. ")
+              .Append("\"game:\" lines are the game's own checks (speed hack, modified game) - look before you ban.</p>");
+            if (caught.Count == 0) { sb.Append("<p class=dim>Nobody caught.</p>"); return; }
+            sb.Append("<table><tr><th>Player</th><th>Strikes</th><th>Last caught</th><th>Now has</th><th></th></tr>");
+            foreach (var l in caught)
+                sb.Append("<tr><td>").Append(H(l.Name)).Append(l.Frozen ? " <b class=err>FROZEN</b>" : "").Append("</td><td>").Append(l.Strikes)
+                  .Append("</td><td>").Append(H(l.Last)).Append("<br><span class=dim>").Append(l.LastT > 0 ? DateTimeOffset.FromUnixTimeSeconds(l.LastT).UtcDateTime.ToString("MM-dd HH:mm") + " UTC" : "").Append("</span></td><td>$")
+                  .Append(l.Money.ToString("N0")).Append(", ").Append(l.Xp.ToString("N0")).Append(" xp, ").Append(l.Raids).Append(" raids</td><td>")
+                  .Append(Btn(sess, "acclear", l.Key, "Clear")).Append(Btn(sess, "wipe", l.Key, "Wipe", "", "orange")).Append(BanForm(sess, l.Key)).Append("</td></tr>");
+            sb.Append("</table>");
+        }
+    }
+}

@@ -28,6 +28,8 @@ namespace RagoServer
             public readonly Channel<byte[]> Out = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
             public long Queued; public bool Closed; public DateTime Seen = DateTime.UtcNow;
             public long RateSec; public int RateFrames; public long RateBytes;   // flood guard: this second's frames / bytes
+            public int AcHits; public long ItemMin; public int ItemN; public bool ItemFlagged;   // (3.76) relay anti-cheat (AntiCheat.cs)
+            public readonly Dictionary<string, long> AcLastStrike = new Dictionary<string, long>();
             public override string ToString() => Name + " (#" + Id + ")";
         }
 
@@ -36,6 +38,7 @@ namespace RagoServer
             public string Name; public int Max; public Client Host;
             public readonly List<Client> Members = new List<Client>();
             public readonly Dictionary<string, string> Props = new Dictionary<string, string>();
+            public long TrustedAskT;   // (3.76) a moderator / test account asked the host to spawn a raider (ms tick)
         }
 
         static readonly object Lock = new object();
@@ -256,6 +259,7 @@ namespace RagoServer
                 case P.WatchFrame: break;   // the Watch feature was removed: an older game's views are ignored
                 case P.CloudGet: CloudSend(c); break;                                   // (3.73) send this player their saved profile
                 case P.CloudPut: { int rev = r.I32(); var blob = r.Bytes(); CloudStore(c, rev, blob); break; }   // (3.73) store their upload
+                case P.AcReport: OnAcReport(c, r.Str(), r.More ? r.Str() : ""); break;   // (3.76) the game's own cheat checks
                 case P.EventReq:
                 {
                     byte kind = r.U8(); int minutes = r.I32();
@@ -296,6 +300,7 @@ namespace RagoServer
                 {
                     ulong target = r.U64(); var data = r.Bytes();
                     var room = c.Room; if (room == null) break;
+                    data = AcFilterRelay(c, data); if (data == null || c.Room == null) break;   // (3.76) tester-only actions from anyone else are dropped
                     var f = new W(type == P.Data ? P.DataIn : P.FastIn).U64(c.Id).Bytes(data).Frame();
                     foreach (var o in room.Members) if (o != c && (target == 0 || o.Id == target)) Send(o, f, type == P.Fast);
                     break;
@@ -377,6 +382,11 @@ namespace RagoServer
                     from.Seen = DateTime.UtcNow;
                     if (b.Length > 4 && from.Room != null)
                     {
+                        // (3.76) the same anti-cheat filter as over TCP
+                        var body = new byte[b.Length - 4]; Buffer.BlockCopy(b, 4, body, 0, body.Length);
+                        var kept = AcFilterRelay(from, body);
+                        if (kept == null || from.Room == null) continue;   // all of it refused, or they were just kicked
+                        if (kept != body) { b = new byte[4 + kept.Length]; Buffer.BlockCopy(res.Buffer, 0, b, 0, 4); Buffer.BlockCopy(kept, 0, b, 4, kept.Length); }
                         outPkt = new byte[8 + b.Length - 4];
                         Buffer.BlockCopy(BitConverter.GetBytes(from.Id), 0, outPkt, 0, 8);
                         Buffer.BlockCopy(b, 4, outPkt, 8, b.Length - 4);

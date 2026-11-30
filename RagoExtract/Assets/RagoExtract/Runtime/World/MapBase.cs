@@ -1414,7 +1414,7 @@ namespace Rago
             if (kind == Kind.Streamer)
             {
                 // (3.64) streamer loot: sometimes a pair of OLIVER kicks, otherwise one of the streamer collectibles
-                string[] ids = rng.Chance(0.4f) ? new[] { "sb_oliver", "sb_oliver" } : new[] { new[] { "sb_skid", "val_oways", "val_shush" }[rng.Range(0, 3)] };
+                string[] ids = rng.Chance(0.4f) ? new[] { "sb_oliver", "sb_oliver" } : new[] { new[] { "sb_skid", "val_oways", "val_shush", "sb_unopizza" }[rng.Range(0, 4)] };
                 for (int i = 0; i < ids.Length && i < _box.slots.Count; i++)
                 {
                     if (NetGame.Taken(10000 + index * 16 + i)) continue;

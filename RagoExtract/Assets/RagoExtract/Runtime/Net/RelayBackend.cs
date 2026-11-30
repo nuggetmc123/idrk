@@ -81,6 +81,8 @@ namespace Rago
 
         // ---- moderation (MOD tab)
         public static bool IsMod { get; private set; }
+        /// <summary>(3.76) The server says this is one of the owner's test accounts (tester tools). Never saved on the device.</summary>
+        public static bool IsDev { get; private set; }
         public static bool Banned { get; private set; }
         /// <summary>(3.58) The server said this version is too old: everything but your bunker is locked until you update.
         /// Remembered, so the game stays locked offline too (until the server takes this version again).</summary>
@@ -165,6 +167,21 @@ namespace Rago
         readonly Dictionary<ulong, float> _lastHeard = new Dictionary<ulong, float>();
         ulong _hostId;
         int _online = -1;
+
+        /// <summary>(3.76) Tell the server's anti-cheat what the game's own checks caught (queued until we're connected).</summary>
+        public static void ReportCheat(string what, string detail)
+        {
+            var me = NetHub.Backend as RelayBackend;
+            if (me != null && me._link != null && me._link.Connected && me._welcomed) me._link.Send(new W(P.AcReport).Str(what ?? "").Str(detail ?? "").Frame());
+            else if (_acQueue.Count < 8) _acQueue.Add((what, detail));
+        }
+        static readonly List<(string what, string detail)> _acQueue = new List<(string, string)>();
+        void FlushCheatReports()
+        {
+            if (_acQueue.Count == 0 || _link == null || !_link.Connected) return;
+            foreach (var q in _acQueue) _link.Send(new W(P.AcReport).Str(q.what ?? "").Str(q.detail ?? "").Frame());
+            _acQueue.Clear();
+        }
 
         public string Status => _status;
         public bool Ready => _ready;
@@ -291,7 +308,8 @@ namespace Rago
             var me = Profile.Current;
             if (me == null) { _cloudSynced = true; return; }
             Profile cloud = has && blob != null && blob.Length > 0 ? Profile.FromSealed(blob) : null;
-            if (cloud != null && cloud.cloudRev > me.cloudRev)
+            // (3.76) a profile converted from an old plain-text save never beats the server's copy
+            if (cloud != null && (cloud.cloudRev > me.cloudRev || me.fromPlainText))
             {
                 // the server has a newer profile (another device, a reinstall, or a wiped edit): take it
                 Log("cloud save is newer (rev " + cloud.cloudRev + " vs " + me.cloudRev + ") - loading it", true);
@@ -300,6 +318,7 @@ namespace Rago
             else
             {
                 // ours is newest (or the server has none yet): upload it
+                me.fromPlainText = false;   // (3.76) the server had nothing to compare it with: it's the real one from now on
                 PushCloud();
             }
             _cloudSynced = true;
@@ -324,6 +343,7 @@ namespace Rago
                     _welcomed = true;
                     if (Outdated) Outdated = false;   // the server takes this version (again)
                     _cloudSynced = false; _link.Send(new W(P.CloudGet).Frame());   // (3.73) fetch my cloud save
+                    FlushCheatReports();   // (3.76) anything the game's cheat checks caught while offline
                     Shops.PushToServer();   // our black market shop, as it is now
                     Log("connected to the game server as #" + _link.Id + " (" + _online + " online)");
                     if (_partyCode != null && _room == null) RejoinParty();
@@ -368,6 +388,7 @@ namespace Rago
                 }
                 case P.Role:
                     IsMod = r.U8() == 1;
+                    IsDev = r.More && r.Bool();   // (3.76) a test account: only the server can say so
                     Log(IsMod ? "you're a moderator (MOD tab in the menu)" : "moderator role removed");
                     if (IsMod) RagoGame.I?.Player?.Toast("You're a moderator - the MOD tab is in your menu");
                     break;
@@ -375,7 +396,7 @@ namespace Rago
                 {
                     NeedVersion = r.More ? r.Str() : "";
                     Outdated = true; _toldOutdated = true;
-                    _status = "UPDATE REQUIRED: this version (" + CurVer + ") no longer works - install " + (NeedVersion.Length > 0 ? NeedVersion + " or newer" : "the latest version");
+                    _status = "OUTDATED VERSION (" + CurVer + "): playing offline - update to " + (NeedVersion.Length > 0 ? NeedVersion + " or newer" : "the latest version") + " to play online";
                     Log(_status, true);
                     RagoGame.I?.OutdatedLock();
                     break;
@@ -745,6 +766,7 @@ namespace Rago
                 if (!ok) { failed?.Invoke(_status); _queueing = false; RejoinParty(); return; }
                 if (_partyCode != null) foreach (var p in _peers) SendSys(p, 4, _partyCode);
                 float atTarget = -1f, queuedAt = Time.realtimeSinceStartup;
+                float cdAt = -1f;   // (3.76) when the 5-second countdown started here (host: when 2+ were in; others: when the host's "cd" turned up)
                 while (!_cancel && InSession)
                 {
                     // the host said go (message) or put "go" on the room (property - can't get lost)
@@ -764,8 +786,24 @@ namespace Rago
                     elapsed = Mathf.Max(elapsed, Time.realtimeSinceStartup - queuedAt, Time.realtimeSinceStartup - pressedAt);
                     int players = _peers.Count + 1;
                     if (players >= QueueRules.TargetFor(map)) { if (atTarget < 0) atTarget = Time.realtimeSinceStartup; } else atTarget = -1;
-                    status?.Invoke(new QueueStatus { players = players, max = QueueRules.MaxFor(map), target = QueueRules.TargetFor(map), elapsed = elapsed, maxWait = QueueRules.MaxWait, text = QueueRules.Describe(players, elapsed, map) });
-                    if (IsHost && QueueRules.ShouldStart(players, elapsed, atTarget < 0 ? 0 : Time.realtimeSinceStartup - atTarget, _queuePartySize, map))
+                    // (3.76) 2+ players in: the host starts a 5-second countdown and puts it on the room ("cd") so everyone
+                    // sees it; if someone leaves and it drops below 2, the countdown is called off
+                    if (IsHost)
+                    {
+                        bool ready = QueueRules.CountdownReady(players, _queuePartySize);
+                        if (ready && cdAt < 0f) { cdAt = Time.realtimeSinceStartup; SetProps(new Dictionary<string, string> { { "cd", Now32.ToString() } }); }
+                        else if (!ready && cdAt >= 0f) { cdAt = -1f; SetProps(new Dictionary<string, string> { { "cd", "" } }); }
+                    }
+                    else
+                    {
+                        bool hostCd = !string.IsNullOrEmpty(Prop("cd"));
+                        if (hostCd && cdAt < 0f) cdAt = Time.realtimeSinceStartup; else if (!hostCd) cdAt = -1f;
+                    }
+                    float cdFor = cdAt < 0f ? -1f : Time.realtimeSinceStartup - cdAt;
+                    int cdLeft = cdAt < 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(QueueRules.Countdown - cdFor), 1, (int)QueueRules.Countdown);
+                    status?.Invoke(new QueueStatus { players = players, max = QueueRules.MaxFor(map), target = QueueRules.TargetFor(map), elapsed = elapsed, maxWait = QueueRules.MaxWait, countdown = cdLeft,
+                        text = cdLeft > 0 ? "Raid found! " + players + " operators - starting in " + cdLeft : QueueRules.Describe(players, elapsed, map) });
+                    if (IsHost && QueueRules.ShouldStart(players, elapsed, atTarget < 0 ? 0 : Time.realtimeSinceStartup - atTarget, _queuePartySize, map, cdFor))
                     {
                         int seed = int.TryParse(Prop("seed"), out var sp) ? sp : UnityEngine.Random.Range(1, 999999);
                         SetProps(new Dictionary<string, string> { { "seed", seed.ToString() }, { "go", players.ToString() }, { "kind", "raid_started_" + map }, { "map", map }, { "night", night ? "1" : "0" } });
@@ -784,7 +822,7 @@ namespace Rago
                         Launch(map, new RaidStart { map = map, seed = seed, spawnIndex = sp1, players = players, online = true, partySlot = sl1, night = night }, start);
                         return;
                     }
-                    await Task.Delay(500);
+                    await Task.Delay(cdAt >= 0f ? 250 : 500);   // tick faster during the countdown so 5..1 shows on time
                 }
                 if (_cancel) { Log("queue cancelled"); Shutdown(); }
                 else Log("lost the queue room", true);

@@ -6,3 +6,5 @@
 #     adb logcat -s Unity | findstr "build signature"   (Windows)   /   adb logcat -s Unity | grep "build signature"
 #   - paste the full 64-character fingerprint on its own line below (no # in front) and build again.
 # Always build with the SAME keystore after that (keep it safe - a new key means updating this line).
+# (3.76) pinned: the key on the developer's PC (%USERPROFILE%\.android\debug.keystore) that signs Builds\RagoExtract.apk
+CA94CBA401A83C5AC50E50AFC849D20D0536413043F0879426B73E8F57353EB3

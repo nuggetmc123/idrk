@@ -72,11 +72,68 @@ namespace Rago
         public List<ItemData> medCabinet = new List<ItemData>(); public bool medStocked;   // the Med Bay cabinet's own contents
         public int medRestockRaid;                           // raid count when the Med Bay was last restocked   // set when you die: a basic helmet + vest wait in the Armor Room if you own none
 
-        static string PathFile => Path.Combine(Application.persistentDataPath, "rago_profile.json");
+        static string PathFile => Path.Combine(SaveDir, "rago_profile.json");
 
         static string BackupFile => PathFile + ".bak";
         // (3.72) the save is encrypted and signed: an edited or made-up file doesn't load
-        static string SavFile => Path.Combine(Application.persistentDataPath, "rago_profile.sav");
+        static string SavFile => Path.Combine(SaveDir, "rago_profile.sav");
+
+        // (3.76) WHERE the save lives. On the Quest (Android) Application.persistentDataPath is shared storage
+        // (/sdcard/Android/data/<app>/files) - anyone can browse it by plugging the headset into a PC. The save now lives in
+        // the app's PRIVATE storage instead (Context.getFilesDir(): /data/data/<app>/files), which other apps and a USB
+        // cable can't read or write. Everywhere else it's persistentDataPath as before.
+        static string _saveDir;
+        public static string SaveDir
+        {
+            get
+            {
+                if (_saveDir != null) return _saveDir;
+                _saveDir = Application.persistentDataPath;
+                if (Application.platform == RuntimePlatform.Android)
+                {
+                    try
+                    {
+                        using (var up = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                        using (var act = up.GetStatic<AndroidJavaObject>("currentActivity"))
+                        using (var dir = act.Call<AndroidJavaObject>("getFilesDir"))
+                        {
+                            var p = dir.Call<string>("getAbsolutePath");
+                            if (!string.IsNullOrEmpty(p)) _saveDir = p;
+                        }
+                    }
+                    catch (System.Exception e) { Debug.LogWarning("[Rago] private save folder: " + e.Message); }
+                }
+                return _saveDir;
+            }
+        }
+
+        /// <summary>(3.76) Move a save left in shared storage by an older version into private storage, and remove every
+        /// copy (sealed, backups, old plain-text JSON, rejected / damaged leftovers) from shared storage.</summary>
+        static void MoveSaveToPrivate()
+        {
+            string old = Application.persistentDataPath;
+            if (string.IsNullOrEmpty(old) || string.Equals(Path.GetFullPath(old).TrimEnd('/', '\\'), Path.GetFullPath(SaveDir).TrimEnd('/', '\\'), System.StringComparison.OrdinalIgnoreCase)) return;
+            foreach (var n in new[] { "rago_profile.sav", "rago_profile.sav.bak", "rago_profile.json", "rago_profile.json.bak" })
+            {
+                try
+                {
+                    string from = Path.Combine(old, n), to = Path.Combine(SaveDir, n);
+                    if (!File.Exists(from)) continue;
+                    if (!File.Exists(to)) File.Copy(from, to);
+                    File.Delete(from);
+                }
+                catch (System.Exception e) { Debug.LogWarning("[Rago] moving " + n + ": " + e.Message); }
+            }
+            foreach (var n in new[] { "rago_profile.sav.rejected", "rago_profile.sav.tmp", "rago_profile.json.damaged" })
+                try { var f = Path.Combine(old, n); if (File.Exists(f)) File.Delete(f); } catch { }
+        }
+
+        /// <summary>(3.76) Set once this install has written an encrypted save: from then on a plain-text JSON save is
+        /// never loaded (it can only have been made by hand) - it's deleted unread.</summary>
+        const string SealedKey = "rago_sealed_save";
+        static bool HasSealedBefore { get { try { return PlayerPrefs.GetInt(SealedKey, 0) == 1; } catch { return false; } } }
+        static void MarkSealed() { try { if (!HasSealedBefore) { PlayerPrefs.SetInt(SealedKey, 1); PlayerPrefs.Save(); } } catch { } }
+        static void DeletePlain() { foreach (var f in new[] { PathFile, BackupFile, PathFile + ".damaged" }) try { if (File.Exists(f)) File.Delete(f); } catch { } }
         static string SavBackup => SavFile + ".bak";
         static readonly byte[] Magic = { 0x52, 0x47, 0x58, 0x02 };
         static byte[] _k1, _k2;
@@ -153,8 +210,22 @@ namespace Rago
         /// (it was trivially editable) is brought back down.</summary>
         void Sanity()
         {
-            if (money < 0) money = 0;   // (3.73) no money / level caps - the profile lives on the server now, not an editable file
+            // (3.76) the 3.72 caps are back: a plain-text save is untrusted (anyone could have typed it), so nothing more than
+            // its own raid record could explain is kept
+            long moneyCap = 120000L + 120000L * System.Math.Max(0, extracts) + 30000L * System.Math.Max(0, raids);
+            if (money > moneyCap) { Debug.LogWarning("[Rago] save check: money " + money + " > " + moneyCap); money = (int)System.Math.Min(int.MaxValue, moneyCap); SaveWasTampered = true; }
+            if (money < 0) money = 0;
+            long xpCap = 2000L + 6000L * System.Math.Max(0, raids);   // a huge raid (boss, lots of kills, double XP) is ~5000
+            if (xp > xpCap) { Debug.LogWarning("[Rago] save check: xp " + xp + " too high for " + raids + " raids"); xp = (int)System.Math.Min(int.MaxValue, xpCap); SaveWasTampered = true; }
+            if (extracts > raids) { extracts = raids; SaveWasTampered = true; }
+            // and it never counts as newer than the copy on the server: online, the server's copy wins if there is one
+            cloudRev = 0;
+            fromPlainText = true;
         }
+
+        /// <summary>(3.76) This profile came from an old plain-text save: the first time we're online, the server's copy (if
+        /// it has one) replaces it whatever the revision numbers say.</summary>
+        public bool fromPlainText;
 
         // (3.73) CLOUD SAVE: the real profile lives on the game server, keyed by the player. The local file is only an
         // offline cache. cloudRev goes up every save so the server (and other devices) know which copy is newest.
@@ -224,14 +295,22 @@ namespace Rago
 
         public static Profile LoadOrCreate()
         {
+            MoveSaveToPrivate();   // (3.76) out of shared storage, where anyone could get at it
             // the profile, or if that's damaged (the game was closed mid-save), the backup - never a silent reset
             var p = TryReadSealed(SavFile) ?? TryReadSealed(SavBackup);
+            if (p != null) MarkSealed();
             bool sealedExists = File.Exists(SavFile) || File.Exists(SavBackup);
             if (p == null && sealedExists)
             {
                 // there IS a sealed save, but it doesn't pass its check: it was edited (or swapped for something made up)
                 SaveWasTampered = true;
                 try { if (File.Exists(SavFile)) File.Copy(SavFile, SavFile + ".rejected", true); } catch { }
+            }
+            else if (p == null && HasSealedBefore)
+            {
+                // (3.76) this install has had an encrypted save, so a plain-text one can only have been made by hand: ignored
+                Debug.LogWarning("[Rago] a plain-text save turned up after an encrypted one - ignored");
+                DeletePlain();
             }
             else if (p == null)
             {
@@ -440,6 +519,7 @@ namespace Rago
                 File.WriteAllBytes(tmp, Seal(JsonUtility.ToJson(this, false)));
                 if (File.Exists(SavFile)) { File.Copy(SavFile, SavBackup, true); File.Delete(SavFile); }
                 File.Move(tmp, SavFile);
+                MarkSealed();
             }
             catch (System.Exception e) { Debug.LogWarning("[Rago] profile save failed: " + e.Message); }
         }

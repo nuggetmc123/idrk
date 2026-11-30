@@ -22,7 +22,9 @@ namespace Rago.Relay
         public const byte Hello = 1, Join = 2, Leave = 3, Data = 4, SetProps = 5, List = 6, Whisper = 7, SetHost = 8, Ping = 9, Fast = 10,
                           ModReq = 11, Search = 12,
                           ShopPut = 13, ShopGet = 14, ShopBuy = 15, ShopUnlist = 16, EventReq = 17, WatchFrame = 18,
-                          CloudGet = 19, CloudPut = 20;
+                          CloudGet = 19, CloudPut = 20, AcReport = 21;
+        // AcReport (3.76): the game's own cheat checks caught something on this device (what, details) - the server notes it
+        // on the owner panel's ANTI-CHEAT list. It never bans by itself.
         // WatchFrame (18): no longer used (the owner's Watch feature was removed); the number stays reserved
         // Search: callsigns starting with / containing some text (as you type). Shop*: the black market, kept on the
         // server so shops stay open while their owner is offline.

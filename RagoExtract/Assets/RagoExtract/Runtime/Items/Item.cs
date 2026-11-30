@@ -20,6 +20,11 @@ namespace Rago
         public int count = 1;
         public string contents = "";  // backpacks: JSON of the items inside
         public int stashSec, stashSlot;   // bunker stash: which wall (1-based, 0 = none) and which spot on it, so it goes back exactly there
+        // (3.76) inside a backpack: exactly where and how it was put in (bag space), so it comes back in the same place
+        public bool inBag;
+        public Vector3 bagPos;            // x, bottom (distance off the back panel), z
+        public Quaternion bagRot = Quaternion.identity;
+        public float bagSc = 1f;
         public ItemData() { }
         public ItemData(string id) { this.id = id; }
         public ItemData Clone() => (ItemData)MemberwiseClone();

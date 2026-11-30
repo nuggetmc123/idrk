@@ -52,6 +52,15 @@ namespace RagoServer
         static void CloudStore(Client c, int rev, byte[] blob)
         {
             if (string.IsNullOrEmpty(c.Key) || blob == null || blob.Length == 0 || blob.Length > MaxCloud) return;
+            bool resend = false;
+            try
+            {
+                // (3.76) anti-cheat: the save is opened and checked first; impossible gains are undone (AntiCheat.cs)
+                var chk = AcCheckSave(c, rev, blob);
+                if (chk == null) { CloudSend(c); return; }   // refused: they get the last good copy back
+                blob = chk.Value.blob; rev = chk.Value.rev; resend = chk.Value.resend;
+            }
+            catch (Exception e) { Log("anti-cheat " + c + ": " + e.Message); }
             try
             {
                 Directory.CreateDirectory(CloudDir);
@@ -69,12 +78,14 @@ namespace RagoServer
                 File.Move(tmp, path, true);
             }
             catch (Exception e) { Log("cloud write " + c + ": " + e.Message); }
+            if (resend) CloudSend(c);   // the corrected copy is newer than theirs: the game loads it
         }
 
         /// <summary>Delete a player's cloud save (the owner wiped them: the cloud must not restore the old profile).</summary>
         static void CloudDelete(string key)
         {
             if (string.IsNullOrEmpty(key)) return;
+            AcForget(key);   // (3.76) a fresh start for the anti-cheat too
             try { var path = CloudPath(key); if (File.Exists(path)) File.Delete(path); } catch (Exception e) { Log("cloud delete: " + e.Message); }
         }
 
