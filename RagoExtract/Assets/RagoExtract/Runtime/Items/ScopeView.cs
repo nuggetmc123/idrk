@@ -25,12 +25,21 @@ namespace Rago
             var mr = s.Lens != null ? s.Lens.GetComponent<MeshRenderer>() : null;
             _mat = mr != null ? mr.sharedMaterial : null;
             _lensR = _mat != null && _mat.HasProperty("_LensR") ? _mat.GetFloat("_LensR") : 0.015f;
+            // (3.76) until you look through it, the lens shows its coated glass (the shared material's default; each
+            // scope switches its own copy to the live picture once you do)
+            if (_mat != null && _mat.HasProperty("_Active")) _mat.SetFloat("_Active", 0f);
         }
 
         void Make()
         {
-            _rt = new RenderTexture(512, 512, 16) { name = "ScopeRT", antiAliasing = 1 };
+            // (3.76) SHARPER SCOPES: the picture was 512x512 with no anti-aliasing, so at 4x / 8x everything far away was
+            // soft and jaggy. Now its size follows the graphics setting (Low 640, Medium 896, High 1152) with 4x MSAA -
+            // the scope only draws while you're looking through it, so it costs nothing the rest of the time
+            int ql = Profile.Current != null ? Mathf.Clamp(Profile.Current.quality, 0, 2) : 1;
+            int res = ql == 0 ? 640 : ql == 1 ? 896 : 1152;
+            _rt = new RenderTexture(res, res, 24) { name = "ScopeRT", antiAliasing = 4, useMipMap = false, filterMode = FilterMode.Bilinear, anisoLevel = 0 };
             _cam = new GameObject("ScopeCam").AddComponent<Camera>();
+            _cam.allowMSAA = true; _cam.allowHDR = false;
             _cam.transform.SetParent(_obj != null ? _obj : transform, false);
             _cam.targetTexture = _rt;
             _cam.stereoTargetEye = StereoTargetEyeMask.None;

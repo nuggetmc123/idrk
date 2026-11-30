@@ -50,7 +50,7 @@ Shader "Rago/ScopeLens"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float2 c = (i.uv - 0.5) * 2;                    // -1..1 across the lens
                 float r = length(c);
-                half3 img = tex2D(_MainTex, i.uv).rgb * _Active;
+                half3 img = tex2D(_MainTex, i.uv).rgb;
                 // eye box: where is this eye relative to the scope's axis?
                 float3 eye = mul(unity_WorldToObject, float4(_WorldSpaceCameraPos, 1)).xyz;
                 float2 off = eye.xy / _LensR;                   // lens radii off axis
@@ -87,10 +87,23 @@ Shader "Rago/ScopeLens"
                     k = lineMask(abs(a), 0.03) * step(-0.18, c.y) * step(c.y, 0.02) * step(abs(c.x), 0.14);
                     k = max(k, lineMask(abs(c.y + 0.5), 0.014) * step(abs(c.x), 0.02));
                 }
+                // (3.76) the tube's edge: a soft dark ring with a faint blue fringe, like real glass, instead of a hard cut
+                float edge = smoothstep(0.72, 0.97, r);
+                img *= lerp(half3(1, 1, 1), half3(0.82, 0.88, 1.0), edge);
                 half3 col = lerp(img, half3(0, 0, 0), k);
                 col += _DotColor.rgb * (1 - smoothstep(0.025, 0.04, r)) * (_Style > 1.5 ? 0 : 1);
                 col += _DotColor.rgb * k * (_Style > 1.5 ? 1 : 0);
-                return half4(col * vis, 1);
+                col *= vis;
+                // (3.76) coated glass when you're not looking through it: deep blue-violet anti-glare coating, brighter at a
+                // glancing angle, with a soft reflection that slides across the lens as you move your head
+                float3 v = normalize(eye - i.opos);
+                float fres = pow(1 - saturate(-v.z), 3);
+                float2 hp = c - float2(-0.32, 0.34) + v.xy * 0.7;
+                float hl = exp(-dot(hp, hp) * 14) * 0.55 + exp(-dot(hp, hp) * 90) * 0.6;
+                half3 glass = half3(0.05, 0.04, 0.12) + half3(0.18, 0.22, 0.45) * fres + half3(0.7, 0.75, 0.85) * hl;
+                glass *= 1 - smoothstep(0.92, 1.0, r);
+                col = lerp(glass, col, saturate(_Active));
+                return half4(col, 1);
             }
             ENDCG
         }
