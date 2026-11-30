@@ -24,8 +24,8 @@ namespace RagoServer
     static partial class Program
     {
         // ------------------------------------------------------------------------------------------- records
-        sealed class Ban { public string Key, Device, Name, Reason, By; public long Until; }   // Until: unix seconds, 0 = permanent
-        sealed class Known { public string Key, Device, Name; public long Seen; }
+        sealed class Ban { public string Key, Device, Name, Reason, By, Ip = ""; public long Until; }   // Until: unix seconds, 0 = permanent; Ip: (3.76) also banned by internet address ("" = not)
+        sealed class Known { public string Key, Device, Name, Ip = ""; public long Seen; }   // Ip: (3.76) the address they last played from
         sealed class Request { public int Id; public byte Act; public string Key, Device, Name, Reason, By; public int Hours; public long At; }
 
         static readonly List<Ban> Bans = new List<Ban>();
@@ -47,9 +47,9 @@ namespace RagoServer
             _dataDir = Environment.GetEnvironmentVariable("STATE_DIRECTORY") ?? Environment.GetEnvironmentVariable("RAGO_DATA") ?? Path.Combine(AppContext.BaseDirectory, "data");
             if (_dataDir.Contains(':') && !Directory.Exists(_dataDir)) _dataDir = _dataDir.Split(':')[0];
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Log("can't create the data folder " + _dataDir + ": " + e.Message); }
-            foreach (var f in Lines("bans.tsv")) if (f.Length >= 6) Bans.Add(new Ban { Key = f[0], Device = f[1], Name = f[2], Until = long.TryParse(f[3], out var u) ? u : 0, Reason = f[4], By = f[5] });
+            foreach (var f in Lines("bans.tsv")) if (f.Length >= 6) Bans.Add(new Ban { Key = f[0], Device = f[1], Name = f[2], Until = long.TryParse(f[3], out var u) ? u : 0, Reason = f[4], By = f[5], Ip = f.Length >= 7 ? f[6] : "" });
             foreach (var f in Lines("mods.tsv")) if (f.Length >= 2) Mods[f[0]] = f[1];
-            foreach (var f in Lines("players.tsv")) if (f.Length >= 4) Players[f[0]] = new Known { Key = f[0], Device = f[1], Name = f[2], Seen = long.TryParse(f[3], out var s) ? s : 0 };
+            foreach (var f in Lines("players.tsv")) if (f.Length >= 4) Players[f[0]] = new Known { Key = f[0], Device = f[1], Name = f[2], Seen = long.TryParse(f[3], out var s) ? s : 0, Ip = f.Length >= 5 ? f[4] : "" };
             foreach (var f in Lines("wipes.tsv")) if (f.Length >= 1 && f[0].Length > 0) Wipes.Add(f[0]);
             foreach (var f in Lines("requests.tsv"))
                 if (f.Length >= 9 && int.TryParse(f[0], out var id))
@@ -80,19 +80,20 @@ namespace RagoServer
             }
             catch (Exception e) { Log("couldn't save " + file + ": " + e.Message); }
         }
-        static void SaveBans() => Save("bans.tsv", Bans.Select(b => string.Join("\t", Clean(b.Key), Clean(b.Device), Clean(b.Name), b.Until, Clean(b.Reason), Clean(b.By))));
+        static void SaveBans() => Save("bans.tsv", Bans.Select(b => string.Join("\t", Clean(b.Key), Clean(b.Device), Clean(b.Name), b.Until, Clean(b.Reason), Clean(b.By), Clean(b.Ip))));
         static void SaveMods() => Save("mods.tsv", Mods.Select(kv => Clean(kv.Key) + "\t" + Clean(kv.Value)));
-        static void SavePlayers() => Save("players.tsv", Players.Values.Select(k => string.Join("\t", Clean(k.Key), Clean(k.Device), Clean(k.Name), k.Seen)));
+        static void SavePlayers() => Save("players.tsv", Players.Values.Select(k => string.Join("\t", Clean(k.Key), Clean(k.Device), Clean(k.Name), k.Seen, Clean(k.Ip))));
         static void SaveWipes() => Save("wipes.tsv", Wipes);
         static void SaveRequests() => Save("requests.tsv", Pending.Select(r => string.Join("\t", r.Id, r.Act, Clean(r.Key), Clean(r.Device), Clean(r.Name), r.Hours, Clean(r.Reason), Clean(r.By), r.At)));
         static void Note(string s) { History.Add(DateTime.UtcNow.ToString("MM-dd HH:mm") + "  " + s); while (History.Count > 60) History.RemoveAt(0); Log(s); }
 
         // ------------------------------------------------------------------------------------------- game side
-        static Ban BanFor(string key, string device)
+        static Ban BanFor(string key, string device, string ip = null)
         {
             long now = Now;
             Bans.RemoveAll(b => b.Until != 0 && b.Until < now);
-            return Bans.FirstOrDefault(b => (!string.IsNullOrEmpty(key) && b.Key == key) || (!string.IsNullOrEmpty(device) && b.Device == device));
+            return Bans.FirstOrDefault(b => (!string.IsNullOrEmpty(key) && b.Key == key) || (!string.IsNullOrEmpty(device) && b.Device == device)
+                || (!string.IsNullOrEmpty(ip) && !string.IsNullOrEmpty(b.Ip) && b.Ip == ip));   // (3.76) an IP ban catches their new accounts too
         }
 
         static string BanText(Ban b) => (string.IsNullOrEmpty(b.Reason) ? "no reason given" : b.Reason) + (b.Until == 0 ? " (permanent)" : " (until " + DateTimeOffset.FromUnixTimeSeconds(b.Until).UtcDateTime.ToString("yyyy-MM-dd HH:mm") + " UTC)");
@@ -113,18 +114,28 @@ namespace RagoServer
                 Log(c + " on old version " + c.Ver + " - refused (needs " + need + ")");
                 return false;
             }
-            var ban = BanFor(c.Key, c.Device);
+            // (3.76) every real game (2.59 and newer) sends its 32-character player key. A connection without one is a
+            // modified game hiding from bans - it used to play on as an "OLD VERSION" row the panel couldn't ban
+            if (c.Ver != "check" && (string.IsNullOrEmpty(c.Key) || c.Key.Length < 16))
+            {
+                Send(c, new W(P.Banned).Str("this copy of Rago Extract is modified or broken - install the latest version from the store").Frame());
+                c.Refused = true;
+                c.Out.Writer.TryComplete();
+                Log(c + " connected without a player key (modified game?) from " + c.Ip + " - refused");
+                return false;
+            }
+            var ban = BanFor(c.Key, c.Device, c.Ip);
             if (ban != null)
             {
                 Send(c, new W(P.Banned).Str(BanText(ban)).Frame());
                 c.Refused = true;
                 c.Out.Writer.TryComplete();   // the writer sends that, then the connection closes
-                Log(c + " is banned - refused");
+                Log(c + " is banned - refused" + (ban.Key != c.Key ? " (ban on " + ban.Name + " - same " + (ban.Device == c.Device && !string.IsNullOrEmpty(c.Device) ? "device" : "IP") + ")" : ""));
                 return false;
             }
             if (!string.IsNullOrEmpty(c.Key))
             {
-                Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now };
+                Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "" };
                 _playersDirty = true;
                 if (Mods.ContainsKey(c.Key)) Mods[c.Key] = c.Name;
                 if (Mods.ContainsKey(c.Key) || IsDev(c.Key)) Send(c, RoleFrame(c.Key));
@@ -232,15 +243,15 @@ namespace RagoServer
         }
 
         // ------------------------------------------------------------------------------------------- actions (owner)
-        static string DoBan(string key, string device, string name, int hours, string reason, string by)
+        static string DoBan(string key, string device, string name, int hours, string reason, string by, string ip = null)
         {
             Bans.RemoveAll(b => b.Key == key);
-            var ban = new Ban { Key = key, Device = device, Name = name, Until = hours <= 0 ? 0 : Now + hours * 3600L, Reason = Clean(reason), By = by };
+            var ban = new Ban { Key = key, Device = device, Name = name, Until = hours <= 0 ? 0 : Now + hours * 3600L, Reason = Clean(reason), By = by, Ip = ip ?? "" };
             Bans.Add(ban); SaveBans();
-            foreach (var c in Clients.Values.Where(x => x.Key == key || (!string.IsNullOrEmpty(device) && x.Device == device)).ToList())
+            foreach (var c in Clients.Values.Where(x => x.Key == key || (!string.IsNullOrEmpty(device) && x.Device == device) || (!string.IsNullOrEmpty(ban.Ip) && x.Ip == ban.Ip)).ToList())
             { Send(c, new W(P.Banned).Str(BanText(ban)).Frame()); LeaveRoom(c); c.Refused = true; c.Out.Writer.TryComplete(); }
-            Note("BANNED " + name + " " + (hours <= 0 ? "permanently" : "for " + hours + " h") + " - " + ban.Reason + " (by " + by + ")");
-            return "Banned " + name;
+            Note("BANNED " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " + their IP") + " " + (hours <= 0 ? "permanently" : "for " + hours + " h") + " - " + ban.Reason + " (by " + by + ")");
+            return "Banned " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " (and their internet address)");
         }
         static string DoUnban(string key, string name, string by)
         {
@@ -464,7 +475,14 @@ namespace RagoServer
                     TellMod(r.By, "The owner APPROVED: " + ActName(r.Act) + " " + r.Name);
                     return res;
                 }
-                case "ban": { var k = K(); if (k == null) return "Unknown player"; return DoBan(k.Key, k.Device, k.Name, hours, reason, "owner"); }
+                case "ban":
+                {
+                    var k = K(); if (k == null) return "Unknown player - they may have reset their game; search their callsign";
+                    // (3.76) "+ IP" ticked: their internet address too, so a fresh account from the same place is refused as well
+                    string ip = null;
+                    if (G("ip") == "1") { var on = Clients.Values.FirstOrDefault(x => x.Key == k.Key); ip = on != null && !string.IsNullOrEmpty(on.Ip) ? on.Ip : k.Ip; if (string.IsNullOrEmpty(ip)) ip = null; }
+                    return DoBan(k.Key, k.Device, k.Name, hours, reason, "owner", ip);
+                }
                 case "unban": { var b = Bans.FirstOrDefault(x => x.Key == key); return b == null ? "Not banned" : DoUnban(b.Key, b.Name, "owner"); }
                 case "wipe": { var k = K(); if (k == null) return "Unknown player"; return DoWipe(k.Key, k.Name, "owner"); }
                 case "kick": { var k = K(); if (k == null) return "Unknown player"; return DoKick(k.Key, k.Name, reason, "owner"); }
@@ -520,7 +538,7 @@ namespace RagoServer
         static string BanForm(string sess, string key) =>
             "<form method=post action='act' class=inl><input type=hidden name=t value='" + sess + "'><input type=hidden name=op value='ban'><input type=hidden name=key value='" + H(key) + "'>" +
             "<select name=hours><option value=24>1 day</option><option value=168>7 days</option><option value=720>30 days</option><option value=0>permanent</option></select> " +
-            "<input name=reason placeholder='reason' size=14> <button class=red>Ban</button></form>";
+            "<input name=reason placeholder='reason' size=14> <label title='Also ban the internet address they play from: catches new accounts, but also anyone else on that same wifi'><input type=checkbox name=ip value=1> + IP</label> <button class=red>Ban</button></form>";
 
         static string Dashboard(string sess, string msg, string q)
         {
@@ -594,13 +612,13 @@ namespace RagoServer
             if (rows == 0) sb.Append("<tr><td colspan=4 class=dim>").Append(string.IsNullOrWhiteSpace(q) ? "Nobody has played on game version 2.59 or newer yet." : "No callsign matches. Only players who have connected with game version 2.59 or newer can be found (older versions don't send an id).").Append("</td></tr>");
             sb.Append("</table>");
             // bans
-            sb.Append("<h2>Bans (").Append(Bans.Count).Append(")</h2>");
+            sb.Append("<h2>Bans (").Append(Bans.Count).Append(")</h2><p class=dim>A ban blocks the player's account and headset. Tick <b>+ IP</b> to block their internet address too, so a new account from the same place can't get on - but that also blocks anyone else on the same wifi.</p>");
             if (Bans.Count == 0) sb.Append("<p class=dim>No bans.</p>");
             else
             {
                 sb.Append("<table><tr><th>Callsign</th><th>Until</th><th>Reason</th><th>By</th><th></th></tr>");
                 foreach (var b in Bans)
-                    sb.Append("<tr><td>").Append(H(b.Name)).Append("</td><td>").Append(b.Until == 0 ? "permanent" : DateTimeOffset.FromUnixTimeSeconds(b.Until).UtcDateTime.ToString("yyyy-MM-dd HH:mm")).Append("</td><td>")
+                    sb.Append("<tr><td>").Append(H(b.Name)).Append(string.IsNullOrEmpty(b.Ip) ? "" : " <span class='tag red'>+ IP</span>").Append("</td><td>").Append(b.Until == 0 ? "permanent" : DateTimeOffset.FromUnixTimeSeconds(b.Until).UtcDateTime.ToString("yyyy-MM-dd HH:mm")).Append("</td><td>")
                       .Append(H(b.Reason)).Append("</td><td>").Append(H(b.By)).Append("</td><td>").Append(Btn(sess, "unban", b.Key, "Unban")).Append("</td></tr>");
                 sb.Append("</table>");
             }

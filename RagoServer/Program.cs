@@ -22,7 +22,7 @@ namespace RagoServer
     {
         sealed class Client
         {
-            public ulong Id; public uint Token; public string Name = "?", Ver = "", Key = "", Device = ""; public bool Refused;
+            public ulong Id; public uint Token; public string Name = "?", Ver = "", Key = "", Device = "", Ip = ""; public bool Refused;
             public TcpClient Tcp; public NetworkStream Stream;
             public Room Room; public IPEndPoint Udp;
             public readonly Channel<byte[]> Out = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
@@ -133,6 +133,7 @@ namespace RagoServer
             try { if (!await ReadExact(tcp.GetStream(), first, 4)) { tcp.Close(); return; } } catch { tcp.Close(); return; }
             if (LooksLikeHttp(first)) { await HttpConn(tcp.GetStream(), first, tcp); return; }   // a browser: the owner's admin panel
             var c = new Client { Tcp = tcp, Stream = tcp.GetStream() };
+            try { if (tcp.Client.RemoteEndPoint is IPEndPoint rep) c.Ip = (rep.Address.IsIPv4MappedToIPv6 ? rep.Address.MapToIPv4() : rep.Address).ToString(); } catch { }   // (3.76) for IP bans
             lock (Lock)
             {
                 if (Clients.Count >= 5000) { tcp.Close(); return; }
