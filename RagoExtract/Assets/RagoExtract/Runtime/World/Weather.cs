@@ -8,6 +8,11 @@ namespace Rago
         public static bool Night;
         /// <summary>(3.76) PvE: matched only with other PvE players, and players can't hurt each other - just raiders and loot.</summary>
         public static bool Pve;
+        /// <summary>(3.76) The only maps with PvE raids: Dockyard, Pinewood Outpost and Old Town. Everywhere else is PvP.</summary>
+        public static readonly string[] PveMaps = { "dockyard", "pinewood", "oldtown" };
+        public static bool PveOn(string map) => System.Array.IndexOf(PveMaps, map) >= 0;
+        /// <summary>Is the next raid on this map PvE? (PvE picked AND the map has PvE)</summary>
+        public static bool PveFor(string map) => Pve && PveOn(map);
     }
 
     /// <summary>

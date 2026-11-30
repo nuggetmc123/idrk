@@ -174,7 +174,7 @@ namespace Rago
         }
 
         public void GoTo(Area a) { if (a == Area.Market && Locked()) return; if (!_travelling) StartCoroutine(Safe(Travel(a, null))); }
-        public void StartRaid(RaidStart rs) { if (rs != null && !rs.reconnect) NetGame.Pve = rs.online && rs.pve; if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
+        public void StartRaid(RaidStart rs) { if (rs != null && !rs.reconnect) NetGame.Pve = rs.online && rs.pve && RaidChoice.PveOn(rs.map); if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
 
         // (3.58) an old version the server no longer takes. (3.76) It isn't locked any more: you play OFFLINE (your bunker and
         // solo raids with AI) and are told you're on an outdated version - only the online parts (the Market, other players)

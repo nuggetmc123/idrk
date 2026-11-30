@@ -159,6 +159,8 @@ namespace Rago
         {
             if (_queued) { RagoGame.I.Player.Toast("Cancel the queue to change PvP / PvE"); Sfx.UI(Synth.UiError(), 0.3f); return; }
             if (NetHub.Online && NetHub.Backend.PartyCode != null && !NetHub.Backend.PartyLeader) { RagoGame.I.Player.Toast("Your party leader picks PvP or PvE"); Sfx.UI(Synth.UiError(), 0.3f); return; }
+            // (3.76) PvE is only on Dockyard, Pinewood Outpost and Old Town
+            if (!RaidChoice.PveOn(_map)) { RagoGame.I.Player.Toast(Maps.Name(_map) + " is PvP only - PvE is on Dockyard, Pinewood Outpost and Old Town"); Sfx.UI(Synth.UiError(), 0.3f); return; }
             RaidChoice.Pve = !RaidChoice.Pve;
             Sfx.UI(Synth.Beep(), 0.4f);
             RefreshTime();
@@ -172,8 +174,9 @@ namespace Rago
             _timeBtn.SetColor(RaidChoice.Night ? new Color(0.12f, 0.14f, 0.3f) : new Color(0.55f, 0.5f, 0.2f));
             if (_modeBtn != null)
             {
-                _modeBtn.SetText(RaidChoice.Pve ? "MODE: PVE" : "MODE: PVP");
-                _modeBtn.SetColor(RaidChoice.Pve ? new Color(0.15f, 0.45f, 0.4f) : new Color(0.55f, 0.15f, 0.1f));
+                bool here = RaidChoice.PveOn(_map), pve = RaidChoice.PveFor(_map);   // your pick stays, but it only counts on the PvE maps
+                _modeBtn.SetText(!here ? "MODE: PVP ONLY" : pve ? "MODE: PVE" : "MODE: PVP");
+                _modeBtn.SetColor(!here ? new Color(0.3f, 0.3f, 0.32f) : pve ? new Color(0.15f, 0.45f, 0.4f) : new Color(0.55f, 0.15f, 0.1f));
             }
         }
         float _onlineT, _partyT;
@@ -236,6 +239,7 @@ namespace Rago
                 _mapBtns[i].SetText((sel ? "> " : "  ") + Maps.NameWithDifficulty(Maps.RaidIds[i]));
             }
             _mapInfo.text = "";
+            RefreshTime();   // (3.76) the MODE key: PvE only on some maps
             OnMapSelected?.Invoke(id);
             _status.text = NetHub.Online ? "" : "> " + UI.Wrap(NetHub.StatusText.ToUpper(), 44).Replace("\n", "\n  ");   // only shown when something is wrong
         }
