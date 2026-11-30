@@ -209,9 +209,11 @@ namespace Rago
             _life += dt;
             if (_beacon != null) _beacon.intensity = Mathf.Repeat(Time.time, 1f) < 0.5f ? 2.5f : 0.3f;
             _smokeT -= dt;
-            if (_crate != null && _crate.opened) { if (_beacon != null) _beacon.enabled = false; _life = Mathf.Max(_life, 999f); }
-            if (_smokeT <= 0f && _life < 150f) { _smokeT = 0.35f; Fx.SignalSmoke(transform.position + Vector3.up * (_landed ? 0.9f : 0.2f), new Color(0.75f, 0.12f, 0.08f, 0.55f)); }
-            if (_landed) { if (_life > 300f) Destroy(this); return; }
+            bool opened = _crate != null && _crate.opened;
+            if (opened) { if (_beacon != null) _beacon.enabled = false; _life = Mathf.Max(_life, 999f); }
+            // (3.76) red smoke the whole way down and on the ground UNTIL SOMEONE OPENS IT (it used to stop after 2.5 minutes)
+            if (_smokeT <= 0f && !opened) { _smokeT = 0.35f; Fx.SignalSmoke(transform.position + Vector3.up * (_landed ? 0.9f : 0.2f), new Color(0.75f, 0.12f, 0.08f, 0.55f)); }
+            if (_landed) { if (opened) Destroy(this); return; }
             // drift down onto the drop zone, swaying a little under the canopy
             Vector3 p = transform.position;
             Vector3 toZone = _target - p; toZone.y = 0;

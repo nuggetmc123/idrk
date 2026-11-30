@@ -1,10 +1,10 @@
 # Rago Extract anti-tamper: the SHA-256 fingerprint of YOUR APK signing key.
 #
-# Copies of the game signed with any other key (someone unpacked, modded and repacked the APK) can't play online.
-# Leave this empty until you've made a release build with your own keystore, then:
-#   - start the game on the headset and look at menu > RECENT (first lines: "build signature ..."), or run
-#     adb logcat -s Unity | findstr "build signature"   (Windows)   /   adb logcat -s Unity | grep "build signature"
+# A copy signed with any other key is reported to the owner panel's ANTI-CHEAT list as "modified game". (Since 3.76
+# it no longer turns online play off - a wrong pin locked real players out.)
+# Leave this empty until you know the fingerprint of the build you actually release:
+#   - start THAT build on a headset and look at menu > RECENT (first lines: "build signature ..."), or run
+#     adb logcat -s Unity | findstr "build signature"   (Windows)
 #   - paste the full 64-character fingerprint on its own line below (no # in front) and build again.
 # Always build with the SAME keystore after that (keep it safe - a new key means updating this line).
-# (3.76) pinned: the key on the developer's PC (%USERPROFILE%\.android\debug.keystore) that signs Builds\RagoExtract.apk
-CA94CBA401A83C5AC50E50AFC849D20D0536413043F0879426B73E8F57353EB3
+# (3.76) the pin CA94CBA4... (this PC's debug keystore) was removed: released copies were signed with a different key.

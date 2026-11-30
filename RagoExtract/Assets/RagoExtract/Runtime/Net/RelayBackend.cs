@@ -244,7 +244,11 @@ namespace Rago
         // =========================================================================================== connection
         public void Init(Action<bool> done)
         {
-            if (AntiCheat.Tampered) { _status = "Online play is off: this copy of the game has been modified (" + AntiCheat.Why + ")"; _ready = false; Log(_status, true); done?.Invoke(false); return; }
+            // (3.76) a copy that fails the signature check is NOT locked out of online play any more: a build signed with
+            // another key (built on a different PC, a store re-sign) locked every real player out with "this copy has been
+            // modified". It's reported to the owner panel's ANTI-CHEAT list instead (GameGuard), and the server's own checks
+            // (saves, tester-only actions, keys, bans) do the real work
+            if (AntiCheat.Tampered) Log("signature check: " + AntiCheat.Why + " - online play stays on, reported to the server", true);
             _wantOnline = true;
             Connect();
             done?.Invoke(true);   // "online" from the start: the connection comes up in the background
