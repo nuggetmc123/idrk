@@ -62,7 +62,10 @@ Shader "Rago/HoloReticle"
                 float3 viewW = normalize(i.wpos - _WorldSpaceCameraPos);
                 float3 d = normalize(mul((float3x3)unity_WorldToObject, viewW));
                 float2 p = d.xy / max(d.z, 1e-3);          // tangent-space angle
-                float s = _Size, t = _Thickness;
+                // (3.76) a line is never thinner than ~1.3 pixels on this screen: thinner than that, the chevron / triangle
+                // lines broke up into dashes on the headset (bits of the reticle looked missing)
+                float px = max(length(fwidth(p)), 1e-6);
+                float s = _Size, t = max(_Thickness, px * 1.3);
                 float dist = 1e3;
                 int style = (int)(_Style + 0.5);
                 float dotR = t * 1.15;
@@ -83,7 +86,7 @@ Shader "Rago/HoloReticle"
                     float v = min(seg(p, float2(0, -s), float2(0, -s*0.3)), seg(p, float2(0, s*0.3), float2(0, s)));
                     dist = min(min(h, v) - t * 0.4, dDot);
                 }
-                float aa = max(fwidth(dist), 1e-5);
+                float aa = max(px * 0.75, 1e-6);   // (3.76) soften by a pixel's width (fwidth(dist) jumped about at the line ends)
                 float r = 1 - smoothstep(-aa, aa, dist);
                 float glow = exp(-max(dist, 0) / (t * 1.8)) * 0.25;
                 // fade reticle when looking through the glass at a steep angle (realistic window clipping)

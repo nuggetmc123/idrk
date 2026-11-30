@@ -87,6 +87,9 @@ namespace Rago
             b.Sign(house + new Vector3(0, 7.2f, 7.4f), Quaternion.Euler(0, 180, 0), "SANTA'S HOUSE", new Color(1f, 0.9f, 0.6f), 0.45f);
             b.Cyl(house + new Vector3(5, 6.4f, 2), house + new Vector3(5, 9.5f, 2), 0.6f, 0.6f, 10, Maps.Brick, new Color(0.6f, 0.35f, 0.3f));
             Sleigh(house + new Vector3(-12, 0, -4), 20f);
+            // (3.76) EVIL SANTA IS BACK: he holds his house in about 1 North Pole raid in 3, with two heavies, and drops
+            // the North Pole Keycard (and boss loot) when he dies
+            Boss(house + new Vector3(0, 0.1f, 0), "Evil Santa", 0.35f);
 
             // ---- igloos, snowmen, ice blocks and more presents scattered about
             for (int i = 0; i < 6; i++)

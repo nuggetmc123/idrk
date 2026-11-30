@@ -50,7 +50,7 @@ namespace Rago
             RagoGame.I.Player.Toast("Spawned " + d.name);
         }
 
-        public static readonly string[] Bosses = { "Doctor Kessler", "The Harbormaster", "The Courier" };   // the three bosses left
+        public static readonly string[] Bosses = { "Doctor Kessler", "The Harbormaster", "The Courier", "Evil Santa" };   // (3.76) Evil Santa is back (added at the END: the spawner sends these by number)
         public static string BossFor(int kind) => kind >= 2 && kind - 2 < Bosses.Length ? Bosses[kind - 2] : null;
         /// <summary>The spawn kind for a boss by name (3.57: the air drop asked for kind 6 - from when there were more bosses - and got a plain heavy).</summary>
         public static int KindOf(string boss) { int i = System.Array.IndexOf(Bosses, boss); return i >= 0 ? i + 2 : 1; }

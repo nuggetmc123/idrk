@@ -313,6 +313,15 @@ namespace Rago
 
         void OnFailed(string why)
         {
+            // (3.76) the server can't be reached: don't leave you standing at the terminal - deploy solo with AI (the raid
+            // works the same, just without other players). Your party leader's game does this for the whole party.
+            if (_queued && !_joining && why != null && why.Contains("reach the game server"))
+            {
+                RagoGame.I?.Player?.Toast("Can't reach the game server - deploying solo with AI");
+                HudQueue("DEPLOYING SOLO", true);
+                _offline = StartCoroutine(OfflineQueue());
+                return;
+            }
             _status.text = "> MATCHMAKING FAILED: " + (why ?? "").ToUpper();
             HudQueue("");
             RagoGame.I?.Player?.Toast("Couldn't find a raid: " + (why ?? "matchmaking failed"));

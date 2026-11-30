@@ -1619,6 +1619,29 @@ namespace Rago
         }
 
         // ------------------------------------------------------------------ sights
+        /// <summary>(3.76) A flat glass in the shape of this outline (a fan from its middle), facing -Z, UVs 0..1 across its box
+        /// (the holo shader's edge sheen reads them).</summary>
+        static GameObject PolyLens(Vector2[] pts, Transform parent, Material mat)
+        {
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+            foreach (var p in pts) { minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minY = Mathf.Min(minY, p.y); maxY = Mathf.Max(maxY, p.y); }
+            var v = new Vector3[pts.Length + 1]; var uv = new Vector2[pts.Length + 1]; var tri = new int[pts.Length * 3];
+            Vector2 UV(Vector2 p) => new Vector2(Mathf.InverseLerp(minX, maxX, p.x), Mathf.InverseLerp(minY, maxY, p.y));
+            v[0] = Vector3.zero; uv[0] = UV(Vector2.zero);
+            for (int i = 0; i < pts.Length; i++)
+            {
+                v[i + 1] = pts[i]; uv[i + 1] = UV(pts[i]);
+                tri[i * 3] = 0; tri[i * 3 + 1] = 1 + (i + 1) % pts.Length; tri[i * 3 + 2] = 1 + i;
+            }
+            var m = new Mesh { name = "LensPoly", vertices = v, uv = uv, triangles = tri };
+            m.RecalculateNormals(); m.RecalculateBounds();
+            var go = new GameObject("Lens");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go;
+        }
+
         /// <summary>Builds a holo/red-dot sight. Origin = bottom centre of the mount (sits on the rail). Returns the lens transform.</summary>
         public static Transform BuildSight(SightDef s, Transform parent)
         {
@@ -1674,10 +1697,25 @@ namespace Rago
                     break;
             }
             var go = mb.Build("SightBody", parent, body, Mats.Lit("sight_btn", new Color(0.12f, 0.12f, 0.12f), 0f, 0.2f));
-            // lens quad
-            var lens = new MB(1);
-            lens.Quad(new Vector3(-lensSize.x / 2, -lensSize.y / 2, 0), new Vector3(lensSize.x / 2, -lensSize.y / 2, 0), new Vector3(lensSize.x / 2, lensSize.y / 2, 0), new Vector3(-lensSize.x / 2, lensSize.y / 2, 0), Color.white, Vector2.one);
-            var lgo = lens.Build("Lens", go.transform, Mats.Holo(s.reticle, s.style, s.size));
+            // the glass: (3.76) the SAME SHAPE as the sight's window. The hex sights used a rectangle - it left strips of the
+            // hexagon with no glass or reticle (bits of the holo looked missing) and poked out past the frame at its corners
+            GameObject lgo;
+            if (s.model == 3 || s.model >= 4)
+            {
+                // hex holo: flat sides left and right, corners top and bottom (its frame plates face 0, 60, 120... degrees),
+                // the frame's inside edge 2.2 cm from the middle; tactical: the 6-sided hood, corners at 0, 60... 1.8 cm out
+                bool hex = s.model == 3;
+                float rv = hex ? 0.0215f / Mathf.Cos(30f * Mathf.Deg2Rad) : 0.0178f, a0 = hex ? 30f : 0f;
+                var pts = new Vector2[6];
+                for (int i = 0; i < 6; i++) { float a = (a0 + i * 60f) * Mathf.Deg2Rad; pts[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rv; }
+                lgo = PolyLens(pts, go.transform, Mats.Holo(s.reticle, s.style, s.size));
+            }
+            else
+            {
+                var lens = new MB(1);
+                lens.Quad(new Vector3(-lensSize.x / 2, -lensSize.y / 2, 0), new Vector3(lensSize.x / 2, -lensSize.y / 2, 0), new Vector3(lensSize.x / 2, lensSize.y / 2, 0), new Vector3(-lensSize.x / 2, lensSize.y / 2, 0), Color.white, Vector2.one);
+                lgo = lens.Build("Lens", go.transform, Mats.Holo(s.reticle, s.style, s.size));
+            }
             lgo.transform.localPosition = lensPos;
             // make the quad face the shooter (normal towards -Z); quad is double sided via Cull Off
             return lgo.transform;

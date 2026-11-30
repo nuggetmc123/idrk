@@ -720,8 +720,17 @@ namespace Rago
         public async void QueueRaid(string map, Action<QueueStatus> status, Action<RaidStart> start, Action<string> failed)
         {
             if (_queueing) return;
-            if (_link == null || !_link.Connected) { failed?.Invoke("Can't reach the game server"); return; }
             _queueing = true; _cancel = false; _pendingStart = null;
+            // (3.76) not connected right now (a dropped connection still retrying): try again straight away and give it up
+            // to 8 s before giving up - DEPLOY used to just fail with "Can't reach the game server"
+            if ((_link == null || !_link.Connected) && _wantOnline && !Banned && !_toldOutdated)
+            {
+                status?.Invoke(new QueueStatus { players = 1, max = QueueRules.MaxFor(map), text = "Reconnecting to the game server..." });
+                if (_link == null || _link.Failed) { _retryT = Time.realtimeSinceStartup + 5f; Connect(); }
+                float until = Time.realtimeSinceStartup + 8f;
+                while ((_link == null || !_link.Connected) && Time.realtimeSinceStartup < until && !_cancel) await Task.Delay(250);
+            }
+            if (_link == null || !_link.Connected) { _queueing = false; failed?.Invoke(_cancel ? "Cancelled" : "Can't reach the game server"); return; }
             float pressedAt = Time.realtimeSinceStartup;
             try
             {

@@ -691,6 +691,10 @@ namespace Rago
 
         /// <summary>True when the bag is full-size (not shrunk onto your shoulder or a stash shelf).</summary>
         public bool Open => transform.lossyScale.x > 0.9f;
+        /// <summary>(3.76) The front flap is open: you're holding the bag. Only then can things inside be grabbed or put in.</summary>
+        public bool FlapOpen => Held && Open;
+        /// <summary>(3.76) Is this item in the bag's main compartment (not strapped to its side)?</summary>
+        public bool InCompartment(Item it) => it != null && it.slot != null && _space != null && it.slot.transform.parent == _space;
 
         public override bool SnapGrip => false;
         // your other hand reaches into the bag you're holding instead of snatching the bag itself
@@ -822,15 +826,89 @@ namespace Rago
             if (it == null || it == this || !CanGoInside(it)) return false;
             // long guns go on the side straps first
             if (it is Gun g && g.g.TwoHanded) foreach (var s in Sides) if (s.Accepts(it)) { s.Store(it, sound); return true; }
-            Vector3 lp = worldPos.HasValue ? _space.InverseTransformPoint(worldPos.Value) : Vector3.zero;
-            Quaternion cur = Quaternion.Inverse(_space.rotation) * it.transform.rotation;
             Quaternion rot; float sc; Vector3 size; float x, z, bottom;
-            // put in by hand: it stays where you let go of it, at the angle you held it, resting on whatever's below
-            // (like a real bag). Only if it really can't sit like that does the bag find it the nearest spot that works.
-            if (!(worldPos.HasValue && PlaceAsHeld(it, lp, cur, out rot, out sc, out size, out x, out z, out bottom))
-                && !FindSpot(it, new Vector2(lp.x, lp.z), cur, null, out rot, out sc, out size, out x, out z, out bottom)) return false;
+            if (worldPos.HasValue)
+            {
+                // put in by hand: exactly where you let go (the same answer the green / red preview shows), or not at all
+                if (!PlanHand(it, worldPos.Value, out rot, out sc, out size, out x, out z, out bottom)) return false;
+            }
+            else if (!FindSpot(it, Vector2.zero, Quaternion.Inverse(_space.rotation) * it.transform.rotation, null, out rot, out sc, out size, out x, out z, out bottom)) return false;
             Place(it, rot, sc, size, x, z, bottom, sound);
             return true;
+        }
+
+        /// <summary>(3.76) Where an item let go of at this point would go in the bag - false: it can't go there. Used both
+        /// to put it in and for the green / red preview, so they always agree. As you hold it; or, if it doesn't fit at
+        /// that angle, turned to fit - but only RIGHT where you let go (it used to jump to any free corner of the bag and
+        /// leave things in a mess).</summary>
+        bool PlanHand(Item it, Vector3 worldCenter, out Quaternion rot, out float sc, out Vector3 size, out float x, out float z, out float bottom)
+        {
+            Vector3 lp = _space.InverseTransformPoint(worldCenter);
+            Quaternion cur = Quaternion.Inverse(_space.rotation) * it.transform.rotation;
+            if (PlaceAsHeld(it, lp, cur, out rot, out sc, out size, out x, out z, out bottom)) return true;
+            if (FindSpot(it, new Vector2(lp.x, lp.z), cur, null, out rot, out sc, out size, out x, out z, out bottom))
+            {
+                float wx = Mathf.Clamp(lp.x, -Mathf.Max(0f, (In.x - size.x) / 2f), Mathf.Max(0f, (In.x - size.x) / 2f));
+                float wz = Mathf.Clamp(lp.z, -Mathf.Max(0f, (In.z - size.z) / 2f), Mathf.Max(0f, (In.z - size.z) / 2f));
+                if (Mathf.Abs(x - wx) <= 0.05f && Mathf.Abs(z - wz) <= 0.05f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Is this point in the bag or just in front of its opening (where letting go puts things in)?</summary>
+        bool InDropZone(Vector3 worldCenter)
+        {
+            var lp = _space.InverseTransformPoint(worldCenter);
+            var n = In;
+            return !(Mathf.Abs(lp.x) > n.x / 2 + 0.06f || Mathf.Abs(lp.z) > n.z / 2 + 0.06f || lp.y < -0.06f || lp.y > n.y + 0.18f);
+        }
+
+        // ------------------------------------------------------------------------------- the green / red preview
+        GameObject _fit; MeshRenderer _fitR;
+        static Material _fitOk, _fitNo;
+
+        /// <summary>(3.76) Holding this bag open and something in your other hand near its opening: a see-through box shows
+        /// where it would go - GREEN if it fits there, RED if it doesn't.</summary>
+        void UpdatePreview()
+        {
+            Item it = null;
+            if (FlapOpen && primaryHand != null && primaryHand.Other != null) it = primaryHand.Other.Held;
+            bool show = false;
+            if (it != null && it != this && CanGoInside(it) && !(it is Gun sg && sg.g.TwoHanded && SideFree(it)))
+            {
+                var c = it.transform.TransformPoint(it.localBounds.center);
+                if (InDropZone(c))
+                {
+                    show = true;
+                    if (_fit == null)
+                    {
+                        if (_fitOk == null) _fitOk = Mats.Unlit("bag_fit_ok", new Color(0.2f, 1f, 0.35f, 0.28f), null, Mats.BlendKind.Alpha);
+                        if (_fitNo == null) _fitNo = Mats.Unlit("bag_fit_no", new Color(1f, 0.15f, 0.1f, 0.3f), null, Mats.BlendKind.Alpha);
+                        _fit = new MB().Box(Vector3.zero, Vector3.one, Color.white, 0f).Build("FitPreview", _space, _fitOk);
+                        _fitR = _fit.GetComponent<MeshRenderer>();
+                        _fitR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                    var t = _fit.transform;
+                    if (PlanHand(it, c, out var rot, out _, out var size, out float x, out float z, out float bottom))
+                    {
+                        _fitR.sharedMaterial = _fitOk;
+                        t.localPosition = new Vector3(x, bottom + size.y / 2f, z);
+                        t.localRotation = Quaternion.identity;   // size is the box it takes up, in the bag's own axes
+                        t.localScale = size;
+                    }
+                    else
+                    {
+                        // where you're holding it, at the size it is: it doesn't fit there
+                        var lp = _space.InverseTransformPoint(c);
+                        var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
+                        _fitR.sharedMaterial = _fitNo;
+                        t.localPosition = lp;
+                        t.localRotation = Quaternion.Inverse(_space.rotation) * it.transform.rotation;
+                        t.localScale = b;
+                    }
+                }
+            }
+            if (_fit != null && _fit.activeSelf != show) _fit.SetActive(show);
         }
 
         /// <summary>(3.76 dupe fix) Something that was saved INSIDE this bag always goes back in, even when the packing can't
@@ -907,17 +985,16 @@ namespace Rago
             Backpack best = null; float bd = 1e9f;
             foreach (var b in AllBags)
             {
-                if (b == null || !b.Open || !b.Held) continue; // the flap has to be open: hold the bag
-                var lp = b._space.InverseTransformPoint(c);
-                var n = b.In;
+                if (b == null || !b.FlapOpen) continue; // the flap has to be open: hold the bag
                 // (3.76) anywhere in the bag, or just in front of its opening (within ~18 cm) - it goes in where you let go
-                if (Mathf.Abs(lp.x) > n.x / 2 + 0.06f || Mathf.Abs(lp.z) > n.z / 2 + 0.06f || lp.y < -0.06f || lp.y > n.y + 0.18f) continue;
+                if (!b.InDropZone(c)) continue;
+                var lp = b._space.InverseTransformPoint(c);
                 float d = new Vector2(lp.x, lp.z).sqrMagnitude;
                 if (d < bd) { bd = d; best = b; }
             }
             if (best == null) return false;
             if (best.AddAt(it, c, true)) return true;
-            RagoGame.I?.Player?.Toast(it is Gun gg && gg.g.TwoHanded ? "Too long - strap it to the side of the bag" : "Doesn't fit in the " + best.def.name);
+            RagoGame.I?.Player?.Toast(it is Gun gg && gg.g.TwoHanded && !best.SideFree(it) ? "Too long - and both rifle straps are full" : "Doesn't fit there - find a green spot");
             return false;
         }
 
@@ -1005,6 +1082,7 @@ namespace Rago
 
         public override void AnyUpdate()
         {
+            UpdatePreview();
             float target = Held && Open ? 1f : 0f;
             if (Mathf.Abs(_lidOpen - target) > 0.001f)
             {

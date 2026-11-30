@@ -283,9 +283,9 @@ namespace Rago
                 Racking.RackUpdate(this, input.GripHeld || input.Trigger > 0.3f);
                 if (!Racking.IsRacking(this)) Racking = null;
             }
-            else if (input.GripDown && Held == null && _interact == null) TryGrab();
+            else if (input.GripDown && Held == null && _interact == null) { _grabWithTrigger = input.Trigger > 0.5f; TryGrab(); }
             // grip held, then the trigger: a second try (the backpack needs both - whichever you press first)
-            else if (input.TriggerDown && input.GripHeld && Held == null && _interact == null && rig.Gear != null && rig.Gear.PackSlot.item != null) TryGrab();
+            else if (input.TriggerDown && input.GripHeld && Held == null && _interact == null && rig.Gear != null && rig.Gear.PackSlot.item != null) { _grabWithTrigger = true; TryGrab(); }
             else if (!input.GripHeld && (Held != null || _interact != null)) Release();
             if (Climbing && (!input.GripHeld || Held != null)) { Climbing = false; rig.OnClimbReleased(this); }
 
@@ -486,6 +486,7 @@ namespace Rago
             else RestPose();
         }
 
+        bool _grabWithTrigger; float _attHintT;   // (3.76) this grab had the trigger held too (attachments come off with both)
         static readonly Collider[] _attOverlap = new Collider[16];
         /// <summary>(3.58) Something fitted to this gun (not its mag) within 6 cm of the hand.</summary>
         Item AttachmentAt(Gun g, Vector3 p)
@@ -516,7 +517,13 @@ namespace Rago
                 bool atMag = gm != null && gm.CanGrab(this) && Vector3.Distance(gm.transform.TransformPoint(gm.localBounds.center), p) < 0.09f;
                 // (3.58) a sight / light / laser / grip / can right under your hand comes off instead (the support grip used
                 // to win anywhere near the handguard, so things fitted there could never be taken off)
-                if (!atMag && AttachmentAt(otherGun, p) != null) atMag = true;
+                // (3.76) ...but only with TRIGGER + GRIP together: grip alone always takes the support grip, so reaching for
+                // the handguard no longer pulls your light, laser or grip off by accident
+                if (!atMag && AttachmentAt(otherGun, p) != null)
+                {
+                    if (_grabWithTrigger) atMag = true;
+                    else if (Time.time > _attHintT) { _attHintT = Time.time + 20f; rig.Toast("Hold TRIGGER + GRIP to take an attachment off"); }
+                }
                 if (!atMag && otherGun.secondGrip != null && (Vector3.Distance(p, otherGun.secondGrip.position) < 0.16f || (otherGun.rig.foregrip != null && Vector3.Distance(p, otherGun.rig.foregrip.position) < 0.16f)))
                 {
                     Held = otherGun; HeldAsSecondary = true;
@@ -547,6 +554,9 @@ namespace Rago
                     if (it == Other.Held && !Other.HeldAsSecondary) { if (it is Gun) continue; }
                     if (it is Magazine mm && mm.inGun != null && mm.inGun.Held && mm.inGun.primaryHand == this) continue;
                     if (!it.CanGrab(this)) continue;
+                    // (3.76) inside a bag that's shut (lying there, on a shelf, on your back): out of reach - its contents used
+                    // to get in the way when you reached for the bag itself. Hold the bag (the flap opens) to get at them.
+                    if (it.slot != null && it.slot.GetComponentInParent<Backpack>() is Backpack inBag && inBag != it && inBag.InCompartment(it) && !inBag.FlapOpen) continue;
                     if (!rig.CanReach(c.ClosestPoint(p))) continue;   // on the other side of a wall
                     float d = (c.ClosestPoint(p) - p).sqrMagnitude;
                     // a mag / sight / attachment fitted to a gun: never off a gun that's holstered or slung on you, and
@@ -556,6 +566,8 @@ namespace Rago
                     if (mg != null)
                     {
                         if (!mg.Held && OnMyBody(mg)) continue;
+                        // (3.76) sights, lights, lasers, grips and cans come off with TRIGGER + GRIP only (mags and a clipped-on camera: grip, as before)
+                        if (!(it is Magazine) && !(it is CamItem) && !_grabWithTrigger) continue;
                         float reach = it is CamItem ? 0.09f : it is Magazine && mg.Held ? 0.085f : it is Magazine ? 0.06f : mg.Held ? 0.06f : 0.045f;   // (3.58) sights / lights / cans: 6 cm on a gun you hold (was 3.5)   // a camera clipped on: easy to take back off; a mag (3.52: easier) from the gun in your other hand or one lying around
                         if (d > reach * reach) continue;
                         d += 0.01f;   // and anything else just as close wins
@@ -783,6 +795,7 @@ namespace Rago
                         if (_rhits[i].distance < 0.2f) break;   // within normal reach: a normal grab handles it
                         if (it.primaryHand != null || !it.CanGrab(this)) continue;
                         if (it.slot != null && it.slot.transform.IsChildOf(rig.Gear.Root)) continue;   // your own holsters/pouches
+                        if (it.slot != null && it.slot.GetComponentInParent<Backpack>() is Backpack rbag && rbag != it && rbag.InCompartment(it) && !rbag.FlapOpen) continue;   // (3.76) inside a shut bag: point at the bag, not its contents
                         if (it is Magazine mm && mm.inGun != null) continue;
                         if (it is SightItem si && si.onGun != null) continue;
                         if (it is AttachItem ai && ai.onGun != null) continue;
