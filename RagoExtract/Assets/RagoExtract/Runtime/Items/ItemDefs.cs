@@ -11,7 +11,7 @@ namespace Rago
     public enum Caliber { C9mm, C45, C57, C556, C545, C762, C308, C338, C50BMG, C12g, C50AE, C357, C20mm, C939 }
     /// <summary>What's loaded in a magazine: standard ball, armour-piercing, or incendiary (sets people on fire).</summary>
     public enum AmmoType : byte { Standard, AP, Incendiary }
-    public enum GunStyle { Pistol, Revolver, SmgBox, SmgMac, SmgVector, Bullpup, AR, AK, Battle, Bolt, Pump, Double, BoxShotgun, Lmg, AntiMat, Tommy, Fal }
+    public enum GunStyle { Pistol, Revolver, SmgBox, SmgMac, SmgVector, Bullpup, AR, AK, Battle, Bolt, Pump, Double, BoxShotgun, Lmg, AntiMat, Tommy, Fal, Spear, Xm250 }
     public enum Finish { Black, Fde, Od, Wood, Chrome, Gold, Tan, Plum, Gray }
 
     public class ItemDef
@@ -336,6 +336,9 @@ namespace Rago
             G("bastion", "Bastion 17H", GunClass.BattleRifle, GunStyle.Battle, FireAction.Auto, Caliber.C308, 54, 600, 20, 1.1f, 0.8f, R, 7400, true, Finish.Fde, Finish.Black, 0.41f, "Modern 7.62 rifle with a folding stock.");
             // (3.76) the FAL: the classic 7.62 battle rifle - long ribbed handguard, side carry handle, fixed stock. Kicks harder than the other battle rifles.
             G("fal", "FAL Falcon", GunClass.BattleRifle, GunStyle.Fal, FireAction.Auto, Caliber.C308, 55, 650, 20, 1.35f, 0.9f, R, 7600, true, Finish.Black, Finish.Black, 0.53f, "The right arm of the free world: a 7.62 battle rifle with a long ribbed handguard and a carry handle. Hits hard, kicks harder. 20-round mags.");
+            // (3.76) the SPEAR: the new-generation service rifle - coyote tan, a long M-LOK handguard under a full-length
+            // top rail, side charging handle, folding stock, a three-prong flash hider. Full-power rounds from a light rifle.
+            G("spear", "SPEAR Talon", GunClass.BattleRifle, GunStyle.Spear, FireAction.Auto, Caliber.C308, 56, 700, 20, 1.25f, 0.8f, E, 9200, true, Finish.Fde, Finish.Fde, 0.4f, "The next-generation rifle: full-power rounds from a light, modern carbine. Coyote tan, full-length top rail, folding stock. 20-round mags.");
             G("bulwark", "Bulwark 308", GunClass.BattleRifle, GunStyle.Battle, FireAction.Auto, Caliber.C308, 50, 600, 20, 1.15f, 0.95f, R, 7800, true, Finish.Tan, Finish.Black, 0.43f, "Tan 7.62 battle rifle. Slow, heavy, punches through plates.");
             G("vigil", "Vigil DMR", GunClass.DMR, GunStyle.AR, FireAction.Semi, Caliber.C308, 62, 450, 20, 0.95f, 0.3f, R, 7000, true, Finish.Black, Finish.Fde, 0.5f, "Precision gas gun. One shot, one problem solved.");
             G("sentry", "Sentry SR-25", GunClass.DMR, GunStyle.AR, FireAction.Semi, Caliber.C308, 60, 450, 20, 1.0f, 0.3f, R, 7600, true, Finish.Fde, Finish.Fde, 0.5f, "Semi-auto 7.62 marksman AR with a cheek riser.");
@@ -374,6 +377,9 @@ namespace Rago
             lan.drum = true;
             G("brute", "Brute 249", GunClass.LMG, GunStyle.Lmg, FireAction.Auto, Caliber.C556, 32, 750, 100, 0.65f, 1.6f, R, 9800, true, Finish.Black, Finish.Fde, 0.47f, "Belt-fed suppression machine.");
             G("anvil", "Anvil LMG", GunClass.LMG, GunStyle.Lmg, FireAction.Auto, Caliber.C556, 31, 800, 100, 0.6f, 1.7f, E, 10500, true, Finish.Od, Finish.Black, 0.45f, "Lightweight belt-fed 5.56 in olive drab.");
+            // (3.76) the XM250: the new light machine gun that goes with the SPEAR - belt-fed full-power rounds, coyote tan,
+            // full-length rail, M-LOK handguard, folding stock, built-in bipod
+            G("xm250", "XM250 Havoc", GunClass.LMG, GunStyle.Xm250, FireAction.Auto, Caliber.C308, 49, 750, 100, 1.05f, 1.5f, E, 12500, true, Finish.Fde, Finish.Black, 0.45f, "The new squad machine gun: belt-fed full-power rounds in a gun light enough to carry. Coyote tan, full-length rail, folding stock, bipod. 100-round belt.");
             G("hammer", "Hammer PKM", GunClass.LMG, GunStyle.Lmg, FireAction.Auto, Caliber.C308, 48, 650, 100, 1.0f, 1.6f, E, 11500, true, Finish.Gray, Finish.Wood, 0.6f, "General-purpose 7.62 machine gun.");
             G("goliath", "Goliath MG3", GunClass.LMG, GunStyle.Lmg, FireAction.Auto, Caliber.C308, 50, 1200, 100, 1.1f, 1.8f, V, 20000, true, Finish.Black, Finish.Black, 0.56f, "Vault-only. Buzzsaw. 1200 rounds a minute.");
 
@@ -562,6 +568,10 @@ namespace Rago
             // (3.76) the AMMO PACK a player drops when they die (AmmoPackItem). Not in Misc: never sold, never rolled as loot.
             Reg(AmmoPackItem.Id, new SimpleDef { id = AmmoPackItem.Id, name = "Ammo Pack", kind = ItemKind.Ammo, rarity = Rarity.Uncommon, price = 0, shape = 1,
                 color = new Color(0.34f, 0.36f, 0.24f), desc = "A dead operator's ammo. Grab it to see what's inside; let go of it at your yellow AMMO pouch to take every round." });
+            // (3.76) a PLAYER'S DOG TAG, dropped when another player kills them: whose it was and who took it (DogTagItem).
+            // Not in Misc: never sold by traders, never rolled as loot.
+            Reg(DogTagItem.Id, new SimpleDef { id = DogTagItem.Id, name = "Player Dog Tag", kind = ItemKind.Valuable, rarity = Rarity.Rare, price = 900, shape = 30,
+                color = new Color(0.7f, 0.71f, 0.74f), desc = "Taken off an operator another player killed: their name, who killed them and with what. Moderators', admins' and content creators' tags have their own look." });
         }
 
         /// <summary>Tier armour: protection 0.15 (T1) up to 0.65 (T6) - armour class 1.5 .. 6.5 against the round's penetration.</summary>

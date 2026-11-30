@@ -127,7 +127,7 @@ namespace Rago
             if (rig.under != null) _sidePt = rig.under;
             if (rig.foregrip == null || !g.TwoHanded) return;
             // only guns with a railed handguard take lights / lasers and foregrips
-            bool railed = st == GunStyle.AR || st == GunStyle.Battle || st == GunStyle.Bullpup || st == GunStyle.Lmg || st == GunStyle.BoxShotgun || st == GunStyle.AntiMat || st == GunStyle.SmgVector;
+            bool railed = st == GunStyle.AR || st == GunStyle.Battle || st == GunStyle.Spear || st == GunStyle.Xm250 || st == GunStyle.Bullpup || st == GunStyle.Lmg || st == GunStyle.BoxShotgun || st == GunStyle.AntiMat || st == GunStyle.SmgVector;
             if (!railed) return;
             // find the outside of the handguard from the gun's own mesh
             var body = rig.root.transform.Find("Body");

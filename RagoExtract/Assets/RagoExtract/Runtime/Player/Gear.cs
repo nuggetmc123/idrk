@@ -769,13 +769,22 @@ namespace Rago
             rot = cur;
             var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
             var full = BoxAt(b, cur);   // the box it takes up at this angle
-            scale = Mathf.Clamp(Mathf.Min(1f, In.x / full.x, In.z / full.z, (In.y + 0.12f) / full.y), 0.3f, 1f);
+            scale = Mathf.Min(1f, In.x / full.x, In.z / full.z, (In.y + 0.12f) / full.y);
+            // (3.76 STACKING FIX) too big for this bag at this angle: not squashed to a third of its size any more (a
+            // vest or a rifle shrunk to nothing and in it went) - the bag tries other angles (FindSpot) or says no
+            size = Vector3.zero; x = z = bottom = 0f;
+            if (scale < MinScale(it)) return false;
+            scale = Mathf.Min(scale, 1f);
             size = full * scale;
             float hx = Mathf.Max(0f, (In.x - size.x) / 2f), hz = Mathf.Max(0f, (In.z - size.z) / 2f);
             x = Mathf.Clamp(lp.x, -hx, hx); z = Mathf.Clamp(lp.z, -hz, hz);
             // where you let go (its middle), no deeper than the back panel and no further out than a little past the opening
             float want = Mathf.Clamp(lp.y - size.y / 2f, 0f, Mathf.Max(0f, In.y + 0.06f - size.y * 0.5f));
             bottom = Mathf.Max(want, Overlapping(x, z, size, want));
+            // (3.76 STACKING FIX) lifted off what's already there it has to still be IN the bag (a little poking out of the
+            // mouth is fine). Before, every new item went on top of the last one with no limit, so armour and guns stacked
+            // out of an open bag forever
+            if (bottom + size.y > In.y + 0.06f) return false;
             return true;
         }
 

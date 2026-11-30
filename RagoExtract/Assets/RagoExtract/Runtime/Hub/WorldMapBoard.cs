@@ -145,6 +145,7 @@ namespace Rago
             Stat("SQUADS", "up to " + QueueRules.PartyMaxFor(id));
             Stat("RAID TIME", "40:00");
             Stat("TIME OF DAY", RaidChoice.Night ? "NIGHT (your pick)" : "DAY (your pick)");
+            Stat("MODE", RaidChoice.Pve ? "PVE - players can't hurt each other" : "PVP");
             Stat("AUTO-LAUNCH", "01:00");
             y -= 0.02f;
             UI.Text(_detail, Facts(id), new Vector3(x, y, -0.026f), 0.034f, new Color(0.82f, 0.85f, 0.87f), TextAnchor.UpperLeft);

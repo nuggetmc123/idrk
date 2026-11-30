@@ -174,7 +174,7 @@ namespace Rago
         }
 
         public void GoTo(Area a) { if (a == Area.Market && Locked()) return; if (!_travelling) StartCoroutine(Safe(Travel(a, null))); }
-        public void StartRaid(RaidStart rs) { if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
+        public void StartRaid(RaidStart rs) { if (rs != null && !rs.reconnect) NetGame.Pve = rs.online && rs.pve; if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
 
         // (3.58) an old version the server no longer takes. (3.76) It isn't locked any more: you play OFFLINE (your bunker and
         // solo raids with AI) and are told you're on an outdated version - only the online parts (the Market, other players)
@@ -759,6 +759,13 @@ namespace Rago
             // and you keep the rest (AmmoPackItem.KeepShare) - it goes back to your stash
             var ammoPack = AmmoPackItem.TakeFrom(gear);
             if (ammoPack != null) carried.Add(ammoPack);
+            // (3.76) killed by another PLAYER: your dog tag drops too - your name, who killed you and with what (moderators',
+            // admins' and content creators' tags look different)
+            if (killer > 0 && killer < 1000)
+            {
+                DeathCause(killer, out string tagBy, out string tagWith);
+                carried.Add(DogTagItem.Make(prof.DisplayName, tagBy, tagWith, DogTagItem.MyStyle(), _map != null ? _map.DisplayName : ""));
+            }
             int kept = 0;
             for (int i = 0; i < prof.stashAmmo.Length && i < gear.Ammo.Length; i++)
             {

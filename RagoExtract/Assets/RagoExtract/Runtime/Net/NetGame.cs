@@ -411,12 +411,17 @@ namespace Rago
             Send(true, target);
         }
 
-        public void SendBlast(Vector3 p, bool flash)
+        public void SendBlast(Vector3 p, bool flash, bool byPlayer = true)
         {
             var w = W(Msg.Blast);
             V3(w, p); w.Write(flash);
+            w.Write(byPlayer);   // (3.76) a player's grenade, not a raider's (old games stop reading before this)
             Send(true);
         }
+
+        /// <summary>(3.76) A PvE raid: players can't hurt each other (bullets, melee, grenades, carts) - only the raiders
+        /// can hurt you. Set when the raid starts, from what was picked on the raid terminal.</summary>
+        public static bool Pve;
 
         void OnHitActor(HitInfo h, HitZone z)
         {
@@ -425,7 +430,8 @@ namespace Rago
                 // host simulates NPC bullets: forward their damage to the player that got hit
                 return; // only report our own hits (raider shots are worked out by each player against themselves)
             }
-            if (z.owner is RemotePlayer && h.gunId == "frag") { }   // grenades: each player works out their own shrapnel (Msg.Blast)
+            if (z.owner is RemotePlayer && Pve) { }   // (3.76) PvE raid: your shots, punches and carts don't hurt other players
+            else if (z.owner is RemotePlayer && h.gunId == "frag") { }   // grenades: each player works out their own shrapnel (Msg.Blast)
             else if (z.owner is RemotePlayer mrp)
             {
                 // you hit another player on YOUR screen: they take it (bullets, punches, knives). Working shots out on
@@ -794,7 +800,8 @@ namespace Rago
                         case Msg.Blast:
                             {
                                 var bp = V3(r); bool fl = r.ReadBoolean();
-                                Blast.Detonate(bp, fl, (int)from + 1, false);
+                                bool byPl = r.BaseStream.Position < r.BaseStream.Length ? r.ReadBoolean() : true;
+                                Blast.Detonate(bp, fl, (int)from + 1, false, !(Pve && byPl));   // (3.76) PvE: another player's grenade can't hurt you
                                 break;
                             }
                         case Msg.Fire:
@@ -816,10 +823,14 @@ namespace Rago
                         case Msg.HitPlayer:
                             {
                                 ulong target = r.ReadUInt64(); float dmg = r.ReadSingle(); var part = (BodyPart)r.ReadByte(); var pt = V3(r); var dir = V3(r); float force = r.ReadSingle();
-                                string hg = r.BaseStream.Position < r.BaseStream.Length ? r.ReadString() : "";
+                                // a PLAYER's hit carries the weapon after this; a raider's (the host forwarding its damage to
+                                // you, NpcDamageToRemote) stops here
+                                bool playerHit = r.BaseStream.Position < r.BaseStream.Length;
+                                string hg = playerHit ? r.ReadString() : "";
                                 var ha = r.BaseStream.Position < r.BaseStream.Length ? (AmmoType)r.ReadByte() : AmmoType.Standard;
                                 // it was sent only to us, so it's ours (not checking the id: a mismatch must never make you bulletproof)
                                 if (RagoGame.I == null || RagoGame.I.Player == null || RagoGame.I.Player.Dead) break;
+                                if (Pve && playerHit) break;   // (3.76) PvE raid: other players can't hurt you (raiders still can)
                                 if (!AntiCheat.HitOk(from, dmg, hg, part)) { Debug.LogWarning("[Rago] ignored an impossible hit from #" + from + " (" + dmg.ToString("0") + " dmg, " + hg + ")"); break; }
                                 var v = RagoGame.I.Player.Vitals;
                                 v.TakeHit(new HitInfo { damage = dmg, part = part, point = pt, dir = dir, attacker = (int)from + 1, fromNet = true, force = force, gunId = hg, ammo = ha }, null);

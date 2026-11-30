@@ -87,6 +87,8 @@ namespace Rago
                 case GunStyle.AntiMat: AntiMat(d, rig, mb, mats); break;
                 case GunStyle.Tommy: Tommy(d, rig, mb, mats); break;
                 case GunStyle.Fal: Fal(d, rig, mb, mats); break;
+                case GunStyle.Spear: Spear(d, rig, mb, mats); break;
+                case GunStyle.Xm250: Xm250(d, rig, mb, mats); break;
             }
             Signature(d, rig, mb);
             var body = mb.Build("Body", root.transform, mats);
@@ -109,7 +111,7 @@ namespace Rago
         /// vented top rib on a revolver - so no two of them look the same.</summary>
         static void Signature(GunDef d, GunRig rig, MB mb)
         {
-            if (d.style == GunStyle.AR || d.style == GunStyle.AK || d.style == GunStyle.Bolt || d.style == GunStyle.Pistol || d.style == GunStyle.Fal || rig.muzzle == null) return;
+            if (d.style == GunStyle.AR || d.style == GunStyle.AK || d.style == GunStyle.Bolt || d.style == GunStyle.Pistol || d.style == GunStyle.Fal || d.style == GunStyle.Spear || d.style == GunStyle.Xm250 || rig.muzzle == null) return;
             int v = Variant(d) % 4;
             if (v == 0) return;
             Vector3 m = rig.muzzle.localPosition;
@@ -755,6 +757,138 @@ namespace Rago
             rig.foregrip = Anchor(rig.root, "Foregrip", new Vector3(0, 0.045f, hz + hl * 0.45f));
             rig.sightLine = Anchor(rig.root, "SightLine", new Vector3(0, line, -0.07f));
             rig.butt = Anchor(rig.root, "Butt", new Vector3(0, 0.06f, -0.42f));
+        }
+
+        /// <summary>A three-prong flash hider (SPEAR / XM250), in the muzzle-device mesh. Returns its length.</summary>
+        static float ProngHider(MB mb, Vector3 at, float r)
+        {
+            var dev = _device ?? mb;
+            dev.Sub(DARK).Cyl(at, at + Vector3.forward * 0.025f, r * 1.35f, r * 1.35f, 12, W);
+            for (int i = 0; i < 3; i++)
+            {
+                var q = Quaternion.Euler(0, 0, i * 120f + 90f);
+                dev.Sub(DARK).Box(at + Vector3.forward * 0.047f + q * new Vector3(0, r * 1.15f, 0), new Vector3(r * 0.9f, r * 0.55f, 0.045f), W, 0.0008f, 1, q);
+            }
+            return 0.07f;
+        }
+
+        /// <summary>M-LOK slots down the sides and underneath a handguard.</summary>
+        static void Mlok(MB mb, float z0, float len, float y, float halfW, float bottomY, int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float z = z0 + (i + 0.5f) * len / n;
+                foreach (float sx in new[] { -1f, 1f }) mb.Sub(DARK).Box(new Vector3(sx * (halfW + 0.0004f), y, z), new Vector3(0.002f, 0.007f, len / n * 0.55f), W, 0.0015f);
+                mb.Sub(DARK).Box(new Vector3(0, bottomY - 0.0004f, z), new Vector3(0.007f, 0.002f, len / n * 0.55f), W, 0.0015f);
+            }
+        }
+
+        /// <summary>The MCX-style folding stock: a hinge block, two skeleton rods and a rubber butt pad.</summary>
+        static void FoldingStock(MB mb, float zFront, float zBack, float y)
+        {
+            mb.Sub(DARK).Box(new Vector3(0, y, zFront - 0.012f), new Vector3(0.036f, 0.04f, 0.024f), W, 0.004f);   // hinge block
+            mb.Sub(FUR).Capsule(new Vector3(0, y + 0.012f, zFront - 0.02f), new Vector3(0, y + 0.012f, zBack + 0.02f), 0.008f, 10, W);   // top rod (cheek rest)
+            mb.Sub(FUR).Capsule(new Vector3(0, y - 0.016f, zFront - 0.02f), new Vector3(0, y - 0.04f, zBack + 0.02f), 0.007f, 10, W);   // lower rod
+            mb.Sub(FUR).Box(new Vector3(0, y + 0.014f, (zFront + zBack) * 0.5f - 0.03f), new Vector3(0.03f, 0.016f, 0.11f), W, 0.006f);   // cheek riser
+            mb.Sub(BLK).Box(new Vector3(0, y - 0.016f, zBack), new Vector3(0.036f, 0.11f, 0.03f), W, 0.008f, 2);   // butt pad
+            for (int i = 0; i < 4; i++) mb.Sub(DARK).Box(new Vector3(0, y - 0.05f + i * 0.026f, zBack - 0.0155f), new Vector3(0.032f, 0.003f, 0.002f), W, 0.0008f);
+            Swivel(mb, new Vector3(0, y - 0.07f, zBack + 0.03f));
+        }
+
+        /// <summary>(3.76) The SPEAR: a coyote-tan rifle - flat-topped upper with a rail end to end, long slim M-LOK
+        /// handguard, side charging handle, straight 20-round mag, folding skeleton stock, three-prong flash hider.</summary>
+        static void Spear(GunDef d, GunRig rig, MB mb, Material[] mats)
+        {
+            rig.boreY = 0.075f;
+            PistolGrip(mb, BLK, 18f, 0.1f, 0.031f, 0.03f, -0.005f);
+            TriggerGuard(mb, 0.015f, 0.06f, 0.03f, -0.002f, FIN);
+            // lower and upper receivers
+            mb.Sub(FIN).Box(new Vector3(0, 0.044f, 0.06f), new Vector3(0.034f, 0.032f, 0.22f), W, 0.004f, 2);
+            mb.Sub(FIN).Box(new Vector3(0, 0.078f, 0.05f), new Vector3(0.036f, 0.038f, 0.27f), W, 0.004f, 2);
+            mb.Sub(FIN).Box(new Vector3(0, 0.024f, 0.115f), new Vector3(0.03f, 0.036f, 0.07f), W, 0.004f);           // magwell (flared)
+            mb.Sub(DARK).Box(new Vector3(0.0185f, 0.035f, 0.08f), new Vector3(0.002f, 0.01f, 0.01f), W, 0.0008f);    // mag release
+            mb.Sub(DARK).Box(new Vector3(-0.0185f, 0.05f, 0.09f), new Vector3(0.002f, 0.016f, 0.008f), W, 0.0008f);  // bolt catch
+            mb.Sub(DARK).Box(new Vector3(0.0185f, 0.08f, 0.07f), new Vector3(0.002f, 0.018f, 0.06f), W, 0.0008f);    // ejection port
+            mb.Sub(FIN).Box(new Vector3(0.0185f, 0.05f, 0.005f), new Vector3(0.004f, 0.008f, 0.024f), W, 0.002f);    // ambi selector
+            PinX(mb, 0.045f, -0.03f, 0.018f, 0.0025f); PinX(mb, 0.045f, 0.15f, 0.018f, 0.0025f);
+            // side charging handle (left), animated
+            var ck = new MB(1);
+            ck.Box(new Vector3(-0.024f, 0.082f, 0.16f), new Vector3(0.014f, 0.012f, 0.022f), W, 0.003f);
+            rig.slide = ck.Build("Bolt", rig.root.transform, mats[DARK]).transform;
+            rig.slideTravel = new Vector3(0, 0, -0.1f);
+            // long slim handguard with M-LOK slots, a rail on top from the back of the upper to the muzzle end
+            float hz = 0.185f, hl = 0.32f;
+            mb.Sub(FIN).Box(new Vector3(0, 0.073f, hz + hl * 0.5f), new Vector3(0.046f, 0.048f, hl), W, 0.012f, 3);
+            Mlok(mb, hz + 0.02f, hl - 0.04f, 0.072f, 0.023f, 0.049f, 6);
+            Rail(mb, new Vector3(0, 0.097f, -0.085f), hz + hl + 0.08f, 0.022f);
+            Swivel(mb, new Vector3(0, 0.045f, hz + hl - 0.02f));
+            // stock
+            FoldingStock(mb, -0.085f, -0.37f, 0.075f);
+            // barrel and the flash hider
+            float bz = hz + hl, bl = 0.05f;
+            Barrel(mb, new Vector3(0, rig.boreY, bz), bl, 0.0095f, DARK);
+            float mlen = d.suppressed ? 0f : ProngHider(mb, new Vector3(0, rig.boreY, bz + bl), 0.0095f);
+            if (d.suppressed) Muzzle(mb, new Vector3(0, rig.boreY, bz + bl), 0.0095f, 3);
+            // flip-up iron sights on the rail
+            float line = IronSights(mb, -0.07f, bz - 0.03f, 0.1065f, true);
+            rig.muzzle = Anchor(rig.root, "Muzzle", new Vector3(0, rig.boreY, bz + bl + (d.suppressed ? DeviceLen(3) : mlen)));
+            rig.ejectPort = Anchor(rig.root, "Eject", new Vector3(0.02f, 0.08f, 0.07f));
+            rig.magwell = Anchor(rig.root, "Magwell", new Vector3(0, 0.022f, 0.115f), Quaternion.Euler(5, 0, 0));
+            rig.magStyle = MagStyle.Straight;
+            if (d.optics) rig.rail = Anchor(rig.root, "Rail", new Vector3(0, 0.107f, 0.0f));
+            rig.foregrip = Anchor(rig.root, "Foregrip", new Vector3(0, 0.045f, hz + hl * 0.45f));
+            rig.sightLine = Anchor(rig.root, "SightLine", new Vector3(0, line, -0.07f));
+            rig.butt = Anchor(rig.root, "Butt", new Vector3(0, 0.06f, -0.37f));
+        }
+
+        /// <summary>(3.76) The XM250: a coyote-tan belt-fed machine gun - tall receiver with a top feed cover, a rail end to
+        /// end, M-LOK handguard, barrel carry handle, folded bipod, folding skeleton stock, belt pouch, three-prong hider.</summary>
+        static void Xm250(GunDef d, GunRig rig, MB mb, Material[] mats)
+        {
+            rig.boreY = 0.085f;
+            PistolGrip(mb, BLK, 18f, 0.1f, 0.033f, 0.03f, 0.0f);
+            TriggerGuard(mb, 0.015f, 0.06f, 0.03f, -0.002f, FIN);
+            // receiver, feed cover, feed tray on the left
+            mb.Sub(FIN).Box(new Vector3(0, 0.07f, 0.06f), new Vector3(0.05f, 0.08f, 0.3f), W, 0.006f, 2);
+            mb.Sub(FIN).Box(new Vector3(0, 0.116f, 0.08f), new Vector3(0.05f, 0.014f, 0.24f), W, 0.005f, 2);          // feed cover
+            mb.Sub(DARK).Box(new Vector3(0, 0.113f, -0.04f), new Vector3(0.034f, 0.01f, 0.014f), W, 0.002f);           // cover latch
+            mb.Sub(DARK).Box(new Vector3(-0.0265f, 0.092f, 0.1f), new Vector3(0.004f, 0.022f, 0.06f), W, 0.001f);      // feed tray
+            mb.Sub(DARK).Box(new Vector3(0.0265f, 0.07f, 0.09f), new Vector3(0.002f, 0.022f, 0.07f), W, 0.001f);       // ejection port
+            mb.Sub(FIN).Box(new Vector3(0.026f, 0.05f, 0.005f), new Vector3(0.004f, 0.008f, 0.026f), W, 0.002f);       // selector
+            for (int i = 0; i < 3; i++) mb.Sub(DARK).Box(new Vector3(0, 0.0295f, -0.06f + i * 0.04f), new Vector3(0.052f, 0.003f, 0.012f), W, 0.001f);
+            PinX(mb, 0.05f, -0.06f, 0.025f); PinX(mb, 0.05f, 0.2f, 0.025f);
+            // charging handle (right), animated
+            var ch = new MB(1);
+            ch.Box(new Vector3(0.031f, 0.078f, 0.17f), new Vector3(0.018f, 0.012f, 0.016f), W, 0.003f);
+            rig.slide = ch.Build("ChargingHandle", rig.root.transform, mats[DARK]).transform;
+            rig.slideTravel = new Vector3(0, 0, -0.1f);
+            // M-LOK handguard, rail end to end
+            float hz = 0.21f, hl = 0.26f;
+            mb.Sub(FIN).Box(new Vector3(0, 0.085f, hz + hl * 0.5f), new Vector3(0.058f, 0.06f, hl), W, 0.014f, 3);
+            Mlok(mb, hz + 0.02f, hl - 0.04f, 0.085f, 0.029f, 0.055f, 5);
+            Rail(mb, new Vector3(0, 0.123f, -0.08f), hz + hl + 0.07f, 0.024f);
+            // barrel with its carry handle (for quick barrel changes), gas block, flash hider
+            float bz = hz + hl, bl = Mathf.Max(0.08f, d.barrel - 0.3f);
+            Barrel(mb, new Vector3(0, rig.boreY, bz), bl, 0.011f, DARK);
+            mb.Sub(FIN).Box(new Vector3(0, rig.boreY - 0.006f, bz + 0.02f), new Vector3(0.026f, 0.034f, 0.03f), W, 0.004f);   // gas block
+            mb.Sub(BLK).Box(new Vector3(-0.022f, 0.135f, hz + 0.08f), new Vector3(0.012f, 0.012f, 0.13f), W, 0.004f);         // carry handle
+            foreach (float zz in new[] { hz + 0.025f, hz + 0.135f }) mb.Sub(BLK).Box(new Vector3(-0.022f, 0.118f, zz), new Vector3(0.01f, 0.028f, 0.012f), W, 0.002f);
+            float mlen = d.suppressed ? 0f : ProngHider(mb, new Vector3(0, rig.boreY, bz + bl), 0.011f);
+            if (d.suppressed) Muzzle(mb, new Vector3(0, rig.boreY, bz + bl), 0.011f, 3);
+            // bipod folded under the handguard
+            mb.Sub(DARK).Box(new Vector3(0, 0.05f, bz - 0.02f), new Vector3(0.03f, 0.016f, 0.03f), W, 0.004f);
+            foreach (float x in new[] { -0.011f, 0.011f }) mb.Sub(DARK).Capsule(new Vector3(x, 0.047f, bz - 0.03f), new Vector3(x, 0.047f, bz - 0.22f), 0.005f, 8, W);
+            // stock (the belt box is the gun's "mag" - it hangs at the magwell on the left)
+            FoldingStock(mb, -0.09f, -0.4f, 0.08f);
+            float line = IronSights(mb, -0.06f, bz - 0.03f, 0.1325f, true);
+            rig.muzzle = Anchor(rig.root, "Muzzle", new Vector3(0, rig.boreY, bz + bl + (d.suppressed ? DeviceLen(3) : mlen)));
+            rig.ejectPort = Anchor(rig.root, "Eject", new Vector3(0.027f, 0.07f, 0.09f));
+            rig.magwell = Anchor(rig.root, "Magwell", new Vector3(-0.03f, 0.04f, 0.1f), Quaternion.Euler(0, 0, -15));
+            rig.magStyle = MagStyle.BeltBox;
+            rig.rail = Anchor(rig.root, "Rail", new Vector3(0, 0.133f, 0.0f));
+            rig.foregrip = Anchor(rig.root, "Foregrip", new Vector3(0, 0.05f, hz + hl * 0.45f));
+            rig.sightLine = Anchor(rig.root, "SightLine", new Vector3(0, line, -0.06f));
+            rig.butt = Anchor(rig.root, "Butt", new Vector3(0, 0.06f, -0.4f));
         }
 
         static void SmgBox(GunDef d, GunRig rig, MB mb, Material[] mats)

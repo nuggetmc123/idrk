@@ -684,7 +684,9 @@ namespace Rago
         int _queuePartySize = 1;
         string _lastRaidSession, _lastRaidMap; float _lastRaidAt = -999f;
 
-        static string SlotName(string map, bool night, int slot) => "rago_q_" + map + (night ? "_n" : "") + "_" + slot + Ver;
+        static string SlotName(string map, bool night, int slot) => "rago_q_" + map + (night ? "_n" : "") + (_slotPve ? "_pve" : "") + "_" + slot + Ver;
+        /// <summary>(3.76) Queueing for a PvE raid (set when the queue starts): its rooms are kept apart from PvP ones.</summary>
+        static bool _slotPve;
         static int SlotOf(string name)
         {
             if (name == null) return 1;
@@ -722,10 +724,12 @@ namespace Rago
                 status?.Invoke(new QueueStatus { players = 1, max = QueueRules.MaxFor(map), text = "Finding a raid..." });
                 string sessionName = null; _queuePartySize = 1;
                 bool night = RaidChoice.Night;
+                _slotPve = RaidChoice.Pve;   // (3.76) PvE players get their own raid rooms ("..._pve_N")
                 if (_pendingRaidSession != null)
                 {
                     sessionName = _pendingRaidSession; _queuePartySize = _pendingPartySize; _pendingRaidSession = null;
                     night = _pendingNight; RaidChoice.Night = night;
+                    _slotPve = sessionName.Contains("_pve_"); RaidChoice.Pve = _slotPve;   // the leader's pick (it's in the room's name)
                     Log("following the leader into " + sessionName);
                 }
                 else if (_partyCode != null && _inPartySession)
@@ -840,6 +844,8 @@ namespace Rago
         void Launch(string map, RaidStart rs, Action<RaidStart> start)
         {
             _queueing = false;
+            rs.pve = _room != null && _room.Contains("_pve_");   // (3.76) a PvE raid room
+            NetGame.Pve = rs.pve;
             _status = "Raid (" + rs.players + " players)";
             _lastRaidSession = _room; _lastRaidMap = map; _lastRaidAt = Time.realtimeSinceStartup;
             Log("raid starting: " + rs.players + " players, spawn " + rs.spawnIndex % 1000 + "/" + rs.partySlot);
@@ -895,6 +901,7 @@ namespace Rago
             if (ok && _peers.Count == 0) { ok = false; Log("nobody left in that raid"); Shutdown(); }
             if (ok && _partyCode != null) foreach (var p in _peers) SendSys(p, 4, _partyCode);
             _status = ok ? "Raid (reconnected)" : "Online (Rago server)";
+            if (ok) NetGame.Pve = _lastRaidSession != null && _lastRaidSession.Contains("_pve_");   // (3.76) back into a PvE raid: still PvE
             if (!ok) _lastRaidSession = null;
             done?.Invoke(ok);
             if (!ok) RejoinParty();

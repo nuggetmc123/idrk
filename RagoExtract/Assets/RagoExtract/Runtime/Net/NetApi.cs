@@ -24,6 +24,7 @@ namespace Rago
         public int partySlot;   // 0 = first of your party at that spawn spot, 1 = next to them, ...
         public bool night;      // a night raid (picked on the raid terminal)
         public bool reconnect;  // getting back into a raid you dropped out of: same place, same clock
+        public bool pve;        // (3.76) a PvE raid: players can't hurt each other
     }
 
     /// <summary>

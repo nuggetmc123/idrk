@@ -269,6 +269,9 @@ namespace Rago
 
         /// <summary>The Med Bay cabinet: what you left in it stays exactly there. It's stocked once, the first time;
         /// meds you take out are gone (no restocking, no copies).</summary>
+        /// <summary>(3.76) Seconds between refills of the bunker's free supply crate.</summary>
+        const long SupplyRestock = 30 * 60;
+
         void RestockMedBay()
         {
             var prof = Profile.Current;
@@ -396,6 +399,16 @@ namespace Rago
             // settings are in the menu now (LEFT MENU button > SETTINGS)
             // supply crate with a free stim + bandages each visit so you can always heal up
             var supply = AddCrate(new Vector3(5.8f, 0, -4.9f), 0, LootCrate.Kind.Medical);
+            // (3.76 MED DUPE FIX) it used to refill EVERY time the bunker loaded - ride the lift to the Market and back and
+            // the same free meds were in it again, as often as you liked. Now it restocks once every 30 minutes (real time,
+            // kept in your save); opened sooner, it's empty and says when it's ready
+            var sp = Profile.Current;
+            if (supply != null && sp != null && Application.isPlaying)
+            {
+                long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (now < sp.supplyNext) supply.emptyNote = "Supply crate restocks in " + Mathf.CeilToInt((sp.supplyNext - now) / 60f) + " min";
+                else supply.onFill = () => { sp.supplyNext = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + SupplyRestock; sp.Save(); };
+            }
             // travel
             // the lift up to the Market: press CALL, walk in, the doors close behind you
             Elevator.Create(b, transform, new Vector3(2.5f, 0, -D / 2), 180, "Bunker", "Market", true, () => RagoGame.I.GoTo(Area.Market));

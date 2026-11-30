@@ -286,7 +286,8 @@ namespace Rago
         }
 
         /// <param name="local">true on the thrower's machine: it applies the damage, forces and noise, and tells the others</param>
-        public static void Detonate(Vector3 p, bool flash, int attacker, bool local)
+        /// <param name="hurtMe">(3.76) false: someone else's blast that can't hurt us (a PLAYER's grenade in a PvE raid)</param>
+        public static void Detonate(Vector3 p, bool flash, int attacker, bool local, bool hurtMe = true)
         {
             // the visuals can never stop the blast itself (a missing effect once made every grenade a dud)
             try { Fx.Explosion(p, flash); } catch (System.Exception e) { Debug.LogWarning("[Rago] blast fx: " + e.Message); }
@@ -349,7 +350,7 @@ namespace Rago
             if (!local)
             {
                 // someone else's frag: it hurts us here (each player takes their own shrapnel)
-                if (!flash && pl != null && !pl.Dead && RagoGame.I.Area == Area.Raid)
+                if (!flash && hurtMe && pl != null && !pl.Dead && RagoGame.I.Area == Area.Raid)
                 {
                     Vector3 at = pl.Body != null && pl.Body.Rig != null ? pl.Body.Rig.chest.position : pl.Head.position;
                     float d2 = Vector3.Distance(at, p);
@@ -362,7 +363,7 @@ namespace Rago
                 return;
             }
             Noise.Emit(p, flash ? 45f : 80f, attacker, true);
-            if (NetGame.Live) NetGame.I.SendBlast(p, flash);
+            if (NetGame.Live) NetGame.I.SendBlast(p, flash, attacker < 1000);   // (3.76) thrown by a player (not a raider): PvE raids ignore its shrapnel
             if (flash) return;
             // frag: damage everyone with a clear line to the blast, push loose things and bodies
             int m = Physics.OverlapSphereNonAlloc(p, FragRadius, _cols, ActorMask, QueryTriggerInteraction.Collide);

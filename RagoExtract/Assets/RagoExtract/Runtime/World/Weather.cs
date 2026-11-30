@@ -6,6 +6,8 @@ namespace Rago
     public static class RaidChoice
     {
         public static bool Night;
+        /// <summary>(3.76) PvE: matched only with other PvE players, and players can't hurt each other - just raiders and loot.</summary>
+        public static bool Pve;
     }
 
     /// <summary>

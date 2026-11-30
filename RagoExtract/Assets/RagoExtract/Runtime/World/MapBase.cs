@@ -1234,6 +1234,10 @@ namespace Rago
         public Kind kind;
         public int index;
         public bool opened;
+        /// <summary>(3.76) Set: this crate opens EMPTY and shows this message (the bunker supply crate between restocks).</summary>
+        public string emptyNote;
+        /// <summary>(3.76) Called when the crate opens with its loot (the bunker supply crate starts its restock timer).</summary>
+        public System.Action onFill;
         public bool vaultGrade;   // a crate inside a vault: vault loot, and more of it
         public Vector3 Size;
         Transform _lid;
@@ -1409,6 +1413,9 @@ namespace Rago
             if (tell && kind == Kind.AirDrop) TraderQuests.Report(TraderQuests.Obj.AirDrop);   // (3.76) we opened it ourselves
             Sfx.Play(kind == Kind.Safe ? Synth.SlideBack() : Synth.Grab(1), transform.position, 0.6f, kind == Kind.Safe ? 0.6f : 0.8f, 1f, 10f);
             foreach (var s in _box.slots) s.enabled = true;
+            // (3.76 MED DUPE FIX) a crate that's empty this time (the bunker's free supply crate between restocks)
+            if (emptyNote != null) { RagoGame.I?.Player?.Toast(emptyNote); return; }
+            onFill?.Invoke();
             var rng = new Rng(_map.Seed * 7349 + index * 131);
             if (kind == Kind.Present) { OpenPresent(rng, tell); return; }
             if (kind == Kind.Streamer)

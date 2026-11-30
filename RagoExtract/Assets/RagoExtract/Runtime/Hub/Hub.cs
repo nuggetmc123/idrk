@@ -101,6 +101,8 @@ namespace Rago
             _queueBtn.gameObject.SetActive(false);
             // day or night: night raids are matched with other night players (rain and fog are a chance either way)
             _timeBtn = UI.Button(console, "", new Vector3(0.1f, -0.13f, 0), new Vector2(0.34f, 0.08f), ToggleTime, new Color(0.25f, 0.3f, 0.4f), BtnStyle.Key);
+            // (3.76) PvP or PvE: PvE raids are matched with other PvE players, and players can't hurt each other there
+            _modeBtn = UI.Button(console, "", new Vector3(0.1f, -0.225f, 0), new Vector2(0.34f, 0.08f), ToggleMode, new Color(0.25f, 0.3f, 0.4f), BtnStyle.Key);
             RefreshTime();
             // dropped out of a raid in the last 5 minutes: get back in
             _reconBtn = UI.Button(console, "RECONNECT", new Vector3(0.1f, 0.13f, 0), new Vector2(0.34f, 0.08f), Reconnect, new Color(0.7f, 0.5f, 0.1f), BtnStyle.Key);
@@ -114,7 +116,7 @@ namespace Rago
         }
 
         TextMesh _online, _party;
-        WorldButton _timeBtn, _reconBtn;
+        WorldButton _timeBtn, _reconBtn, _modeBtn;
         bool _reconnecting;
 
         static bool ReconnectAvailable => RaidReconnect.Valid && NetHub.Online && NetHub.Backend.CanReconnect;
@@ -153,11 +155,26 @@ namespace Rago
             RagoGame.I.Player.Toast(RaidChoice.Night ? "NIGHT raid: dark - bring a weapon light or night vision. Raiders see less far too." : "DAY raid");
         }
 
+        void ToggleMode()
+        {
+            if (_queued) { RagoGame.I.Player.Toast("Cancel the queue to change PvP / PvE"); Sfx.UI(Synth.UiError(), 0.3f); return; }
+            if (NetHub.Online && NetHub.Backend.PartyCode != null && !NetHub.Backend.PartyLeader) { RagoGame.I.Player.Toast("Your party leader picks PvP or PvE"); Sfx.UI(Synth.UiError(), 0.3f); return; }
+            RaidChoice.Pve = !RaidChoice.Pve;
+            Sfx.UI(Synth.Beep(), 0.4f);
+            RefreshTime();
+            RagoGame.I.Player.Toast(RaidChoice.Pve ? "PvE raid: players can't hurt each other - just raiders and loot. You're matched with other PvE players." : "PvP raid: other players can kill you (and you them)");
+        }
+
         void RefreshTime()
         {
             if (_timeBtn == null) return;
             _timeBtn.SetText(RaidChoice.Night ? "TIME: NIGHT" : "TIME: DAY");
             _timeBtn.SetColor(RaidChoice.Night ? new Color(0.12f, 0.14f, 0.3f) : new Color(0.55f, 0.5f, 0.2f));
+            if (_modeBtn != null)
+            {
+                _modeBtn.SetText(RaidChoice.Pve ? "MODE: PVE" : "MODE: PVP");
+                _modeBtn.SetColor(RaidChoice.Pve ? new Color(0.15f, 0.45f, 0.4f) : new Color(0.55f, 0.15f, 0.1f));
+            }
         }
         float _onlineT, _partyT;
 
@@ -311,7 +328,8 @@ namespace Rago
         // top-left: RAID FOUND, then JOINING RAID, then off to the raid (the line is cleared once you arrive)
         IEnumerator Join(RaidStart rs)
         {
-            HudQueue("RAID FOUND");
+            HudQueue(rs != null && rs.online && rs.pve ? "RAID FOUND - PVE" : "RAID FOUND");
+            if (rs != null && rs.online && rs.pve) RagoGame.I?.Player?.Toast("PvE raid: players can't hurt each other");
             yield return new WaitForSeconds(1.5f);
             HudQueue("JOINING RAID", true);   // keeps counting through the loading screen until you're in
             yield return new WaitForSeconds(0.5f);
