@@ -254,9 +254,14 @@ namespace Rago
             done?.Invoke(true);   // "online" from the start: the connection comes up in the background
         }
 
+        /// <summary>(3.77) A callsign has been picked. Until then the game stays offline: the server bans anyone playing as
+        /// OPERATOR (the name every game starts with), so going online on the welcome screen would get a new player banned.</summary>
+        static bool Named { get { var p = Profile.Current; return p != null && p.nameSet && !Profile.NeedsName(p.name); } }
+
         void Connect()
         {
             if (_link != null) { _link.Close(); _link = null; }
+            if (!Named) { _status = "Pick a callsign to go online"; return; }   // Update() connects once you have
             HostPort(out var host, out var port);
             _status = "Connecting to " + host + "...";
             _ready = true;
@@ -268,7 +273,7 @@ namespace Rago
 
         void Update()
         {
-            if (_link == null) return;
+            if (_link == null) { if (_wantOnline && !Banned && !_toldOutdated && Named) Connect(); return; }   // (3.77) the callsign was just picked
             // what arrived from the server
             int n = 0;
             while (n++ < 2000 && _link.Inbox.TryDequeue(out var m))

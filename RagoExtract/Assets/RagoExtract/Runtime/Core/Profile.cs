@@ -64,6 +64,16 @@ namespace Rago
         public List<string> recent = new List<string>();    // people you've raided with, newest first
         public bool friendsChecked, friendsChecked2;   // drop typed-in friends nobody has ever met (made-up names)
         public string DisplayName => tag > 0 ? name + "#" + tag.ToString("0000") : name;
+        /// <summary>(3.77) Not a callsign someone picked: empty, the default, not allowed, or the wrong length / characters.</summary>
+        public static bool NeedsName(string n)
+        {
+            n = (n ?? "").Trim();
+            if (n.Length < IdTerminal.MinLen || n.Length > IdTerminal.MaxLen) return true;
+            if (n.ToUpperInvariant().StartsWith("OPERATOR")) return true;
+            foreach (var ch in n) if (!(ch >= 'A' && ch <= 'Z') && !(ch >= 'a' && ch <= 'z') && !(ch >= '0' && ch <= '9') && ch != '_') return true;
+            if (n.Trim('_').Length == 0) return true;
+            return Rago.Relay.NameFilter.Bad(n);
+        }
         public static int NewTagFor(int avoid = -1) { int t; do t = Random.Range(1000, 10000); while (t == avoid); return t; }
         // bunker expansions (Foreman jobs in the Market)
         public int bunkerLevel;                              // how many expansions are built
@@ -246,7 +256,7 @@ namespace Rago
             if (g != null && !RagoGame.Travelling && (g.Area == Area.Bunker || g.Area == Area.Market || g.Area == Area.Welcome))
             {
                 RagoGame.SkipHubSave = true;   // don't write our old (now replaced) bunker back over it
-                g.GoTo(Area.Bunker);
+                g.GoTo(cloud.nameSet ? Area.Bunker : Area.Welcome);   // (3.77) no callsign yet: pick one first
             }
         }
 
@@ -397,7 +407,10 @@ namespace Rago
             if (loadout.hasPack && Db.Get<BackpackDef>(loadout.packId) == null) loadout.packId = "pack_assault";
             if (!string.IsNullOrEmpty(loadout.helmet) && Db.Get<ArmorDef>(loadout.helmet) == null) loadout.helmet = "";
             if (!string.IsNullOrEmpty(loadout.vest) && Db.Get<ArmorDef>(loadout.vest) == null) loadout.vest = "";
-            if (nameSet && Rago.Relay.NameFilter.Bad(name)) name = "OPERATOR";   // (3.58) a callsign that isn't allowed (your #tag stays)
+            // (3.77) everyone needs a real callsign: no name, the default "Operator", one that isn't allowed, or one with odd
+            // characters (a hand-edited save) = you're sent to the welcome screen to pick one before you can play (your #tag
+            // stays). Names the owner gives out are fine even if they look reserved - only these are checked
+            if (nameSet && NeedsName(name)) { nameSet = false; name = "Operator"; }
             if (!colorLocked && nameSet) LockColor();   // players from before: their colour is fixed now, from their callsign
             if (version < 3)
             {

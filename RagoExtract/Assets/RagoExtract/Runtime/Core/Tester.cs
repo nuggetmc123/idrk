@@ -27,6 +27,15 @@ namespace Rago
             return p.Head.position + f * dist + Vector3.down * 0.35f;
         }
 
+        /// <summary>(3.77) The spawner and god mode are only BUILT INTO dev builds (Player Settings > Scripting Define Symbols:
+        /// RAGO_DEV_TOOLS) and the editor. The public build has no spawner code at all, so a modded copy has nothing to turn on.</summary>
+#if RAGO_DEV_TOOLS || UNITY_EDITOR
+        public const bool Built = true;
+#else
+        public const bool Built = false;
+#endif
+
+#if RAGO_DEV_TOOLS || UNITY_EDITOR
         /// <summary>Menu SPAWN: point where it should go - a see-through preview follows your pointer - and pull the trigger.</summary>
         public static void BeginPlace(ItemDef d, int npcKind = -1)
         {
@@ -49,12 +58,14 @@ namespace Rago
             if (it.rb != null) { it.rb.isKinematic = false; it.SetCollidersTrigger(false); }
             RagoGame.I.Player.Toast("Spawned " + d.name);
         }
+#endif
 
         public static readonly string[] Bosses = { "Doctor Kessler", "The Harbormaster", "The Courier", "Evil Santa" };   // (3.76) Evil Santa is back (added at the END: the spawner sends these by number)
         public static string BossFor(int kind) => kind >= 2 && kind - 2 < Bosses.Length ? Bosses[kind - 2] : null;
         /// <summary>The spawn kind for a boss by name (3.57: the air drop asked for kind 6 - from when there were more bosses - and got a plain heavy).</summary>
         public static int KindOf(string boss) { int i = System.Array.IndexOf(Bosses, boss); return i >= 0 ? i + 2 : 1; }
 
+#if RAGO_DEV_TOOLS || UNITY_EDITOR
         public static void SpawnNpcAt(int kind, Vector3 pos, float yaw)
         {
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;
@@ -79,8 +90,10 @@ namespace Rago
             else NpcDirector.I.SpawnNow(pos, rot.eulerAngles.y + 180f, kind >= 1, boss);
             pl.Toast("Spawned " + (boss ?? (kind == 1 ? "a heavy raider" : "a raider")));
         }
+#endif
     }
 
+#if RAGO_DEV_TOOLS || UNITY_EDITOR
     /// <summary>
     /// The tester spawn pointer: a beam from your free hand (or the middle of the screen on desktop) with a see-through
     /// preview of the item - or a marker for an NPC - where it points. Trigger / click spawns it there; grip or B/Y cancels.
@@ -192,4 +205,5 @@ namespace Rago
             Clear();
         }
     }
+#endif
 }

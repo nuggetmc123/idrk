@@ -30,6 +30,9 @@ namespace RagoServer
             public long RateSec; public int RateFrames; public long RateBytes;   // flood guard: this second's frames / bytes
             public int AcHits; public long ItemMin; public int ItemN; public bool ItemFlagged;   // (3.76) relay anti-cheat (AntiCheat.cs)
             public readonly Dictionary<string, long> AcLastStrike = new Dictionary<string, long>();
+            // (3.77) movement check (AntiCheat.cs): where they were at the start of the current 1-second window, and recent too-fast windows
+            public object PoseRoom; public bool PoseHas; public float PoseX, PoseY, PoseZ; public long PoseT;
+            public readonly List<long> SpeedHits = new List<long>();
             public override string ToString() => Name + " (#" + Id + ")";
         }
 

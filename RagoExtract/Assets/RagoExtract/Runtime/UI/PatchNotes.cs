@@ -5,8 +5,13 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
-            ("3.76", "Trader jobs, ammo packs and new bags", new[] {
+            ("3.77", "Callsigns, a fairer queue and anti-cheat", new[] {
+                "EVERYONE NEEDS A CALLSIGN: if you never picked one (or yours isn't allowed) you'll be asked to pick one before you can play. The game stays offline until you have one. Playing online as OPERATOR is banned.",
+                "QUEUE COUNTDOWN: once 2 players are in, the raid counts down from 15 - back to 15 every time someone else joins - and from 5 once the lobby is full.",
                 "FIXED: when an air drop landed you could get sent back to your bunker, and selling at the shops or the Exchange could pay nothing and reset you (or bounce you to your bunker from the Market). The anti-cheat mistook the air drop's Courier and guards for a cheat - that's fixed and everyone's false strikes are cleared.",
+                "ANTI-CHEAT: the server now spots speed and fly hacks, and money has to come from actually playing (extracting and selling). The tester tools aren't in the public game any more.",
+            }),
+            ("3.76", "Trader jobs, ammo packs and new bags", new[] {
                 "TRADER JOBS: Viktor, Mara, Doc Hale and Silas each have their own line of 4 jobs, on a clipboard by their counter. Every job has a checklist (like \"Turn in 2 Tin Cans 0/2\", \"Open an air drop 0/1\", \"Sell a T2 Light Plate Carrier 0/1\") and pays cash, XP and sometimes gear.",
                 "Turn-in items: put them on the trader's red SELL tray and press HAND IN. Kills, headshots, bosses, air drops, extracts and sales count by themselves.",
                 "AMMO PACKS: when a player dies in a raid, most of their loose ammo drops in a canvas pouch on their body. Grab it to see exactly what's inside, then let go of it at your yellow AMMO pouch to take every round. The player who died keeps 40% of their ammo.",

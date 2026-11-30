@@ -59,7 +59,32 @@ namespace RagoServer
                 }
             LoadEvent();
             LoadMinVer();
+            BanOperatorsOnce();
             Log("data folder " + _dataDir + ": " + Bans.Count + " bans, " + Mods.Count + " mods, " + Players.Count + " known players, " + Pending.Count + " requests waiting");
+        }
+
+        // ---- (3.77) THE OPERATOR BAN (the owner's call): anyone playing as "OPERATOR" is banned for good, with their IP.
+        // "Operator" is the name a game starts with before a callsign is picked. From 3.77 the game doesn't go online until
+        // you've picked one, so an up-to-date game showing up as OPERATOR has been changed. Older games are told to update
+        // instead (a brand-new player on an old copy is OPERATOR without having done anything). Everyone the server already
+        // knows as OPERATOR is banned once, when this server first starts (operator_ban.txt marks it done).
+        const string OperatorBanReason = "playing as OPERATOR (no callsign)";
+        static string BaseName(string n) { n = (n ?? "").Trim(); int h = n.IndexOf('#'); return (h >= 0 ? n.Substring(0, h) : n).Trim().ToUpperInvariant(); }
+        static bool IsOperatorName(string n) => BaseName(n).StartsWith("OPERATOR");
+
+        static void BanOperatorsOnce()
+        {
+            if (Lines("operator_ban.txt").Any()) return;
+            int n = 0;
+            foreach (var k in Players.Values)
+            {
+                if (!IsOperatorName(k.Name) || Bans.Any(b => b.Key == k.Key)) continue;
+                Bans.Add(new Ban { Key = k.Key, Device = k.Device, Name = k.Name, Until = 0, Reason = OperatorBanReason, By = "server", Ip = k.Ip ?? "" });
+                n++;
+            }
+            if (n > 0) SaveBans();
+            Save("operator_ban.txt", new[] { "done " + DateTime.UtcNow.ToString("u") + " - " + n + " banned" });
+            Note("OPERATOR ban: " + n + " known player(s) named OPERATOR banned permanently (with their IP where known)");
         }
 
         static IEnumerable<string[]> Lines(string file)
@@ -133,6 +158,19 @@ namespace RagoServer
                 Log(c + " is banned - refused" + (ban.Key != c.Key ? " (ban on " + ban.Name + " - same " + (ban.Device == c.Device && !string.IsNullOrEmpty(c.Device) ? "device" : "IP") + ")" : ""));
                 return false;
             }
+            // (3.77) the OPERATOR ban (see BanOperatorsOnce)
+            if (c.Ver != "check" && IsOperatorName(c.Name))
+            {
+                if (v >= 3077)
+                {
+                    Log(c + " connected as OPERATOR on " + c.Ver + " - banned with IP " + c.Ip);
+                    DoBan(c.Key, c.Device, c.Name, 0, OperatorBanReason, "server", c.Ip);
+                }
+                else Send(c, new W(P.Banned).Str("install the latest Rago Extract and pick a callsign to play online").Frame());
+                c.Refused = true;
+                c.Out.Writer.TryComplete();
+                return false;
+            }
             if (!string.IsNullOrEmpty(c.Key))
             {
                 Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "" };
@@ -143,7 +181,7 @@ namespace RagoServer
                 DeliverSales(c);   // black market sales made while they were away
                 DeliverGifts(c);   // things the owner gave them while they were away
                 DeliverRename(c);  // a new callsign the owner gave them while they were away
-                CheckName(c);      // (3.58) a callsign that isn't allowed: renamed OPERATOR (their #tag stays)
+                if (CheckName(c)) return false;   // (3.58) a callsign that isn't allowed: (3.77) refused until they pick another
             }
             return true;
         }
@@ -185,16 +223,15 @@ namespace RagoServer
 
         /// <summary>(3.58) Slurs, swearing and sexual callsigns (Rago.Relay.NameFilter): the player is renamed OPERATOR - or
         /// OPERATOR2, 3... if their #tag is already taken with it - here and in their game.</summary>
-        static void CheckName(Client c)
+        static bool CheckName(Client c)
         {
-            if (!NameFilter.Bad(c.Name) || !Players.ContainsKey(c.Key)) return;
-            string was = c.Name;
-            for (int i = 1; i < 100; i++)
-            {
-                RenamePlayer(c.Key, i == 1 ? "OPERATOR" : "OPERATOR" + i);
-                if (!NameFilter.Bad(Players[c.Key].Name)) break;
-            }
-            Log("callsign not allowed - renamed: " + was + " -> " + Players[c.Key].Name);
+            if (!NameFilter.Bad(c.Name) || !Players.ContainsKey(c.Key)) return false;
+            // (3.77) not renamed OPERATOR any more - that name is banned now. Their game (3.77+) makes them pick a new
+            // callsign; older games are sent away to update
+            Send(c, new W(P.Banned).Str("that callsign isn't allowed - install the latest Rago Extract and pick a new one").Frame());
+            LeaveRoom(c); c.Refused = true; c.Out.Writer.TryComplete();
+            Log("callsign not allowed - refused: " + c.Name);
+            return true;
         }
 
         /// <summary>Callsigns matching what's typed so far: online players first, then everyone the server has seen.</summary>
@@ -560,7 +597,8 @@ namespace RagoServer
                       .Append(Btn(sess, "approve", "", "Approve", "<input type=hidden name=id value=" + r.Id + ">", "green")).Append(Btn(sess, "deny", "", "Deny", "<input type=hidden name=id value=" + r.Id + ">")).Append("</td></tr>");
                 sb.Append("</table>");
             }
-            AcPanel(sb, sess);   // (3.76) who the anti-cheat caught
+            // (3.77) the ANTI-CHEAT list is no longer shown on the panel (the owner asked). The checks still run; what they
+            // catch is in the server log (lines starting "ANTI-CHEAT" / "SPEED"), and AcPanel is kept for bringing it back.
             // (3.58) game versions: the oldest one allowed, and who's on what
             sb.Append("<h2>Game version</h2><p>Oldest version allowed: <b>").Append(VerText(MinVer)).Append("</b> - older games can't connect and are told to update. Online now: ");
             var vers = Clients.Values.Where(c => c.Name != "?" && c.Ver != "check" && !c.Refused).GroupBy(c => VerNum(c.Ver)).OrderByDescending(g => g.Key).ToList();

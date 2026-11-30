@@ -32,7 +32,11 @@ namespace RagoServer
         }
 
         // how fast each thing can really go up (per hour of real time), and how much can build up (offline play, a big sell-off)
-        const double MoneyRate = 600000, MoneyBurst = 1000000;
+        // (3.77) tighter: was 600k an hour / 1M at once - a cheater could give themselves that much with no raids at all. Now
+        // money mostly comes from extracting: MoneyPerExtract for each real extract, plus a little over time (trader jobs,
+        // bunker jobs, selling things you already had). Black-market sales are always allowed on top (Credit).
+        const double MoneyRate = 150000, MoneyBurst = 300000;
+        const long MoneyPerExtract = 250000;
         const double XpRate = 40000, XpBurst = 40000;
         const double RaidRate = 12, RaidBurst = 6;
         const double KillRate = 150, KillBurst = 60;
@@ -187,6 +191,7 @@ namespace RagoServer
             long now = Now;
             var l = LedgerFor(c.Key);
             var fixes = new List<string>();
+            bool strike = false;
 
             if (l == null)
             {
@@ -195,9 +200,10 @@ namespace RagoServer
                 l = NewLedger(c);
                 long moneyCap = 120000L + 120000L * Math.Max(0, Math.Min(extracts, raids)) + 30000L * Math.Max(0, raids);
                 long xpCap = 2000L + 6000L * Math.Max(0, raids);
-                if (money > moneyCap && money > 2000000) { fixes.Add("money " + money + " -> " + moneyCap); money = moneyCap; }
+                if (money > moneyCap && money > 400000) { fixes.Add("money " + money + " -> " + moneyCap); money = moneyCap; }
                 if (xp > xpCap && xp > 200000) { fixes.Add("xp " + xp + " -> " + xpCap); xp = xpCap; }
                 if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
+                if (fixes.Count > 0) strike = true;
             }
             else
             {
@@ -217,15 +223,18 @@ namespace RagoServer
                     if (up <= room) { bud = Math.Max(0, bud - Math.Max(0, up - extra)); return now_; }
                     long ok = had + (long)room;
                     fixes.Add(what + " +" + up + " (allowed +" + (long)room + ")");
+                    // (3.77) a little over the money limit is put right quietly; only a big jump is a strike
+                    if (what != "money" || up - (long)room >= 500000) strike = true;
                     bud = 0;
                     return ok;
                 }
-                long credit = l.Credit; l.Credit = 0;
-                money = Spend("money", l.Money, money, ref l.BudMoney, credit, l.Frozen);
-                xp = Spend("xp", l.Xp, xp, ref l.BudXp, 0, l.Frozen);
+                // raids and extracts first: (3.77) each real extract since the last save lets more money in (you sell what you brought out)
                 raids = Spend("raids", l.Raids, raids, ref l.BudRaids, 0, false);
                 if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
                 if (extracts - l.Extracts > raids - l.Raids && extracts > l.Extracts) { fixes.Add("extracts jumped"); extracts = l.Extracts + Math.Max(0, raids - l.Raids); }
+                long credit = l.Credit + MoneyPerExtract * Math.Max(0, extracts - l.Extracts); l.Credit = 0;
+                money = Spend("money", l.Money, money, ref l.BudMoney, credit, l.Frozen);
+                xp = Spend("xp", l.Xp, xp, ref l.BudXp, 0, l.Frozen);
                 kills = Spend("kills", l.Kills, kills, ref l.BudKills, 0, false);
                 // items: only flagged (a big haul is possible; the owner decides)
                 long upItems = items - l.Items;
@@ -243,7 +252,7 @@ namespace RagoServer
             if (fixes.Count == 0) { SaveLedgers(); return (blob, rev, false); }
 
             // caught: put the save right, seal it again and make it newer than theirs, so the game loads it
-            AcFlag(l, "impossible gain undone: " + string.Join(", ", fixes), true);
+            AcFlag(l, "impossible gain undone: " + string.Join(", ", fixes), strike);
             SaveLedgers();
             int newRev = Math.Max(rev, 0) + 1;
             root["money"] = (int)money; root["xp"] = (int)xp; root["raids"] = (int)raids; root["extracts"] = (int)extracts; root["kills"] = (int)kills;
@@ -299,8 +308,48 @@ namespace RagoServer
         // tester-only actions (spawning raiders, carts, going invisible to AI, spawning loads of items) from anyone who isn't a
         // moderator or test account - however the game on their headset has been modded. Game messages are batches:
         // [2][len lo][len hi][msg type][...]... (channel 1 = system text, passed on). Msg types are NetGame.Msg.
-        const byte MsgItemSpawned = 7, MsgHidden = 18, MsgNpcSpawnAsk = 19, MsgNpcSpawned = 20, MsgCartSpawn = 31;
-        const int ItemsPerMinFlag = 150, ItemsPerMinMax = 300;
+        const byte MsgPose = 2, MsgItemSpawned = 7, MsgHidden = 18, MsgNpcSpawnAsk = 19, MsgNpcSpawned = 20, MsgCartSpawn = 31;
+
+        // ---- (3.77) MOVEMENT CHECK. A pose is [type][flags][flags2][float clock]([short cart] when riding)[float x, y, z]....
+        // Over each second of real time (server clock - packets bunching up don't matter) a player on foot can't cover more
+        // than about 5 m (sprinting + a stim). Anything over MaxSpeed, or rising faster than MaxRise, is a too-fast second.
+        // One-off jumps happen (spawning, the game putting you back on solid ground), so only a run of them counts:
+        // SpeedHitsToCatch too-fast seconds within 30 s = caught (noted on the owner panel's log; the third time in one
+        // connection they're kicked out of the raid). No strike: a false alarm can never freeze anyone's money.
+        const float MaxSpeed = 12f, MaxRise = 9f;
+        const int SpeedHitsToCatch = 4;
+
+        static void AcCheckMove(Client c, byte[] data, int at, int len)
+        {
+            int end = at + 2 + len;
+            if (len < 1 + 1 + 1 + 4 + 12) return;
+            byte f = data[at + 3], f2 = data[at + 4];
+            long now = Environment.TickCount64;
+            if (!ReferenceEquals(c.PoseRoom, c.Room)) { c.PoseRoom = c.Room; c.PoseHas = false; c.SpeedHits.Clear(); }
+            bool dead = (f & 1) != 0, riding = (f2 & 8) != 0;
+            if (dead || riding) { c.PoseHas = false; return; }   // carts are fast and their poses are seat-relative; dead bodies get flung
+            int p = at + 2 + 1 + 1 + 1 + 4;
+            if (p + 12 > end) return;
+            float x = BitConverter.ToSingle(data, p), y = BitConverter.ToSingle(data, p + 4), z = BitConverter.ToSingle(data, p + 8);
+            if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(y) || float.IsInfinity(z)) return;
+            if (!c.PoseHas) { c.PoseHas = true; c.PoseX = x; c.PoseY = y; c.PoseZ = z; c.PoseT = now; return; }
+            long dtMs = now - c.PoseT;
+            if (dtMs < 1000) return;
+            float dt = dtMs / 1000f, dx = x - c.PoseX, dz = z - c.PoseZ, dy = y - c.PoseY;
+            float flat = (float)Math.Sqrt(dx * dx + dz * dz) / dt, rise = dy / dt;
+            c.PoseX = x; c.PoseY = y; c.PoseZ = z; c.PoseT = now;
+            if (dtMs > 5000) return;   // a long gap (lag, a pause): can't tell how they got there
+            if (flat <= MaxSpeed && rise <= MaxRise) return;
+            c.SpeedHits.Add(now);
+            c.SpeedHits.RemoveAll(t => now - t > 30000);
+            if (c.SpeedHits.Count >= SpeedHitsToCatch)
+            {
+                c.SpeedHits.Clear();
+                AcCaught(c, flat > MaxSpeed ? "moving too fast (speed / fly hack)" : "flying upward (fly hack)", false);
+                Note("SPEED " + c.Name + ": " + flat.ToString("0.0") + " m/s across, " + rise.ToString("0.0") + " m/s up");
+            }
+        }
+        const int ItemsPerMinFlag = 80, ItemsPerMinMax = 160;   // (3.77) was 150 / 300: dropping things you carry is a few dozen a minute at most
         const int AirDropNpcCap = 15;   // 3 per air drop: the random one plus a few radio calls
 
         static bool Trusted(Client c) => !string.IsNullOrEmpty(c.Key) && (Mods.ContainsKey(c.Key) || IsDev(c.Key));
@@ -321,6 +370,9 @@ namespace RagoServer
                 string bad = null;
                 switch (type)
                 {
+                    case MsgPose:
+                        if (!trusted) AcCheckMove(c, data, at, len);   // (3.77) speed / fly hacks (only noted and kicked - the pose still goes out)
+                        break;
                     case MsgNpcSpawnAsk:
                         if (trusted) { if (c.Room != null) c.Room.TrustedAskT = Environment.TickCount64; }
                         else bad = "spawned a raider (tester tool)";
