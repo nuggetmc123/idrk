@@ -21,7 +21,7 @@ namespace Rago
             var m1 = Mats.Lit("item_metal", w, 0.9f, 0.7f, Mats.Metal, null, 0.1f, 0.2f);
             var m2 = Mats.Lit("item_cloth", w, 0f, 0.2f, Mats.Fabric, Mats.FabricN, 0.2f, 0f);
             var m3 = Mats.Lit("item_gloss", w, 0.1f, 0.92f, null, null, 0.02f, 0.02f);
-            bool gold = d.kind == ItemKind.Valuable && (d.shape == 6 || d.shape == 0 || d.shape == 18 || d.shape == 19 || d.shape == 33 || d.shape == 36 || d.shape == 38 || d.shape == 41);   // 33: the operator figurine's gold armour trim; 41: the owner's crown and hammer
+            bool gold = d.kind == ItemKind.Valuable && (d.shape == 6 || d.shape == 0 || d.shape == 18 || d.shape == 19 || d.shape == 33 || d.shape == 36 || d.shape == 38 || d.shape == 41 || d.shape == 42 || d.shape == 43 || d.shape == 45 || d.shape == 46 || d.shape == 47 || d.shape == 48);   // 42-48: (3.76) the new gold valuables   // 33: the operator figurine's gold armour trim; 41: the owner's crown and hammer
             if (gold) m1 = Mats.Gold;
             if (d.kind == ItemKind.Valuable && d.shape == 7) m1 = Mats.Unlit("diamond", new Color(0.5f, 0.85f, 1f, 0.85f));
             if (d.kind == ItemKind.Valuable && d.shape == 36)   // the OLIVER kicks: glowing mint stripe, gold bolt and purple piping
@@ -1210,6 +1210,123 @@ namespace Rago
                     mb.Sub(0).Capsule(new Vector3(0.04f, 0.066f, 0.006f), new Vector3(0.04f, 0.107f, 0.006f), 0.0026f, 8, new Color(0.25f, 0.15f, 0.08f));   // handle
                     mb.Sub(1).Box(new Vector3(0.04f, 0.115f, 0.006f), new Vector3(0.036f, 0.017f, 0.016f), gold, 0.003f, 2);   // the hammer head
                     foreach (float sx in new[] { -1f, 1f }) mb.Sub(1).Box(new Vector3(0.04f + sx * 0.019f, 0.115f, 0.006f), new Vector3(0.004f, 0.02f, 0.019f), gold * 0.85f, 0.0015f);   // its faces
+                    break;
+                }
+                case 42: // (3.76) gold pocket watch: a domed case, white enamel face with hour marks and hands, crown, bow and a bit of chain
+                {
+                    mb.Sub(1).Cyl(new Vector3(0, 0, -0.007f), new Vector3(0, 0, 0.007f), 0.025f, 0.025f, 28, c);
+                    mb.Sub(1).Sphere(new Vector3(0, 0, -0.006f), new Vector3(0.024f, 0.024f, 0.006f), 20, c, 0f, 0.5f);   // domed back
+                    mb.Sub(1).Tube(new Vector3(0, 0, 0.006f), new Vector3(0, 0, 0.009f), 0.025f, 0.0215f, 28, c);   // bezel
+                    mb.Sub(3).Cyl(new Vector3(0, 0, 0.0065f), new Vector3(0, 0, 0.0072f), 0.0215f, 0.0215f, 28, Paper);   // the face
+                    for (int i = 0; i < 12; i++) { float a = i * Mathf.PI / 6f; mb.Sub(0).Box(new Vector3(Mathf.Sin(a) * 0.017f, Mathf.Cos(a) * 0.017f, 0.0074f), new Vector3(i % 3 == 0 ? 0.0016f : 0.001f, 0.0035f, 0.0004f), Black, 0f, 1, Quaternion.Euler(0, 0, -i * 30f)); }
+                    mb.Sub(0).Box(new Vector3(0.003f, 0.005f, 0.0078f), new Vector3(0.0012f, 0.011f, 0.0004f), Black, 0f, 1, Quaternion.Euler(0, 0, -30f));   // hour hand
+                    mb.Sub(0).Box(new Vector3(-0.006f, 0.002f, 0.0079f), new Vector3(0.0009f, 0.015f, 0.0004f), Black, 0f, 1, Quaternion.Euler(0, 0, 70f));    // minute hand
+                    mb.Sub(1).Cyl(new Vector3(0, 0.025f, 0), new Vector3(0, 0.031f, 0), 0.0035f, 0.0035f, 10, c);   // crown
+                    mb.Sub(1); Torus(mb, new Vector3(0, 0.037f, 0), Quaternion.identity, 0.007f, 0.0014f, 14, 4, c);   // the bow
+                    for (int i = 0; i < 7; i++) mb.Sub(1).Sphere(new Vector3(0.006f + i * 0.007f, 0.043f - i * i * 0.0012f, 0.002f), Vector3.one * 0.0022f, 6, c);   // chain
+                    break;
+                }
+                case 43: // (3.76) ruby necklace: a fine gold chain laid in a loop, a big cut ruby in a gold setting, two small rubies beside it
+                {
+                    for (int i = 0; i < 40; i++)
+                    {
+                        float a = i / 40f * Mathf.PI * 2f;
+                        mb.Sub(1).Sphere(new Vector3(Mathf.Sin(a) * 0.05f, 0.002f, Mathf.Cos(a) * 0.06f - 0.01f), Vector3.one * 0.0025f, 6, new Color(1f, 0.78f, 0.3f));
+                    }
+                    var ruby = new Color(0.8f, 0.04f, 0.1f);
+                    mb.Sub(1).Cyl(new Vector3(0, 0, 0.05f), new Vector3(0, 0.006f, 0.05f), 0.014f, 0.013f, 8, new Color(1f, 0.78f, 0.3f));   // setting
+                    mb.Sub(3).Cyl(new Vector3(0, 0.005f, 0.05f), new Vector3(0, 0.014f, 0.05f), 0.012f, 0.004f, 8, ruby);   // the cut stone (8 facets)
+                    foreach (float sx in new[] { -1f, 1f }) { mb.Sub(1).Sphere(new Vector3(sx * 0.02f, 0.003f, 0.046f), Vector3.one * 0.0045f, 8, new Color(1f, 0.78f, 0.3f)); mb.Sub(3).Sphere(new Vector3(sx * 0.02f, 0.006f, 0.046f), Vector3.one * 0.0038f, 8, ruby); }
+                    break;
+                }
+                case 44: // (3.76) vintage camera: black leatherette body, a chrome top plate, a big lens, a viewfinder and the shutter button
+                {
+                    mb.Sub(2).Box(new Vector3(0, 0, 0), new Vector3(0.13f, 0.07f, 0.045f), new Color(0.07f, 0.07f, 0.08f), 0.006f, 2);
+                    mb.Sub(1).Box(new Vector3(0, 0.041f, 0), new Vector3(0.13f, 0.014f, 0.045f), Steel, 0.004f, 2);
+                    mb.Sub(1).Box(new Vector3(-0.035f, 0.054f, -0.004f), new Vector3(0.03f, 0.016f, 0.03f), Steel, 0.003f);   // viewfinder hump
+                    mb.Sub(1).Cyl(new Vector3(0.04f, 0.048f, 0), new Vector3(0.04f, 0.054f, 0), 0.006f, 0.006f, 12, Steel);   // shutter dial
+                    mb.Sub(1).Cyl(new Vector3(0.012f, 0.048f, 0.008f), new Vector3(0.012f, 0.052f, 0.008f), 0.003f, 0.003f, 10, Steel);   // button
+                    mb.Sub(1).Cyl(new Vector3(0, 0, 0.022f), new Vector3(0, 0, 0.032f), 0.027f, 0.026f, 24, Steel);   // lens mount
+                    mb.Sub(0).Cyl(new Vector3(0, 0, 0.032f), new Vector3(0, 0, 0.058f), 0.024f, 0.023f, 24, Black);   // lens barrel
+                    for (int i = 0; i < 3; i++) mb.Sub(1).Tube(new Vector3(0, 0, 0.036f + i * 0.007f), new Vector3(0, 0, 0.038f + i * 0.007f), 0.0245f, 0.022f, 24, Steel);   // focus rings
+                    mb.Sub(3).Cyl(new Vector3(0, 0, 0.0575f), new Vector3(0, 0, 0.0585f), 0.018f, 0.018f, 24, new Color(0.15f, 0.2f, 0.35f));   // the glass
+                    mb.Sub(3).Box(new Vector3(-0.035f, 0.054f, 0.0115f), new Vector3(0.016f, 0.01f, 0.001f), new Color(0.15f, 0.2f, 0.3f), 0.001f);   // viewfinder window
+                    break;
+                }
+                case 45: // (3.76) a pouch of gold coins: a leather drawstring sack, tied at the neck, coins spilling out
+                {
+                    var leather = new Color(0.45f, 0.28f, 0.14f);
+                    mb.Sub(2).Sphere(new Vector3(0, 0.035f, 0), new Vector3(0.05f, 0.042f, 0.045f), 18, leather);
+                    mb.Sub(2).Cyl(new Vector3(0, 0.07f, 0), new Vector3(0, 0.088f, 0), 0.016f, 0.024f, 14, leather);   // gathered neck
+                    mb.Sub(0); Torus(mb, new Vector3(0, 0.072f, 0), Quaternion.Euler(90f, 0, 0), 0.017f, 0.0025f, 16, 4, new Color(0.25f, 0.15f, 0.08f));   // the cord
+                    var gold = new Color(1f, 0.78f, 0.25f);
+                    var rnd = new System.Random(45);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float x = 0.03f + (float)rnd.NextDouble() * 0.05f, z = -0.03f + (float)rnd.NextDouble() * 0.06f, y = i < 4 ? 0.0015f : 0.004f + (i - 4) * 0.0028f;
+                        var q = Quaternion.Euler((float)rnd.NextDouble() * 20f - 10f, 0, (float)rnd.NextDouble() * 20f - 10f);
+                        var p = new Vector3(i < 4 ? x : 0.05f, y, i < 4 ? z : 0.01f);
+                        mb.Sub(1).Cyl(p - q * Vector3.up * 0.0013f, p + q * Vector3.up * 0.0013f, 0.011f, 0.011f, 16, gold);
+                    }
+                    break;
+                }
+                case 46: // (3.76) golden skull: a polished gold skull, dark eye sockets with ruby eyes, a nose hole and a row of teeth
+                {
+                    mb.Sub(1).Sphere(new Vector3(0, 0.035f, 0), new Vector3(0.042f, 0.044f, 0.05f), 22, c);   // cranium
+                    mb.Sub(1).Box(new Vector3(0, 0.0f, 0.02f), new Vector3(0.05f, 0.03f, 0.04f), c, 0.01f, 2);   // cheeks / jaw
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        mb.Sub(0).Sphere(new Vector3(sx * 0.016f, 0.028f, 0.039f), new Vector3(0.012f, 0.011f, 0.008f), 12, Black);   // sockets
+                        mb.Sub(3).Sphere(new Vector3(sx * 0.016f, 0.028f, 0.044f), Vector3.one * 0.005f, 10, new Color(0.85f, 0.05f, 0.1f));   // ruby eyes
+                    }
+                    mb.Sub(0).Box(new Vector3(0, 0.012f, 0.045f), new Vector3(0.008f, 0.01f, 0.006f), Black, 0.002f, 1, Quaternion.Euler(0, 0, 45f));   // nose
+                    for (int i = 0; i < 6; i++) mb.Sub(1).Box(new Vector3(-0.0125f + i * 0.005f, -0.006f, 0.04f), new Vector3(0.004f, 0.008f, 0.004f), c * 1.05f, 0.001f);   // teeth
+                    mb.Sub(0).Box(new Vector3(0, -0.002f, 0.039f), new Vector3(0.034f, 0.0015f, 0.004f), Black, 0f);   // the gap between them
+                    break;
+                }
+                case 47: // (3.76) JEWELED EGG: a deep-blue enamel egg banded in gold, studded with rubies and emeralds, on a little gold stand
+                {
+                    var gold = new Color(1f, 0.8f, 0.3f);
+                    mb.Sub(1).Cyl(new Vector3(0, -0.06f, 0), new Vector3(0, -0.052f, 0), 0.026f, 0.022f, 20, gold);   // stand foot
+                    mb.Sub(1).Cyl(new Vector3(0, -0.052f, 0), new Vector3(0, -0.04f, 0), 0.008f, 0.012f, 14, gold);
+                    mb.Sub(3).Sphere(new Vector3(0, 0.0f, 0), new Vector3(0.034f, 0.046f, 0.034f), 24, c);   // the enamel egg
+                    mb.Sub(1); Torus(mb, Vector3.zero, Quaternion.Euler(90f, 0, 0), 0.0345f, 0.0022f, 32, 4, gold);   // gold band round the middle
+                    mb.Sub(1); Torus(mb, Vector3.zero, Quaternion.identity, 0.04f, 0.0018f, 32, 4, gold, 0.85f);           // and over the top
+                    mb.Sub(1); Torus(mb, Vector3.zero, Quaternion.Euler(0, 90f, 0), 0.04f, 0.0018f, 32, 4, gold, 0.85f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = (i + 0.5f) * Mathf.PI / 4f;
+                        mb.Sub(3).Sphere(new Vector3(Mathf.Sin(a) * 0.0345f, 0.003f, Mathf.Cos(a) * 0.0345f), Vector3.one * 0.0038f, 8, i % 2 == 0 ? new Color(0.85f, 0.05f, 0.1f) : new Color(0.05f, 0.7f, 0.3f));
+                    }
+                    mb.Sub(1).Sphere(new Vector3(0, 0.047f, 0), Vector3.one * 0.006f, 10, gold);   // finial
+                    mb.Sub(3).Sphere(new Vector3(0, 0.054f, 0), Vector3.one * 0.0045f, 10, new Color(0.85f, 0.05f, 0.1f));
+                    break;
+                }
+                case 48: // (3.76) military medal: a striped ribbon, a gold ring and a gold star with a disc in the middle
+                {
+                    Color[] stripe = { new Color(0.7f, 0.08f, 0.08f), Color.white, new Color(0.1f, 0.2f, 0.55f), Color.white, new Color(0.7f, 0.08f, 0.08f) };
+                    for (int i = 0; i < 5; i++) mb.Sub(2).Box(new Vector3(-0.012f + i * 0.006f, 0.04f, 0), new Vector3(0.0062f, 0.045f, 0.002f), stripe[i], 0f);
+                    mb.Sub(1).Box(new Vector3(0, 0.017f, 0), new Vector3(0.032f, 0.004f, 0.003f), c, 0.001f);   // the bar
+                    mb.Sub(1); Torus(mb, new Vector3(0, 0.01f, 0), Quaternion.identity, 0.005f, 0.0012f, 12, 4, c);
+                    var star = new List<Vector2>();
+                    for (int i = 0; i < 10; i++) { float a = (90f + i * 36f) * Mathf.Deg2Rad, r = i % 2 == 0 ? 0.022f : 0.009f; star.Add(new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r - 0.017f)); }
+                    mb.Push(Vector3.zero, Quaternion.Euler(0, -90f, 0));
+                    mb.Sub(1).Extrude(star, 0.003f, c, 0.0008f);
+                    mb.Pop();
+                    mb.Sub(3).Cyl(new Vector3(0, -0.017f, 0.0015f), new Vector3(0, -0.017f, 0.0025f), 0.007f, 0.007f, 16, new Color(0.1f, 0.2f, 0.55f));   // enamel centre
+                    break;
+                }
+                case 49: // (3.76) retro handheld: a chunky grey games console - a green screen in a dark bezel, a d-pad, two red buttons, speaker slots
+                {
+                    var shell = new Color(0.72f, 0.72f, 0.7f);
+                    mb.Sub(0).Box(Vector3.zero, new Vector3(0.09f, 0.145f, 0.028f), shell, 0.008f, 2);
+                    mb.Sub(0).Box(new Vector3(0, 0.032f, 0.0142f), new Vector3(0.074f, 0.062f, 0.001f), new Color(0.25f, 0.25f, 0.3f), 0.004f);   // bezel
+                    mb.Sub(3).Box(new Vector3(0, 0.034f, 0.015f), new Vector3(0.05f, 0.045f, 0.001f), new Color(0.55f, 0.65f, 0.25f), 0.001f);   // the screen
+                    mb.Sub(0).Box(new Vector3(-0.022f, -0.025f, 0.0152f), new Vector3(0.022f, 0.007f, 0.004f), Black, 0.001f);   // d-pad
+                    mb.Sub(0).Box(new Vector3(-0.022f, -0.025f, 0.0152f), new Vector3(0.007f, 0.022f, 0.004f), Black, 0.001f);
+                    foreach (var bp in new[] { new Vector2(0.018f, -0.022f), new Vector2(0.03f, -0.016f) }) mb.Sub(3).Cyl(new Vector3(bp.x, bp.y, 0.014f), new Vector3(bp.x, bp.y, 0.0175f), 0.0055f, 0.0055f, 14, new Color(0.7f, 0.1f, 0.25f));
+                    for (int i = 0; i < 2; i++) mb.Sub(0).Box(new Vector3(-0.006f + i * 0.012f, -0.046f, 0.0142f), new Vector3(0.009f, 0.0025f, 0.001f), new Color(0.4f, 0.4f, 0.42f), 0.001f, 1, Quaternion.Euler(0, 0, 25f));   // start / select
+                    for (int i = 0; i < 5; i++) mb.Sub(0).Box(new Vector3(0.022f + i * 0.004f, -0.058f + i * 0.002f, 0.0142f), new Vector3(0.0015f, 0.014f, 0.001f), new Color(0.4f, 0.4f, 0.42f), 0.0005f, 1, Quaternion.Euler(0, 0, 30f));   // speaker slots
                     break;
                 }
                 case 34: // tennis ball: fuzzy yellow-green with the curving white seam

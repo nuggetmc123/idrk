@@ -511,6 +511,15 @@ namespace Rago
             M("val_oways", "Oways Cereal", ItemKind.Valuable, E, 8000, 35, new Color(0.95f, 0.55f, 0.1f), "A streamer collectible: OWAYS CEREAL, the streamer's own cereal - a sealed box of crunchy rings with the LIVE sticker on the front. Collectors pay a fortune.");
             M("val_shush", "Shushed Figurine", ItemKind.Valuable, E, 9000, 33, new Color(0.08f, 0.08f, 0.09f), "A streamer collectible: SHUSHED, the operator in full Juggernaut armour, red helmet on, one finger to his lips - shhh. Collectors pay a fortune.");
             M("dog_ball", "Tennis Ball", ItemKind.Valuable, C, 15, 34, new Color(0.8f, 0.92f, 0.2f), "Manda's favourite. Throw it and she'll fetch it.");
+            // (3.76) more valuables - in crates, safes, bodies (the cheaper ones), vaults and air drops (the rare ones)
+            M("val_medal", "Military Medal", ItemKind.Valuable, U, 900, 48, new Color(1f, 0.78f, 0.3f), "A gold star on a striped ribbon. Somebody earned this.");
+            M("val_camera", "Vintage Camera", ItemKind.Valuable, U, 1300, 44, new Color(0.07f, 0.07f, 0.08f), "A chrome-topped film camera. Collectors love these.");
+            M("val_pocketwatch", "Gold Pocket Watch", ItemKind.Valuable, U, 1700, 42, new Color(1f, 0.78f, 0.3f), "A domed gold pocket watch on its chain. Still keeps time.");
+            M("val_handheld", "Retro Handheld", ItemKind.Valuable, R, 3200, 49, new Color(0.72f, 0.72f, 0.7f), "A chunky old handheld games console. Mint condition - worth a fortune to the right buyer.");
+            M("val_coins", "Pouch of Gold Coins", ItemKind.Valuable, R, 4800, 45, new Color(1f, 0.78f, 0.25f), "A leather drawstring pouch, heavy with old gold coins.");
+            M("val_necklace", "Ruby Necklace", ItemKind.Valuable, E, 11000, 43, new Color(1f, 0.78f, 0.3f), "A fine gold chain with a big cut ruby. Somebody's going to miss this.");
+            M("val_goldskull", "Golden Skull", ItemKind.Valuable, E, 14000, 46, new Color(1f, 0.76f, 0.22f), "A solid gold skull with ruby eyes. Creepy. Priceless.");
+            M("val_egg", "Jeweled Egg", ItemKind.Valuable, V, 32000, 47, new Color(0.08f, 0.16f, 0.6f), "Vault-only. A blue enamel egg banded in gold and studded with rubies and emeralds. One of a kind.");
             M("val_ring", "Silver Ring", ItemKind.Valuable, U, 1100, 16, new Color(0.85f, 0.85f, 0.9f), "Engraved. Not yours.");
             M("val_laptop", "Rugged Laptop", ItemKind.Valuable, R, 6500, 17, new Color(0.25f, 0.27f, 0.25f), "Field laptop full of data.");
             M("val_idol", "Gold Idol", ItemKind.Valuable, E, 16000, 18, new Color(1f, 0.75f, 0.25f), "A small golden statue. Huge payday.");
