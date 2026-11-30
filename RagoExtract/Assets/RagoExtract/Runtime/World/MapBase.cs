@@ -1416,7 +1416,9 @@ namespace Rago
             // (3.76 MED DUPE FIX) a crate that's empty this time (the bunker's free supply crate between restocks)
             if (emptyNote != null) { RagoGame.I?.Player?.Toast(emptyNote); return; }
             onFill?.Invoke();
-            var rng = new Rng(_map.Seed * 7349 + index * 131);
+            // (3.76) THIS RAID's loot seed (the same for everyone in the raid, different every raid). It used the map's
+            // fixed LAYOUT seed, so every crate, safe and air drop on a map held exactly the same loot every single raid
+            var rng = new Rng(_map.LootSeed * 7349 + index * 131);
             if (kind == Kind.Present) { OpenPresent(rng, tell); return; }
             if (kind == Kind.Streamer)
             {
@@ -1991,7 +1993,7 @@ namespace Rago
             if (broadcast) NetGame.I?.VaultOpened(Id);
             foreach (var s in _rack.slots) s.enabled = true;
             foreach (var s in _shelf.slots) s.enabled = true;
-            var rng = new Rng(_map.Seed * 31 + Id * 977 + 3);
+            var rng = new Rng(_map.LootSeed * 31 + Id * 977 + 3);   // (3.76) this raid's loot seed - vaults were the same every raid too
             // guaranteed vault-only gun + 1-2 more
             var vaultGuns = Db.Guns.FindAll(g => g.rarity == Rarity.Vault);
             var picks = new List<ItemDef> { rng.Pick(vaultGuns) };

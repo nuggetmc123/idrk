@@ -626,8 +626,10 @@ namespace Rago
         static float Weight(Rarity r, LootTable t)
         {
             if (r == Rarity.Boss) return 0f;   // only bosses carry these
-            if (r == Rarity.Vault) return t == LootTable.Vault ? 10f : 0f;
-            if (t == LootTable.Vault) return r == Rarity.Epic ? 3f : r == Rarity.Rare ? 1.5f : 0f;
+            // (3.76) vault-grade tables (vaults, air drops) spread more evenly: vault-only items used to outweigh everything
+            // else 3-7 to 1, so the same few guns and the gold bar / diamond / crown came up almost every time
+            if (r == Rarity.Vault) return t == LootTable.Vault ? 3.5f : 0f;
+            if (t == LootTable.Vault) return r == Rarity.Epic ? 3f : r == Rarity.Rare ? 2f : 0f;
             switch (r)
             {
                 case Rarity.Common: return 60;
