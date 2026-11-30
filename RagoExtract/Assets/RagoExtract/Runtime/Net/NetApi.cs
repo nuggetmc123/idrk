@@ -38,7 +38,10 @@ namespace Rago
         public const float MaxWait = 30f;      // (3.76) was 1 minute: "make it so players don't wait 1 minute ... wait 30 seconds"
         public const float TargetGrace = 5f;   // once 8+ are in, wait a few seconds for stragglers
         public const int AutoStartPlayers = 2; // (3.76) 2 players in the queue: start the countdown
-        public const float Countdown = 5f;     // (3.76) ... from 5 to START
+        public const float Countdown = 15f;    // (3.76) 2+ in: count down from 15 - and back to 15 each time someone else joins
+        public const float FullCountdown = 5f; // ... until the lobby is full: then from 5 to START
+        /// <summary>How long the countdown runs with this many players in.</summary>
+        public static float CountdownFor(int players, string map) => players >= MaxFor(map) ? FullCountdown : Countdown;
 
         /// <summary>(3.76) Is the queue ready to count down? 2+ players, and the whole party is in.</summary>
         public static bool CountdownReady(int players, int partySize = 1) => players >= Mathf.Max(AutoStartPlayers, partySize);
@@ -51,14 +54,16 @@ namespace Rago
         public static int PartyMaxFor(string map) => map == "underground" ? 2 : PartyMax;
 
         /// <summary>Should the host start the raid now?</summary>
-        public static bool ShouldStart(int players, float elapsed, float timeAtTarget, int partySize = 1, string map = null, float countdownFor = -1f)
+        /// <param name="countdownFor">how long the current countdown has run (-1: none)</param>
+        /// <param name="countdownLen">how long it runs (15, or 5 once the lobby is full)</param>
+        public static bool ShouldStart(int players, float elapsed, float timeAtTarget, int partySize = 1, string map = null, float countdownFor = -1f, float countdownLen = Countdown)
         {
-            int max = MaxFor(map), target = TargetFor(map);
-            if (players >= max) return true;
             if (players < partySize && elapsed < MaxWait) return false;   // wait for the rest of the party (up to the 0:30 limit)
-            if (countdownFor >= Countdown && CountdownReady(players, partySize)) return true;   // (3.76) the 5-second countdown ran out
-            if (players >= target && timeAtTarget >= TargetGrace) return true;
-            if (elapsed >= MaxWait && players >= 1) return true;
+            if (countdownFor >= countdownLen && CountdownReady(players, partySize)) return true;   // the countdown ran out
+            // on your own (or a party still missing someone) the queue gives up waiting after 0:30; with 2+ in, the
+            // countdown decides (it resets to 15 for each new player, so a lobby filling up isn't cut short)
+            if (elapsed >= MaxWait && players >= 1 && !CountdownReady(players, partySize)) return true;
+            if (elapsed >= MaxWait + 120f) return true;   // never stuck: 2:30 at most
             return false;
         }
 

@@ -794,7 +794,8 @@ namespace Rago
                 if (!ok) { failed?.Invoke(_status); _queueing = false; RejoinParty(); return; }
                 if (_partyCode != null) foreach (var p in _peers) SendSys(p, 4, _partyCode);
                 float atTarget = -1f, queuedAt = Time.realtimeSinceStartup;
-                float cdAt = -1f;   // (3.76) when the 5-second countdown started here (host: when 2+ were in; others: when the host's "cd" turned up)
+                float cdAt = -1f;   // (3.76) when the countdown (re)started here (host: when 2+ were in / someone joined; others: when the host's "cd" changed)
+                float cdLen = QueueRules.Countdown; int cdPlayers = 0; string cdSeen = "";
                 while (!_cancel && InSession)
                 {
                     // the host said go (message) or put "go" on the room (property - can't get lost)
@@ -816,22 +817,33 @@ namespace Rago
                     if (players >= QueueRules.TargetFor(map)) { if (atTarget < 0) atTarget = Time.realtimeSinceStartup; } else atTarget = -1;
                     // (3.76) 2+ players in: the host starts a 5-second countdown and puts it on the room ("cd") so everyone
                     // sees it; if someone leaves and it drops below 2, the countdown is called off
+                    // (3.77) 15 seconds, back to 15 whenever someone new joins, and 5 once the lobby's full. The host puts
+                    // "cd" = "<when>|<seconds>" on the room; everyone restarts their own clock when it changes
                     if (IsHost)
                     {
                         bool ready = QueueRules.CountdownReady(players, _queuePartySize);
-                        if (ready && cdAt < 0f) { cdAt = Time.realtimeSinceStartup; SetProps(new Dictionary<string, string> { { "cd", Now32.ToString() } }); }
+                        float want = QueueRules.CountdownFor(players, map);
+                        bool restart = ready && (cdAt < 0f || players > cdPlayers && (want > QueueRules.FullCountdown || cdLen - (Time.realtimeSinceStartup - cdAt) > want));
+                        if (restart) { cdAt = Time.realtimeSinceStartup; cdLen = want; SetProps(new Dictionary<string, string> { { "cd", Now32 + "|" + (int)want } }); }
                         else if (!ready && cdAt >= 0f) { cdAt = -1f; SetProps(new Dictionary<string, string> { { "cd", "" } }); }
+                        cdPlayers = players;
                     }
                     else
                     {
-                        bool hostCd = !string.IsNullOrEmpty(Prop("cd"));
-                        if (hostCd && cdAt < 0f) cdAt = Time.realtimeSinceStartup; else if (!hostCd) cdAt = -1f;
+                        string hc = Prop("cd") ?? "";
+                        if (hc.Length == 0) { cdAt = -1f; cdSeen = ""; }
+                        else if (hc != cdSeen)
+                        {
+                            cdSeen = hc; cdAt = Time.realtimeSinceStartup;
+                            int bar = hc.IndexOf('|');
+                            cdLen = bar > 0 && int.TryParse(hc.Substring(bar + 1), out var cl) ? cl : QueueRules.FullCountdown;   // an older host: 5
+                        }
                     }
                     float cdFor = cdAt < 0f ? -1f : Time.realtimeSinceStartup - cdAt;
-                    int cdLeft = cdAt < 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(QueueRules.Countdown - cdFor), 1, (int)QueueRules.Countdown);
+                    int cdLeft = cdAt < 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(cdLen - cdFor), 1, (int)cdLen);
                     status?.Invoke(new QueueStatus { players = players, max = QueueRules.MaxFor(map), target = QueueRules.TargetFor(map), elapsed = elapsed, maxWait = QueueRules.MaxWait, countdown = cdLeft,
                         text = cdLeft > 0 ? "Raid found! " + players + " operators - starting in " + cdLeft : QueueRules.Describe(players, elapsed, map) });
-                    if (IsHost && QueueRules.ShouldStart(players, elapsed, atTarget < 0 ? 0 : Time.realtimeSinceStartup - atTarget, _queuePartySize, map, cdFor))
+                    if (IsHost && QueueRules.ShouldStart(players, elapsed, atTarget < 0 ? 0 : Time.realtimeSinceStartup - atTarget, _queuePartySize, map, cdFor, cdLen))
                     {
                         int seed = int.TryParse(Prop("seed"), out var sp) ? sp : UnityEngine.Random.Range(1, 999999);
                         SetProps(new Dictionary<string, string> { { "seed", seed.ToString() }, { "go", players.ToString() }, { "kind", "raid_started_" + map }, { "map", map }, { "night", night ? "1" : "0" } });
@@ -842,7 +854,8 @@ namespace Rago
                         return;
                     }
                     // the host's go never came: don't sit past 1:00 - go in with this room's seed
-                    if (!IsHost && elapsed >= QueueRules.MaxWait + 4f)
+                    // (3.77) while the host's countdown is running, wait for it (it restarts at 15 when someone joins)
+                    if (!IsHost && ((cdAt < 0f && elapsed >= QueueRules.MaxWait + 4f) || (cdAt >= 0f && cdFor >= cdLen + 6f) || elapsed >= QueueRules.MaxWait + 124f))
                     {
                         int seed = int.TryParse(Prop("seed"), out var sp2) ? sp2 : Fnv(_room) & 0x7fffff;
                         SpawnFor(MyName(), out int sp1, out int sl1);

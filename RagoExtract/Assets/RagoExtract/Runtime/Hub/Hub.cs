@@ -305,7 +305,13 @@ namespace Rago
             // (3.76) the 5..1 countdown once 2+ players are in: on the HUD (you may have walked away from the terminal), a beep each second
             if (s.countdown != _lastCd)
             {
-                if (s.countdown > 0) { HudQueue("RAID STARTING IN " + s.countdown + "  (" + s.players + " OPERATORS)"); Sfx.UI(Synth.Beep(), s.countdown == 1 ? 0.6f : 0.4f); }
+                if (s.countdown > 0)
+                {
+                    bool full = s.players >= s.max;
+                    HudQueue("RAID STARTING IN " + s.countdown + "  (" + s.players + "/" + s.max + " OPERATORS" + (full ? " - FULL" : "") + ")");
+                    if (s.countdown > _lastCd && _lastCd > 0) Sfx.UI(Synth.QueueFound(), 0.4f);           // someone joined: back to 15
+                    else if (s.countdown <= 5) Sfx.UI(Synth.Beep(), s.countdown == 1 ? 0.6f : 0.4f);   // a beep each of the last 5 seconds
+                }
                 else if (_lastCd > 0) HudQueue("FINDING " + Maps.NameWithDifficulty(_map), true);   // someone left: back to searching
                 _lastCd = s.countdown;
             }
