@@ -73,6 +73,14 @@ namespace Rago
             return h;
         }
 
+        /// <summary>(3.76) Rebuild this hand's model (a new BODY colour picked at the wardrobe).</summary>
+        public void RebuildVisual()
+        {
+            if (_visual != null) Destroy(_visual.gameObject);
+            _fingers.Clear(); _thumb = null;
+            BuildVisual();
+        }
+
         void BuildVisual()
         {
             // (3.60) the same hand other players see on you (HumanRig's ragdoll hand): a rounded palm and fingers in a
@@ -80,7 +88,7 @@ namespace Rago
             _visual = new GameObject("Visual").transform;
             _visual.SetParent(transform, false);
             float s = left ? -1 : 1;
-            Color body = HumanRig.BodyColor(Outfit.Operator, Profile.Current != null ? Profile.Current.outfitSeed : 7);
+            Color body = HumanRig.BodyColor(Outfit.Operator, Profile.Current != null ? Profile.Current.outfitSeed : 7, Cosmetics.Decode(Cosmetics.Mine).body);   // (3.76) the wardrobe's BODY colour
             Color glove = new Color(0.09f, 0.085f, 0.08f);
             Color Shd(Color c, float k) { var r = c * k; r.a = 1f; return r; }
             var mats = HumanRig.HandMats;   // 0 cloth (glove), 1 hard (guard), 2 body, 3 joints

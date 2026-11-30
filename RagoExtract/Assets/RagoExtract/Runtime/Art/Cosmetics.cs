@@ -27,11 +27,25 @@ namespace Rago
             ("PINK", new Color(0.86f, 0.45f, 0.6f)), ("YELLOW", new Color(0.88f, 0.75f, 0.15f)), ("BROWN", new Color(0.32f, 0.2f, 0.12f)),
         };
 
-        public struct Look { public int shirt, shirtCol, pants, pantsCol, hat, hatCol, face, shoes; }
+        /// <summary>(3.76) The colour of the figure itself (head, hands, the body under the clothes). 0 = YOUR OWN: the colour
+        /// the game gave you (from your profile), as before.</summary>
+        public static readonly (string name, Color col)[] BodyColors =
+        {
+            ("YOUR OWN", Color.clear),
+            ("RED", new Color(0.85f, 0.18f, 0.15f)), ("ORANGE", new Color(0.95f, 0.5f, 0.12f)), ("YELLOW", new Color(0.95f, 0.82f, 0.2f)),
+            ("LIME", new Color(0.55f, 0.88f, 0.2f)), ("GREEN", new Color(0.15f, 0.65f, 0.3f)), ("TEAL", new Color(0.15f, 0.75f, 0.7f)),
+            ("SKY BLUE", new Color(0.35f, 0.65f, 0.95f)), ("BLUE", new Color(0.18f, 0.3f, 0.85f)), ("PURPLE", new Color(0.52f, 0.25f, 0.85f)),
+            ("PINK", new Color(0.95f, 0.45f, 0.7f)), ("WHITE", new Color(0.94f, 0.93f, 0.9f)), ("GREY", new Color(0.5f, 0.51f, 0.53f)),
+            ("BLACK", new Color(0.12f, 0.12f, 0.13f)), ("GOLD", new Color(0.95f, 0.75f, 0.25f)), ("BROWN", new Color(0.45f, 0.3f, 0.18f)),
+            ("PEACH", new Color(0.93f, 0.76f, 0.62f)), ("COCOA", new Color(0.42f, 0.27f, 0.18f)),
+        };
+
+        public struct Look { public int shirt, shirtCol, pants, pantsCol, hat, hatCol, face, shoes, body; }
 
         public static Look Default => new Look { shirt = 0, shirtCol = 3, pants = 0, pantsCol = 2, hat = 0, hatCol = 0, face = 0 };   // olive combat shirt, grey combat pants
 
-        public static string Encode(Look l) => l.shirt + "," + l.shirtCol + "," + l.pants + "," + l.pantsCol + "," + l.hat + "," + l.hatCol + "," + l.face + "," + l.shoes;
+        // (3.76) the body colour goes on the end: older games read the first 8 and ignore it
+        public static string Encode(Look l) => l.shirt + "," + l.shirtCol + "," + l.pants + "," + l.pantsCol + "," + l.hat + "," + l.hatCol + "," + l.face + "," + l.shoes + "," + l.body;
 
         public static Look Decode(string s)
         {
@@ -44,6 +58,7 @@ namespace Rago
             l.hat = I(4, Hats.Length, 0); l.hatCol = I(5, Colors.Length, 0);
             l.face = I(6, Faces.Length, 0);
             l.shoes = I(7, Shoes.Length, 0);
+            l.body = I(8, BodyColors.Length, 0);
             return l;
         }
 

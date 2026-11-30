@@ -181,13 +181,17 @@ namespace Rago
         static readonly Color MarkYellow = new Color(1f, 0.58f, 0.01f), MarkBlack = new Color(0.04f, 0.04f, 0.04f);
 
         /// <summary>Plastic shell colour of a ragdoll dummy. The player's colour is fixed by their profile seed so their VR hands match their body.</summary>
-        public static Color BodyColor(Outfit o, int seed)
+        /// <param name="pick">(3.76) an operator's chosen BODY colour from the wardrobe (Cosmetics.BodyColors); 0 = their own</param>
+        public static Color BodyColor(Outfit o, int seed, int pick = 0)
         {
             // picked in sRGB; vertex colours are used as linear values, so convert to keep the plastic saturated
             var rng = new Rng(seed * 7 + 3);
             Color c;
             switch (o)
             {
+                case Outfit.Operator when pick > 0 && pick < Cosmetics.BodyColors.Length:
+                    c = Cosmetics.BodyColors[pick].col;
+                    break;
                 case Outfit.Operator:
                     {
                         // your own colour: spread over the whole colour wheel (golden-ratio steps) plus shade and
@@ -539,7 +543,7 @@ namespace Rago
         {
             var mats = new[] { ClothMat, HardMat, RagdollMat, JointMat };   // (3.47) a faceless ragdoll figure: slot 2 is its smooth body
             _human = true;
-            Color body = BodyColor(o, _seed);
+            Color body = BodyColor(o, _seed, p.dressed ? p.look.body : 0);   // (3.76) the colour picked at the wardrobe
             Color bodyDark = body * 0.72f; bodyDark.a = 1;
             Color skinC = body;   // the head, neck and hands are the figure's own colour
             _ballCol = bodyDark;
