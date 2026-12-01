@@ -88,7 +88,7 @@ namespace Rago
             _visual = new GameObject("Visual").transform;
             _visual.SetParent(transform, false);
             float s = left ? -1 : 1;
-            Color body = HumanRig.BodyColor(Outfit.Operator, Profile.Current != null ? Profile.Current.outfitSeed : 7, Cosmetics.Decode(Cosmetics.Mine).body);   // (3.76) the wardrobe's BODY colour
+            Color body = HumanRig.BodyColor(Outfit.Operator, RelayBackend.ShownSeed, Cosmetics.Decode(RelayBackend.ShownLook).body);   // (3.76) the wardrobe's BODY colour; (3.80) the disguise's undercover
             Color glove = new Color(0.09f, 0.085f, 0.08f);
             Color Shd(Color c, float k) { var r = c * k; r.a = 1f; return r; }
             var mats = HumanRig.HandMats;   // 0 cloth (glove), 1 hard (guard), 2 body, 3 joints

@@ -491,13 +491,14 @@ namespace Rago
             Btn(_modTools ? "< MOD TOOLS" : "SPAWN TOOLS >", 0.4f, -0.39f, 0.26f, () => { _modTools = !_modTools; _typing = false; });
             if (_modTools) { DrawTester(); return; }
             // (3.79) UNDERCOVER: look like any other player (no MOD / OWNER / CC badge, a plain dog tag); the tools all still work
+            // (3.80) plus a disguise: a random callsign, body and clothes (new each time); off = your own back
             bool uc = RelayBackend.Undercover;
             Btn(uc ? "UNDERCOVER: ON" : "UNDERCOVER: OFF", 0.08f, -0.39f, 0.3f, () =>
             {
                 RelayBackend.Undercover = !RelayBackend.Undercover;
                 RagoGame.I?.Player?.Toast(RelayBackend.Undercover
-                    ? "Undercover - nobody can tell you're a mod: no badge on your name tape, a plain dog tag, and events you start say \"by a moderator\""
-                    : "Undercover off - your badge shows again");
+                    ? "Undercover as " + RelayBackend.ShownName + " - a random name, body and clothes, no MOD badge, a plain dog tag, and events you start say \"by a moderator\""
+                    : "Undercover off - you're " + RelayBackend.ShownName + " again, in your own clothes, with your badge");
             }, uc ? new Color(0.3f, 0.34f, 0.4f) : (Color?)null);
             float y = 0.2f;
             if (!string.IsNullOrEmpty(RelayBackend.LastModReply)) Line(UI.Wrap(RelayBackend.LastModReply, 70), y, 0.022f, new Color(0.6f, 1f, 0.65f));
@@ -585,7 +586,7 @@ namespace Rago
                     var holder = new GameObject("Preview").transform; holder.SetParent(_content, false); holder.localPosition = new Vector3(x, y + 0.02f, -0.05f);
                     try { SpawnBrowser.Preview(rifle, holder, 0.26f, 0.08f, skins[0].id, 15f); } catch { }
                 }
-                UI.Text(_content, skins.Count + " skins" + (p.items.Length > 0 ? " + " + p.items.Length + " items" : ""), new Vector3(x, y - 0.05f, -0.02f), 0.017f, UI.Dim, TextAnchor.MiddleCenter);
+                UI.Text(_content, p.money > 0 || p.levels > 0 || p.pet != null ? "skin + $" + (p.money / 1000) + "K + " + p.levels + " levels + pet" : skins.Count + " skins" + (p.items.Length > 0 ? " + " + p.items.Length + " items" : ""), new Vector3(x, y - 0.05f, -0.02f), 0.017f, UI.Dim, TextAnchor.MiddleCenter);
                 UI.Text(_content, owned ? "OWNED" : Dlc.Price(p), new Vector3(x, y - 0.09f, -0.02f), 0.02f, owned ? new Color(0.5f, 1f, 0.55f) : Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             }
             if (pages > 1)
@@ -629,9 +630,13 @@ namespace Rago
             // what comes with it
             float ry = 0.1f;
             Line("COMES WITH", ry, 0.024f, UI.Accent, 0.16f); ry -= 0.05f;
-            Line("- " + skins.Count + " gun skins for every gun", ry, 0.019f, Color.white, 0.16f); ry -= 0.035f;
+            Line("- " + skins.Count + " gun skin" + (skins.Count == 1 ? "" : "s") + " for every gun", ry, 0.019f, Color.white, 0.16f); ry -= 0.035f;
             Line("  (paint them on at the booth", ry, 0.017f, UI.Dim, 0.16f); ry -= 0.03f;
             Line("   in your bunker Armory)", ry, 0.017f, UI.Dim, 0.16f); ry -= 0.045f;
+            // (3.80) a bundle's extras
+            if (p.money > 0) { Line("- $" + p.money.ToString("N0") + " in-game money", ry, 0.019f, new Color(0.5f, 1f, 0.55f), 0.16f); ry -= 0.04f; }
+            if (p.levels > 0) { Line("- " + p.levels + " levels up", ry, 0.019f, new Color(1f, 0.85f, 0.35f), 0.16f); ry -= 0.04f; }
+            if (!string.IsNullOrEmpty(p.pet)) { Line("- a pet " + BunkerPets.Species(p.pet).ToLower() + " for your bunker", ry, 0.019f, Color.Lerp(p.col, Color.white, 0.4f), 0.16f); ry -= 0.045f; }
             if (p.items.Length > 0)
             {
                 var counts = new Dictionary<string, int>(); var order = new List<string>();
@@ -671,8 +676,9 @@ namespace Rago
         {
             var p = Profile.Current;
             float y = 0.2f;
-            Btn(_page == 0 ? "MORE >" : "< BACK", 0.42f, -0.39f, 0.2f, () => { _page = _page == 0 ? 1 : 0; });
+            Btn(_page < 2 ? "MORE >" : "< BACK", 0.42f, -0.39f, 0.2f, () => { _page = (_page + 1) % 3; });
             if (_page == 1) { DrawComfort(p); return; }
+            if (_page == 2) { DrawPets(p); return; }
             Line("Grip angle:  " + Hand.GripPitch + " deg", y); Btn("-", 0.25f, y, 0.1f, () => { Hand.GripPitch -= 5; SaveSettings(); }); Btn("+", 0.4f, y, 0.1f, () => { Hand.GripPitch += 5; SaveSettings(); }); y -= 0.085f;
             Line("Turning:  " + (PlayerRig.TurnOff ? "OFF - turn yourself" : PlayerRig.SmoothTurn ? "Smooth" : "Snap " + PlayerRig.SnapAngle), y);
             // MODE: snap -> smooth -> off (3.55) -> snap
@@ -702,6 +708,30 @@ namespace Rago
                 Line("Recent errors (send these if something breaks):", y, 0.022f, new Color(1f, 0.5f, 0.4f)); y -= 0.04f;
                 for (int i = Mathf.Max(0, ErrorLog.Recent.Count - 3); i < ErrorLog.Recent.Count; i++) { Line(UI.Wrap(ErrorLog.Recent[i], 70), y, 0.017f, new Color(1f, 0.75f, 0.7f)); y -= 0.05f; }
             }
+        }
+
+        /// <summary>(3.80) Settings page 3: YOUR BUNKER PET - pick which of your pets is out in your bunker.</summary>
+        void DrawPets(Profile p)
+        {
+            if (p == null) return;
+            float y = 0.2f;
+            Line("YOUR BUNKER PET - the one that's out in your bunker", y, 0.026f, UI.Accent); y -= 0.08f;
+            var opts = BunkerPets.Options(p);
+            string cur = BunkerPets.Current(p);
+            for (int i = 0; i < opts.Count; i++)
+            {
+                string id = opts[i];
+                float x = -0.34f + (i % 3) * 0.34f, yy = y - (i / 3) * 0.1f;
+                Btn(BunkerPets.Species(id).ToUpper(), x, yy, 0.31f, () => { BunkerPets.Choose(id); Sfx.UI(Synth.Beep(), 0.3f); }, id == cur ? Go : (Color?)null);
+            }
+            y -= ((opts.Count + 2) / 3) * 0.1f + 0.02f;
+            Line("Out now: " + BunkerPets.Species(cur) + (RagoGame.I != null && RagoGame.I.Area == Area.Bunker ? "" : "  (when you're home)"), y, 0.022f, Color.white); y -= 0.045f;
+            // (3.80) the owner's six animals aren't in the list: every one you have is out, all together
+            var gang = BunkerPets.OutTogether(p);
+            if (gang.Count > 0) { Line(UI.Wrap("Also out, all together: " + string.Join(", ", gang.ConvertAll(BunkerPets.Species)), 75), y, 0.02f, new Color(0.6f, 1f, 0.65f)); y -= 0.045f; }
+            Line(opts.Count > 1 ? "Pick another and it swaps over straight away." : "Only Manda so far.", y, 0.02f, UI.Dim); y -= 0.045f;
+            Line("More pets: the giraffe (owner gift), the axolotl (Cutie Bundle, DLC tab) and the capybara (TURN-IN board).", y, 0.018f, UI.Dim); y -= 0.035f;
+            Line("The owner's seal, peanut, elephant, lion, snail and ferret don't swap - they're all out at once.", y, 0.018f, UI.Dim);
         }
 
         /// <summary>Settings page 2: auto sprint, seated / standing, height calibration.</summary>
@@ -750,9 +780,9 @@ namespace Rago
 
     /// <summary>
     /// (3.77) The moderator's pointer (MOD tab > POINT AT): a beam from your free hand (the middle of the screen on desktop).
-    /// Aim it at another player and their callsign shows over their head; pull the TRIGGER (click) and the MOD tab opens
-    /// with them picked, ready to KICK / BAN / WIPE. GRIP or B/Y (right click) puts it away. The server still checks you're
-    /// a moderator for every action.
+    /// Aim it at another player and their callsign shows over their head, (3.80) with their LEVEL and MONEY from the server
+    /// (their last save its anti-cheat checked); pull the TRIGGER (click) and the MOD tab opens with them picked, ready to
+    /// KICK / BAN / WIPE. GRIP or B/Y (right click) puts it away. The server still checks you're a moderator for every action.
     /// </summary>
     public class ModPointer : MonoBehaviour
     {
@@ -762,6 +792,20 @@ namespace Rago
         LineRenderer _beam;
         Transform _labelRoot; TextMesh _label;
         RemotePlayer _target;
+        string _askName; float _askT;   // (3.80) who we last asked the server about, and when
+
+        /// <summary>(3.80) "LEVEL 23   $1,250,000" (from the server: their last save), or why it isn't there.</summary>
+        static string InfoLine(string name, float askedAt)
+        {
+            const string dim = "<color=#9AA0A6>";
+            if (RelayBackend.Instance == null) return dim + "level and money: only on our own server</color>";
+            if (!RelayBackend.ModInfos.TryGetValue(name, out var d))
+                return Time.unscaledTime - askedAt > 4f ? dim + "level and money: the server needs updating</color>" : dim + "checking level and money...</color>";
+            if (!d.known) return dim + "no save on the server yet</color>";
+            string s = "<color=#FFFFFF>LEVEL " + Levels.LevelOf(d.xp) + "</color>    <color=#8CFF9A>$" + d.money.ToString("N0") + "</color>";
+            if (d.age > 600) s += "  " + dim + "(" + (d.age < 3600 ? d.age / 60 + " min" : d.age < 172800 ? d.age / 3600 + " h" : d.age / 86400 + " days") + " ago)</color>";
+            return s;
+        }
 
         public static void Begin()
         {
@@ -821,6 +865,7 @@ namespace Rago
                 _labelRoot = new GameObject("ModPointerLabel").transform;
                 _labelRoot.SetParent(transform, false);
                 _label = UI.Text(_labelRoot, "", Vector3.zero, 0.05f, new Color(1f, 0.85f, 0.3f), TextAnchor.LowerCenter, FontStyle.Bold);
+                _label.richText = true;
             }
             _target = Aimed(o, dir);
             Vector3 end;
@@ -837,7 +882,11 @@ namespace Rago
                 float dist = Vector3.Distance(pl.Head.position, at);
                 _labelRoot.SetPositionAndRotation(at, Quaternion.LookRotation(at - pl.Head.position, Vector3.up));
                 _labelRoot.localScale = Vector3.one * Mathf.Clamp(dist * 0.3f, 0.6f, 15f);
-                _label.text = _target.DisplayName + "\n" + (XRInputs.VR ? "TRIGGER: moderate" : "CLICK: moderate");
+                // (3.80) their level and money: asked from the server when you aim at someone new (and every 5 s while you do)
+                string nm = _target.DisplayName;
+                if (nm != _askName) { _askName = nm; _askT = Time.unscaledTime; }
+                RelayBackend.Instance?.AskModInfo(nm);
+                _label.text = nm + "\n" + InfoLine(nm, _askT) + "\n" + (XRInputs.VR ? "TRIGGER: moderate" : "CLICK: moderate");
             }
             var inp = XRInputs.VR ? (h == pl.HandR ? XRInputs.Right : XRInputs.Left) : default;
             bool pick = Time.time > _armT && (XRInputs.VR ? inp.TriggerDown : Desktop.Click);

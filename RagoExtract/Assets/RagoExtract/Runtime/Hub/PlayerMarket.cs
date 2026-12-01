@@ -446,7 +446,7 @@ namespace Rago
             if (ServerMode) { PushToServer(); return; }
             if (!NetGame.Live || Profile.Current == null) return;
             var mine = new List<ShopEntry>(Mine);
-            string name = Profile.Current.DisplayName;
+            string name = RelayBackend.ShownName;   // (3.80) undercover: the disguise's name on your stall
             MarketNet.Send(w =>
             {
                 w.Write(MarketNet.Listing); w.Write(name); w.Write((byte)Mathf.Min(mine.Count, 40));

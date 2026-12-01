@@ -77,22 +77,9 @@ namespace Rago
             NavMeshBuildSettings settings;
             try
             {
-                int mask = ~0;
-                foreach (int l in new[] { Layers.Items, Layers.Hands, Layers.Npc, Layers.Ragdoll, Layers.LocalBody, Layers.Player }) if (l > 0) mask &= ~(1 << l);
-                settings = NavMesh.GetSettingsByID(0);
-                settings.agentRadius = 0.35f;
-                settings.agentClimb = 0.4f;
-                settings.agentSlope = 42f;
-                settings.overrideVoxelSize = true; settings.voxelSize = 0.15f;   // a bit coarser: big maps bake much faster
+                settings = NavSettings();
                 var all = new List<Bounds> { NavBounds }; all.AddRange(ExtraNav);
-                foreach (var nb in all)
-                {
-                    var src = new List<NavMeshBuildSource>();
-                    var markups = new List<NavMeshBuildMarkup>();
-                    foreach (var t in NavIgnore) if (t != null) markups.Add(new NavMeshBuildMarkup { root = t, ignoreFromBuild = true });   // doors: raiders path through doorways
-                    NavMeshBuilder.CollectSources(nb, mask, NavMeshCollectGeometry.PhysicsColliders, 0, markups, src);
-                    jobs.Add((nb, src));
-                }
+                foreach (var nb in all) jobs.Add((nb, NavSources(nb)));
             }
             catch (System.Exception e) { Debug.LogWarning("[Rago] NavMesh build failed (NPCs will hold position): " + e.Message); yield break; }
             for (int i = 0; i < jobs.Count; i++)
@@ -105,12 +92,86 @@ namespace Rago
                 float waited = 0;
                 while (op != null && !op.isDone && waited < 15f) { waited += Time.unscaledDeltaTime; yield return null; }   // never hold the loading screen forever
                 if (this == null) yield break;   // left the map while baking
+                // (a part still building after 15 s - a big map on the headset - goes in now anyway and fills in when it's
+                // done; raiders standing there meanwhile get onto it then: Npc's navmesh watchdog)
                 var inst = NavMesh.AddNavMeshData(data);
                 if (i == 0) _nav = inst; else _extraNav.Add(inst);
+                _navBaked.Add(bounds);
             }
         }
 
         readonly List<NavMeshDataInstance> _extraNav = new List<NavMeshDataInstance>();
+
+        // ---------------------------------------------------------------- (3.79) navmesh on demand
+        /// <summary>Everything the raiders' navmesh has been baked for (the core, the outskirts places, patches).</summary>
+        readonly List<Bounds> _navBaked = new List<Bounds>();
+        readonly List<Vector3> _navPatches = new List<Vector3>();
+        const float PatchSize = 70f;
+
+        static int NavMask
+        {
+            get
+            {
+                int mask = ~0;
+                foreach (int l in new[] { Layers.Items, Layers.Hands, Layers.Npc, Layers.Ragdoll, Layers.LocalBody, Layers.Player }) if (l > 0) mask &= ~(1 << l);
+                return mask;
+            }
+        }
+
+        static NavMeshBuildSettings NavSettings()
+        {
+            var settings = NavMesh.GetSettingsByID(0);
+            settings.agentRadius = 0.35f;
+            settings.agentClimb = 0.4f;
+            settings.agentSlope = 42f;
+            settings.overrideVoxelSize = true; settings.voxelSize = 0.15f;   // a bit coarser: big maps bake much faster
+            return settings;
+        }
+
+        List<NavMeshBuildSource> NavSources(Bounds nb)
+        {
+            var src = new List<NavMeshBuildSource>();
+            var markups = new List<NavMeshBuildMarkup>();
+            foreach (var t in NavIgnore) if (t != null) markups.Add(new NavMeshBuildMarkup { root = t, ignoreFromBuild = true });   // doors: raiders path through doorways
+            NavMeshBuilder.CollectSources(nb, NavMask, NavMeshCollectGeometry.PhysicsColliders, 0, markups, src);
+            return src;
+        }
+
+        /// <summary>Has the navmesh been baked (or is a patch being baked) for the ground at p?</summary>
+        public bool NavCovers(Vector3 p)
+        {
+            foreach (var b in _navBaked) if (b.Contains(p)) return true;
+            foreach (var c in _navPatches) if (Mathf.Abs(c.x - p.x) < PatchSize * 0.5f - 6f && Mathf.Abs(c.z - p.z) < PatchSize * 0.5f - 6f) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// (3.79) Make sure raiders can walk at p: out in the open country (an air drop's guards, the Courier) there was no
+        /// navmesh at all - the map only bakes its middle and each outlying place - so they stood frozen where they landed.
+        /// Bakes a 70 m square patch round p in the background (once; nearby requests share it). Raiders there get onto it
+        /// as soon as it's ready (Npc's navmesh watchdog).
+        /// </summary>
+        public void EnsureNavAround(Vector3 p)
+        {
+            if (this == null || !isActiveAndEnabled || NavCovers(p)) return;
+            _navPatches.Add(p);
+            StartCoroutine(BakePatch(p));
+        }
+
+        System.Collections.IEnumerator BakePatch(Vector3 p)
+        {
+            var bounds = new Bounds(new Vector3(p.x, p.y + 5f, p.z), new Vector3(PatchSize, 40f, PatchSize));
+            var data = new NavMeshData();
+            AsyncOperation op = null;
+            try { op = NavMeshBuilder.UpdateNavMeshDataAsync(data, NavSettings(), NavSources(bounds), bounds); }
+            catch (System.Exception e) { Debug.LogWarning("[Rago] NavMesh patch failed: " + e.Message); yield break; }
+            float waited = 0;
+            while (op != null && !op.isDone && waited < 60f) { waited += Time.unscaledDeltaTime; yield return null; }
+            if (this == null) yield break;
+            _extraNav.Add(NavMesh.AddNavMeshData(data));
+            _navBaked.Add(bounds);
+            Debug.Log("[Rago] raiders' navmesh patched in at " + p.ToString("F0") + " (" + waited.ToString("0.0") + " s)");
+        }
 
         protected virtual void OnDestroy()
         {

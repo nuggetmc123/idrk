@@ -305,6 +305,21 @@ namespace RagoServer
             Send(c, new W(P.ModReply).Str(res).Frame());
         }
 
+        /// <summary>(3.80) The moderator's pointer: a player's money and XP (the game works out the level) and raid stats, as
+        /// of their last save the anti-cheat checked. Moderators only - anyone else gets no answer.</summary>
+        static void OnModInfo(Client c, string target)
+        {
+            if (string.IsNullOrEmpty(c.Key) || !Mods.ContainsKey(c.Key)) return;
+            target = (target ?? "").Trim(); if (target.Length == 0 || target.Length > 64) return;
+            var on = OnlineByName(target); var known = on == null ? KnownByName(target) : null;
+            string key = on != null ? on.Key : known?.Key;
+            var l = key == null ? null : LedgerFor(key);
+            static int Cap(long v) => (int)Math.Clamp(v, 0, int.MaxValue);
+            var w = new W(P.ModInfoIn).Str(target).Bool(l != null);
+            if (l != null) w.I32(Cap(l.Money)).I32(Cap(l.Xp)).I32(Cap(l.Raids)).I32(Cap(l.Kills)).I32(l.T > 0 ? Cap(Now - l.T) : -1);
+            Send(c, w.Frame());
+        }
+
         // ------------------------------------------------------------------------------------------- actions (owner)
         static string DoBan(string key, string device, string name, int hours, string reason, string by, string ip = null)
         {
@@ -561,6 +576,14 @@ namespace RagoServer
                         case "ownerskin": return GiveItem(k.Key, k.Name, "skin_owner", "Owner skin", "the owner's own");
                         case "ownerbadge": return GiveItem(k.Key, k.Name, "badge_owner", "Owner badge", "the owner's own");
                         case "allskins": return GiveItem(k.Key, k.Name, "skins_all", "every gun skin", "from the owner - every skin in the game");
+                        // (3.80) more pets, like the giraffe (they reach 3.80+ games)
+                        case "seal": return GiveItem(k.Key, k.Name, "pet_seal", "pet seal", "from the owner - it claps");
+                        case "peanut": return GiveItem(k.Key, k.Name, "pet_peanut", "pet peanut", "from the owner - it rolls");
+                        case "elephant": return GiveItem(k.Key, k.Name, "pet_elephant", "pet elephant", "from the owner - it's not very clever");
+                        case "lion": return GiveItem(k.Key, k.Name, "pet_lion", "pet lion", "from the owner - don't look at its legs");
+                        case "snail": return GiveItem(k.Key, k.Name, "pet_snail", "pet snail", "from the owner - it's in no hurry");
+                        case "ferret": return GiveItem(k.Key, k.Name, "pet_ferret", "pet ferret", "from the owner - it just keeps going");
+                        case "axolotl": return GiveItem(k.Key, k.Name, "pet_axolotl", "pet axolotl", "from the owner - blub");
                     }
                     return "?";
                 }
@@ -678,7 +701,7 @@ namespace RagoServer
                 sb.Append(IsDev(k.Key) ? Btn(sess, "undev", k.Key, "Remove test account") : Btn(sess, "dev", k.Key, "Make test account"));
                 sb.Append(Btn(sess, "cc", k.Key, "Give CC", "<select name=what><option value=trophy>CC trophy</option><option value=skin>CC skin</option><option value=both>Trophy + skin</option></select> ", "green"));
                 sb.Append(Btn(sess, "betaskin", k.Key, "Give Beta skin", "", "green"));
-                sb.Append(Btn(sess, "gift378", k.Key, "Give", "<select name=what><option value=uwu>UwU skin</option><option value=giraffe>Pet giraffe</option><option value=ownerskin>Owner skin</option><option value=ownerbadge>Owner badge</option><option value=allskins>ALL gun skins</option></select> ", "green"));
+                sb.Append(Btn(sess, "gift378", k.Key, "Give", "<select name=what><option value=uwu>UwU skin</option><option value=giraffe>Pet giraffe</option><option value=ownerskin>Owner skin</option><option value=ownerbadge>Owner badge</option><option value=allskins>ALL gun skins</option><option value=seal>Pet seal</option><option value=peanut>Pet peanut</option><option value=elephant>Pet elephant</option><option value=lion>Pet lion</option><option value=snail>Pet snail</option><option value=ferret>Pet ferret</option><option value=axolotl>Pet axolotl</option></select> ", "green"));
                 sb.Append(Btn(sess, "rename", k.Key, "Rename", "<input name=name placeholder='new callsign' size=10 maxlength=14> "));
                 sb.Append("</td></tr>");
             }

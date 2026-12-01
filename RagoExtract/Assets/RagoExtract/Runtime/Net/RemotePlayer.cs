@@ -139,6 +139,8 @@ namespace Rago
         public bool Creator;
         /// <summary>(3.78) The owner's badge: gold name tape with a crown.</summary>
         public bool Owner;
+        /// <summary>(3.80) A moderator's badge: navy name tape with a MOD patch (not while they're undercover).</summary>
+        public bool Mod;
 
         public void ApplyGear(string key)
         {
@@ -148,9 +150,9 @@ namespace Rago
             var parts = key.Split('|');
             string P(int i) => parts.Length > i ? parts[i] : "";
             ArmorBuilder.Dress(_rig, Db.Get<ArmorDef>(P(0)), Db.Get<ArmorDef>(P(1)), Db.Get<BackpackDef>(P(2)), false, P(3) == "2" ? 2 : P(3) == "1" ? 1 : 0, int.TryParse(P(4), out var camV) && camV >= 0 && camV <= 4 ? camV : 0);   // camera: 1/2 helmet, 3/4 vest (off / recording)
-            bool cc = P(5) == "cc", own = P(5) == "own";   // (3.78) "own": the owner's gold tape with a crown
-            if ((cc != Creator || own != Owner) && _tape != null) { Destroy(_tape.transform.parent.gameObject); _tape = null; }   // rebuilt with the badge (or back to plain)
-            Creator = cc; Owner = own;
+            bool cc = P(5) == "cc", own = P(5) == "own", mod = P(5) == "mod";   // (3.78) "own": the owner's gold tape with a crown; (3.80) "mod": a moderator's
+            if ((cc != Creator || own != Owner || mod != Mod) && _tape != null) { Destroy(_tape.transform.parent.gameObject); _tape = null; }   // rebuilt with the badge (or back to plain)
+            Creator = cc; Owner = own; Mod = mod;
             _tapeDirty = true;   // the name tape moves onto (or off) the vest - next frame, once the old vest is gone
         }
 
@@ -387,7 +389,7 @@ namespace Rago
                 // no name text over players (teammates keep the green dot) - it used to be rebuilt every frame while hidden
                 if (_tag.gameObject.activeSelf) _tag.gameObject.SetActive(false);
                 // their name sewn on the chest instead (rebuilt if the body is rebuilt)
-                if (_tape == null) { _tape = HumanRig.NameTape(_rig, DisplayName, Creator, Owner); _tapeName = DisplayName; _tapeDirty = false; }
+                if (_tape == null) { _tape = HumanRig.NameTape(_rig, DisplayName, Creator, Owner, Mod); _tapeName = DisplayName; _tapeDirty = false; }
                 else if (_tapeDirty) { HumanRig.PlaceTape(_rig, _tape); _tapeDirty = false; }
                 else if (_tapeName != DisplayName) { HumanRig.SetTape(_tape, DisplayName); _tapeName = DisplayName; }
             }

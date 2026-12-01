@@ -63,10 +63,20 @@ namespace RagoServer
         // ------------------------------------------------------------------ gifts from the owner (e.g. the CC trophy)
         static void SendGift(Client c, string item, string note) => Send(c, new W(P.Gift).Str(item).Str(note).Frame());
 
-        /// <summary>(3.78) Gifts only 3.78+ games understand (an older game would just drop them): they wait on the server
-        /// until that player is on 3.78.</summary>
-        static bool GiftNeeds378(string item) => item == "skin_uwu" || item == "skin_owner" || item == "badge_owner" || item == "pet_giraffe" || item == "skins_all";
-        static bool CanTakeGift(Client c, string item) => !GiftNeeds378(item) || VerNum(c.Ver) >= 3078;
+        /// <summary>(3.78) Gifts only newer games understand (an older game would just drop them) wait on the server until
+        /// that player is on a game that does: 3.78 for the UwU / owner skins, owner badge, giraffe and all skins; (3.80)
+        /// 3.80 for the new pets. 0 = any game.</summary>
+        static int GiftMinVer(string item)
+        {
+            switch (item)
+            {
+                case "skin_uwu": case "skin_owner": case "badge_owner": case "pet_giraffe": case "skins_all": return 3078;
+                case "pet_seal": case "pet_peanut": case "pet_elephant": case "pet_lion": case "pet_snail": case "pet_ferret": case "pet_axolotl": return 3080;
+            }
+            return 0;
+        }
+        static bool GiftNeeds378(string item) => GiftMinVer(item) > 0;
+        static bool CanTakeGift(Client c, string item) => VerNum(c.Ver) >= GiftMinVer(item);
 
         static string GiveItem(string key, string name, string item, string label, string note)
         {
@@ -79,8 +89,9 @@ namespace RagoServer
                 all.Add(Clean(key) + "\t" + Clean(item) + "\t" + Clean(note));
                 Save("gifts.tsv", all);
             }
-            Note("gave " + name + " a " + label + (on != null ? "" : " (waiting for them to log in" + (GiftNeeds378(item) ? " on 3.78+" : "") + ")"));
-            return "Gave " + name + " a " + label + (on != null ? " - they have it now" : " - they get it next time they play" + (GiftNeeds378(item) ? " on 3.78 or newer" : ""));
+            string need = GiftNeeds378(item) ? VerText(GiftMinVer(item)) : null;
+            Note("gave " + name + " a " + label + (on != null ? "" : " (waiting for them to log in" + (need != null ? " on " + need + "+" : "") + ")"));
+            return "Gave " + name + " a " + label + (on != null ? " - they have it now" : " - they get it next time they play" + (need != null ? " on " + need + " or newer" : ""));
         }
 
         static void DeliverGifts(Client c)

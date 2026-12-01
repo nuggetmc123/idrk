@@ -52,6 +52,9 @@ namespace Rago
         {
             var g = RagoGame.I;
             if (g == null || g.Map == null) return;
+            // (3.79) the drop zone can be anywhere on the island, mostly where the raiders' navmesh doesn't reach (the guards
+            // and the Courier stood frozen where they landed): bake a patch of it there now, so it's ready when they land
+            g.Map.EnsureNavAround(target);
             var go = new GameObject("AirDropPlane");
             go.transform.SetParent(g.Map.transform, false);
             var a = go.AddComponent<AirDrop>();
@@ -235,6 +238,7 @@ namespace Rago
             transform.position = at;
             var map = RagoGame.I != null ? RagoGame.I.Map : null;
             if (map == null) return;
+            map.EnsureNavAround(at);   // (3.79) (drifted off the zone: a patch where it actually came down)
             // the real crate: vault-grade loot, the same on every machine (same index, same raid seed)
             var crate = LootCrate.Create(map, _index, at, _index * 37f, LootCrate.Kind.AirDrop);
             crate.vaultGrade = true;
@@ -254,7 +258,7 @@ namespace Rago
 
         static void Spawn(int kind, Vector3 pos, float yaw)
         {
-            if (UnityEngine.AI.NavMesh.SamplePosition(pos, out var h, 4f, UnityEngine.AI.NavMesh.AllAreas)) pos = h.position;
+            pos = Npc.FindNavSpot(pos, out var spot, out var ground) ? spot : ground;   // (3.79) on the ground, never a layer under it
             if (NetGame.Live) NetGame.I.RequestNpc(kind, pos, yaw);
             else NpcDirector.I.SpawnNow(pos, yaw, kind >= 1, Tester.BossFor(kind));
         }
@@ -309,7 +313,7 @@ namespace Rago
             Sfx.Play(Synth.BodyFall(), at, 0.9f, 0.9f, 2f, 40f);
             if (NpcDirector.I != null && NetGame.FirstPlayer)
             {
-                if (UnityEngine.AI.NavMesh.SamplePosition(at, out var nh, 4f, UnityEngine.AI.NavMesh.AllAreas)) at = nh.position;
+                at = Npc.FindNavSpot(at, out var spot, out var ground) ? spot : ground;   // (3.79) on the ground, never a layer under it
                 int ck = Tester.KindOf("The Courier");   // (3.57) the Courier himself (kind 6 no longer existed: a plain heavy landed)
                 if (NetGame.Live) NetGame.I.RequestNpc(ck, at, _index * 37f + 180f);
                 else NpcDirector.I.SpawnNow(at, _index * 37f + 180f, true, Tester.BossFor(ck));

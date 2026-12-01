@@ -59,6 +59,7 @@ namespace Rago
         public bool creator;   // a content creator: the owner gave them the CC trophy (red name tape and a CC badge)
         public bool owner;     // (3.78) the OWNER badge (owner panel gift): gold name tape with a crown, gold dog tag
         public List<string> pets = new List<string>();   // (3.78) extra bunker pets given by the owner ("giraffe"); kept through wipes
+        public string pet = "auto";   // (3.80) the bunker pet that's out: "pug" / "capybara" (Manda) or one of pets; "auto" = not picked yet (BunkerPets.Current)
         public List<string> skins = new List<string>();      // gun skins won on the Market's Skin Wheel
         public List<string> dlc = new List<string>();       // DLC STORE packs bought (and "northpole": the South Pole vault)
         public List<string> friends = new List<string>();   // callsigns you added (menu > FRIENDS)

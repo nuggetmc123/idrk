@@ -77,15 +77,18 @@ namespace Rago
             ItemFactory.Spawn(new ItemData("dog_ball"), transform.parent.TransformPoint(_bed + new Vector3(0.3f, 0.25f, 0.3f)), Quaternion.identity);
         }
 
-        Material _mat; bool _remodel;
-        float _petCheckT = 1f;
+        Material _mat; bool _remodel, _isCapy;
         /// <summary>(3.65) Swap the model (she just turned into a capybara) - once she isn't carrying anything.</summary>
         public void Remodel() { _remodel = true; }
+        /// <summary>(3.80) The bunker pet switcher: Manda as a pug or as a capybara.</summary>
+        public void SetForm(bool capybara) { if (capybara != _isCapy) Remodel(); }
 
         void BuildModel(Material mat)
         {
             _mat = mat;
-            if (Profile.Current != null && Profile.Current.capybara) { BuildCapybara(mat); return; }
+            var pf = Profile.Current;
+            _isCapy = pf != null && pf.capybara && BunkerPets.Current(pf) != "pug";   // (3.80) earned the capybara, but picked the pug: a pug
+            if (_isCapy) { BuildCapybara(mat); return; }
             _body = new GameObject("Body").transform; _body.SetParent(transform, false);
             var mb = new MB();
             mb.Sphere(new Vector3(0, 0, 0), new Vector3(0.14f, 0.13f, 0.21f), 14, Fawn);                      // round little body
@@ -175,18 +178,7 @@ namespace Rago
                 Sfx.Play(Synth.PugSnort(1), transform.position, 0.5f, 0.7f, 0.4f, 8f);
             }
             float dt = Time.deltaTime;
-            // (3.78) a giraffe the owner gave you belongs in this bunker: if she isn't here (the gift came while you were
-            // already home, or anything else went wrong), she walks in now
-            if ((_petCheckT -= dt) <= 0f)
-            {
-                _petCheckT = 3f;
-                var prof = Profile.Current;
-                if (Giraffe.I == null && prof != null && prof.pets != null && prof.pets.Contains("giraffe") && !RagoGame.Travelling)
-                {
-                    try { Giraffe.Create(transform.parent, new Vector3(-3f, 0, 1.5f)); Debug.Log("[Rago] the giraffe walked into the bunker"); }
-                    catch (System.Exception e) { Debug.LogWarning("[Rago] giraffe: " + e); }
-                }
-            }
+            // (the giraffe and the other pets: BunkerPets keeps whichever pet you picked out in the bunker - 3.80)
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;
             Vector3 me = pl != null ? transform.parent.InverseTransformPoint(pl.transform.position) : Pos + Vector3.forward * 10f;
             me.y = 0;

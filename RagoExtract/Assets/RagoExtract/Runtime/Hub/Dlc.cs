@@ -27,6 +27,10 @@ namespace Rago
             public string id, name, tagline, usd, sku; public uint steamDlc; public Color col; public string[] items = new string[0]; public bool seasonal;
             public bool retired;   // no longer sold: hidden from the store, but anyone who bought it keeps it (and gets it back on a reinstall)
             public int cash;   // > 0: bought with in-game cash in the DLC tab / store, not real money
+            // (3.80) bundles: also comes with in-game money, levels and a bunker pet (given once, when you buy it)
+            public int money, levels; public string pet;
+            // (3.80) other skin packs this one unlocks too (the Cutie Bundle carries the "uwu" skin, which owner gifts also unlock)
+            public string[] unlocks = new string[0];
         }
 
         public static readonly Pack[] Packs =
@@ -35,6 +39,10 @@ namespace Rago
             new Pack { id = "neonops", name = "NEON OPS PACK", usd = "$3.99", sku = "rago_pack_neonops", col = new Color(0.2f, 0.9f, 1f), tagline = "glowing circuits, plasma and hologram film" },
             new Pack { id = "inferno", name = "INFERNO PACK", usd = "$3.99", sku = "rago_pack_inferno", col = new Color(1f, 0.38f, 0.05f), tagline = "molten lava, hellfire and glowing embers" },
             new Pack { id = "prestige", name = "PRESTIGE PACK", usd = "$4.99", sku = "rago_pack_prestige", col = new Color(0.95f, 0.75f, 0.3f), tagline = "gold filigree, pearl and diamond" },
+            // (3.80) the Cutie Bundle: the UwU skin (it says uwu~), $250,000 to spend, 15 levels up and a pet axolotl. Its own id
+            // ("cutie"), not the skin's ("uwu"): players the owner gifted the UwU skin to can still buy it. The SKU kept its old name.
+            new Pack { id = "cutie", name = "CUTIE BUNDLE", usd = "$14.99", sku = "rago_pack_uwu", col = new Color(1f, 0.6f, 0.78f), tagline = "the UwU skin, $250,000, 15 levels and a pet axolotl",
+                money = 250000, levels = 15, pet = "axolotl", unlocks = new[] { "uwu" } },
             // ---- retired (3.37): no longer sold, kept so the people who bought them keep their skins
             new Pack { retired = true, id = "holiday", name = "HOLIDAY PACK", usd = "$1.99", cash = 25000, sku = "rago_pack_holiday", col = new Color(0.75f, 0.1f, 0.1f), seasonal = true,
                 tagline = "festive skins + a candy cane club", items = new[] { "candycane", "impact", "impact", "impact" } },
@@ -56,7 +64,7 @@ namespace Rago
         public static string PriceText(Pack p) => Owns(p.id) ? "OWNED" : Price(p);
         /// <summary>What it costs: real money, or for an in-game-cash pack "$25,000 CASH".</summary>
         public static string Price(Pack p) => p.cash > 0 ? "$" + p.cash.ToString("N0") + " CASH" : p.usd;
-        public static List<GunSkins.Skin> Skins(Pack p) => GunSkins.All.FindAll(s => s.pack == p.id);
+        public static List<GunSkins.Skin> Skins(Pack p) => GunSkins.All.FindAll(s => s.pack == p.id || System.Array.IndexOf(p.unlocks, s.pack) >= 0);
 
         public static event Action Changed;
 
@@ -119,8 +127,21 @@ namespace Rago
             prof.dlc ??= new List<string>();
             if (prof.dlc.Contains(p.id)) return;
             prof.dlc.Add(p.id);
+            foreach (var u in p.unlocks) if (!prof.dlc.Contains(u)) prof.dlc.Add(u);
             foreach (var id in p.items) Profile.Deliver(new ItemData(id), p.name);
+            // (3.80) a bundle's extras, given once: money, levels (your progress into the current level is kept) and its pet
+            if (p.money > 0) prof.money += p.money;
+            if (p.levels > 0)
+            {
+                int l = Levels.LevelOf(prof.xp);
+                long add = Levels.XpFor(l + p.levels) - Levels.XpFor(l);
+                prof.xp = (int)System.Math.Min(int.MaxValue, prof.xp + add);
+            }
+            if (!string.IsNullOrEmpty(p.pet)) BunkerPets.Give(p.pet);
             prof.Save();
+            if (p.money > 0 || p.levels > 0 || p.pet != null)
+                RagoGame.I?.Player?.Hud?.Center(p.name + "\n<size=40>" + (p.money > 0 ? "+$" + p.money.ToString("N0") + "   " : "") + (p.levels > 0 ? "+" + p.levels + " LEVELS (now level " + Levels.LevelOf(prof.xp) + ")" : "")
+                    + (p.pet != null ? "\nA pet " + BunkerPets.Species(p.pet).ToLower() + " is waiting in your bunker" : "") + "</size>", 8f);
             Changed?.Invoke();
         }
 

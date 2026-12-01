@@ -10,7 +10,7 @@ namespace RagoServer
     /// </summary>
     static partial class Program
     {
-        const string PrivacyUpdated = "November 24, 2026";
+        const string PrivacyUpdated = "December 1, 2026";
 
         static string PrivacyPage()
         {
@@ -43,11 +43,12 @@ namespace RagoServer
 <tr><td><b>Headset and hand positions</b></td><td>Sent live to other players in your game so they can see your body and what you're doing.</td><td>Not stored.</td></tr>
 <tr><td><b>Black market listings, trades and sales</b></td><td>To keep your shop open while you're offline and give you money or items from sales.</td><td>On our game server until the listing is sold or removed. A record of sold items is kept so nothing can be bought twice.</td></tr>
 <tr><td><b>Moderation records</b> (bans, wipes, Market kicks and the reason; moderator requests)</td><td>To keep the game fair and safe.</td><td>On our game server while they're relevant.</td></tr>
+<tr><td><b>Your save</b> (stash, money, level, gear, bunker, raid stats)</td><td>A copy is kept on our server so it can be restored and checked for cheating. Moderators can see your level and money to help keep the game fair.</td><td>On our game server until you ask us to delete it, or until your account is wiped.</td></tr>
 <tr><td><b>Meta account data</b>: your Meta User ID, your add-on purchases, and your age group</td><td>To unlock DLC packs you bought (and restore them after a reinstall), and to adjust features such as voice chat for younger players.</td><td>Not stored on our server. Checked with Meta when needed.</td></tr>
 </table>
 
 <h2>Stored only on your headset or PC</h2>
-<p>Your progress (stash, money, level, gear, bunker), your settings, and any videos you record with the in-game Camera are saved on your own device. Videos go to your device's Movies or Videos folder and are never uploaded by us.</p>
+<p>Your settings and any videos you record with the in-game Camera are saved only on your own device. Videos go to your device's Movies or Videos folder and are never uploaded by us. Your progress is saved on your device too, with a copy on our server (see ""Your save"" above).</p>
 
 <h2>Who we share it with</h2>
 <ul>

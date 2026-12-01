@@ -109,7 +109,7 @@ namespace Rago
             if (pack == "northpole") return "the South Pole vault";
             if (pack == "beta") return "a gift for beta testers";
             if (pack == "cc") return "a gift for content creators";
-            if (pack == "uwu") return "a gift from the owner";
+            if (pack == "uwu") return "the Cutie Bundle";   // (3.80) in a DLC bundle now (it was an owner gift)
             if (pack == "owner") return "the owner's own";
             if (pack == "quest") return "a TURN-IN board reward";
             var p = Dlc.Get(pack);

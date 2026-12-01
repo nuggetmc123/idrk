@@ -803,6 +803,103 @@ namespace Rago
             }
             return Clip("hum", d, true, 0.6f); });
 
+        // ------------------------------------------------------------------ (3.80) the new bunker pets
+        /// <summary>A seal's "ARK ARK": two short nasal barks, the pitch dropping through each.</summary>
+        public static AudioClip SealBark() => One("seal_bark", () => { var d = Buf(0.62f); var bp = new BP(380, 2600); double ph = 0;
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR; int k = t < 0.26f ? 0 : 1; float tl = t - k * 0.3f;
+                if (tl < 0f || tl > 0.2f) { d[i] = 0f; continue; }
+                float f = Mathf.Lerp(k == 0 ? 560f : 520f, 360f, tl / 0.2f);
+                ph += 6.283185307 * f / SR;
+                float s = 0f; for (int h = 1; h <= 7; h++) s += Mathf.Sin((float)ph * h) / h;   // a buzzy, nasal tone
+                float env = Mathf.Clamp01(tl / 0.015f) * Mathf.Clamp01((0.2f - tl) / 0.07f);
+                d[i] = bp.P(s * 0.8f + N() * 0.25f) * env;
+            }
+            return Clip("seal", d, true, 0.8f); });
+
+        /// <summary>A seal clapping its flippers: a wet slap.</summary>
+        public static AudioClip FlipperClap() => One("flipper_clap", () => { var d = Buf(0.12f); var bp = new BP(500, 4000);
+            for (int i = 0; i < d.Length; i++) { float t = i / (float)SR; d[i] = bp.P(N()) * Mathf.Exp(-t / 0.018f) + Mathf.Sin(t * 6.283f * 180f) * 0.4f * Mathf.Exp(-t / 0.03f); }
+            return Clip("clap", d, true, 0.7f); });
+
+        /// <summary>The peanut: a dry rattle (the nuts loose inside the shell).</summary>
+        public static AudioClip PeanutRattle() => One("peanut_rattle", () => { var d = Buf(0.5f); var lp = new LP(3500);
+            var src = new float[d.Length];
+            for (int n = 0; n < 14; n++) MetalClick(src, 0.02f + (float)_r.NextDouble() * 0.42f, 0.25f + (float)_r.NextDouble() * 0.4f, 900 + (float)_r.NextDouble() * 1200, 0.012f);
+            for (int i = 0; i < d.Length; i++) d[i] = lp.P(src[i]);
+            return Clip("rattle", d, true, 0.6f); });
+
+        /// <summary>The peanut bumping into something: a hollow little "tok".</summary>
+        public static AudioClip PeanutTok() => One("peanut_tok", () => { var d = Buf(0.2f);
+            for (int i = 0; i < d.Length; i++) { float t = i / (float)SR; d[i] = Mathf.Sin(t * 6.283f * 760f) * Mathf.Exp(-t / 0.035f) + Mathf.Sin(t * 6.283f * 1240f) * 0.4f * Mathf.Exp(-t / 0.02f) + N() * 0.3f * Mathf.Exp(-t / 0.004f); }
+            return Clip("tok", d, true, 0.6f); });
+
+        /// <summary>The elephant's very silly trumpet: a wobbly, nasal toot that goes up, cracks, and flops back down.</summary>
+        public static AudioClip ElephantToot() => One("elephant_toot", () => { var d = Buf(1.1f); var bp = new BP(300, 3200); double ph = 0;
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR;
+                float f = t < 0.35f ? Mathf.Lerp(330f, 610f, t / 0.35f) : t < 0.5f ? 610f + 140f * Mathf.Sin((t - 0.35f) * 90f) : Mathf.Lerp(600f, 240f, (t - 0.5f) / 0.6f);
+                f *= 1f + 0.035f * Mathf.Sin(t * 6.283f * 7f);   // the wobble
+                ph += 6.283185307 * f / SR;
+                float saw = 0f; for (int h = 1; h <= 9; h++) saw += Mathf.Sin((float)ph * h) / h;
+                float env = Mathf.Clamp01(t / 0.04f) * Mathf.Clamp01((1.1f - t) / 0.25f) * (t > 0.85f ? 0.6f + 0.4f * Mathf.Abs(Mathf.Sin(t * 60f)) : 1f);   // a flubbery end
+                d[i] = SoftClip(bp.P(saw * 1.4f + N() * 0.1f) * 1.6f) * env;
+            }
+            return Clip("toot", d, true, 0.85f); });
+
+        /// <summary>The lion: a deep, slow purr / rumble.</summary>
+        public static AudioClip LionPurr() => One("lion_purr", () => { var d = Buf(1.8f); var lp = new LP(220); var lp2 = new LP(90);
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR;
+                float am = 0.5f + 0.5f * Mathf.Sin(t * 6.283f * 24f);   // the flutter of a purr
+                float env = Mathf.Sin(Mathf.Clamp01(t / 1.8f) * Mathf.PI);
+                d[i] = (lp.P(N()) * 1.4f + lp2.P(N()) * 2f + Mathf.Sin(t * 6.283f * 55f) * 0.25f) * am * env;
+            }
+            return Clip("purr", d, true, 0.7f); });
+
+        /// <summary>The snail: a slow, wet squelch.</summary>
+        public static AudioClip SnailSquelch() => One("snail_squelch", () => { var d = Buf(0.5f);
+            float y1 = 0, y2 = 0;
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR, f = Mathf.Lerp(260f, 1300f, Mathf.Sqrt(t / 0.5f));
+                float r = 0.985f, c = 2f * r * Mathf.Cos(6.283185f * f / SR);
+                float y = (1f - r) * N() + c * y1 - r * r * y2; y2 = y1; y1 = y;
+                float bubbles = 0.6f + 0.4f * Mathf.Sin(t * 6.283f * 31f);
+                d[i] = y * bubbles * Mathf.Sin(Mathf.Clamp01(t / 0.5f) * Mathf.PI);
+            }
+            return Clip("squelch", d, true, 0.5f); });
+
+        /// <summary>The ferret: "dook dook dook" - three quick chuckles.</summary>
+        public static AudioClip FerretDook() => One("ferret_dook", () => { var d = Buf(0.42f); var bp = new BP(500, 3800); double ph = 0;
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR; float tl = t % 0.13f;
+                if (tl > 0.07f) { d[i] = 0f; continue; }
+                float f = Mathf.Lerp(980f, 720f, tl / 0.07f);
+                ph += 6.283185307 * f / SR;
+                float s = Mathf.Sin((float)ph) + 0.45f * Mathf.Sin((float)ph * 2f) + 0.2f * Mathf.Sin((float)ph * 3f);
+                d[i] = bp.P(s + N() * 0.35f) * Mathf.Clamp01(tl / 0.006f) * Mathf.Clamp01((0.07f - tl) / 0.025f);
+            }
+            return Clip("dook", d, true, 0.6f); });
+
+        /// <summary>The axolotl: three little bubbles going "blub".</summary>
+        public static AudioClip AxolotlBlub() => One("axolotl_blub", () => { var d = Buf(0.45f);
+            for (int b = 0; b < 3; b++)
+            {
+                int s0 = (int)((0.03f + b * 0.13f) * SR); float f0 = 280f + b * 90f; double ph = 0;
+                for (int i = 0; i < (int)(0.09f * SR) && s0 + i < d.Length; i++)
+                {
+                    float t = i / (float)SR, f = f0 * (1f + t * 14f);
+                    ph += 6.283185307 * f / SR;
+                    d[s0 + i] += Mathf.Sin((float)ph) * Mathf.Exp(-t / 0.03f) * Mathf.Clamp01(t / 0.003f);
+                }
+            }
+            return Clip("blub", d, true, 0.55f); });
+
         /// <summary>Kibble pouring into a metal bowl.</summary>
         public static AudioClip Kibble() => One("kibble", () => { var d = Buf(1.1f);
             for (int n = 0; n < 70; n++) MetalClick(d, (float)_r.NextDouble() * 0.95f, 0.15f + (float)_r.NextDouble() * 0.25f, 2500 + (float)_r.NextDouble() * 3500, 0.004f);

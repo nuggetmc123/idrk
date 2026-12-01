@@ -287,6 +287,7 @@ namespace RagoServer
                     OnModRequest(c, act, target, reason, hours);
                     break;
                 }
+                case P.ModInfo: OnModInfo(c, r.Str()); break;   // (3.80) the moderator's pointer: level and money
                 case P.Join:
                 {
                     string name = r.Str(); int max = r.U8(); bool create = r.Bool(); var props = r.Dict();

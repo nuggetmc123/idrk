@@ -194,7 +194,7 @@ namespace Rago
         {
             var g = p.Gear;
             var pack = g.PackSlot.item as Backpack;
-            return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (RelayBackend.Undercover ? "" : Profile.Current != null && Profile.Current.owner ? "own" : Profile.Current != null && Profile.Current.creator ? "cc" : "");   // (3.78) badge: owner > creator; (3.79) none undercover
+            return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (RelayBackend.Undercover ? "" : Profile.Current != null && Profile.Current.owner ? "own" : RelayBackend.IsMod ? "mod" : Profile.Current != null && Profile.Current.creator ? "cc" : "");   // (3.78) badge: owner > (3.80) moderator > creator; (3.79) none undercover
         }
 
         /// <summary>Introduce yourself to everyone (after you stop spectating).</summary>
@@ -204,14 +204,15 @@ namespace Rago
         {
             if (Spectator.Active) return;   // spectating: nobody gets told you're here
             var w = W(Msg.Hello);
-            w.Write(Profile.Current.DisplayName);
-            w.Write(Profile.Current.outfitSeed);
+            // (3.80) undercover: the disguise's callsign, body and clothes instead of your own
+            w.Write(RelayBackend.ShownName);
+            w.Write(RelayBackend.ShownSeed);
             // game version and a fingerprint of the map I built: a mismatch means we'd see different worlds
             w.Write(PatchNotes.All[0].version);
             var map = RagoGame.I != null ? RagoGame.I.Map : null;
             w.Write(map != null ? map.Id ?? "" : "");
             w.Write(map != null ? map.Fingerprint() : 0);
-            w.Write(Cosmetics.Mine);   // your clothes
+            w.Write(RelayBackend.ShownLook);   // your clothes (or the disguise's)
             Send(true, to);
         }
 
@@ -750,11 +751,16 @@ namespace Rago
                                 }
                                 else if (!_warned.Contains(name + "old")) { _warned.Add(name + "old"); RagoGame.I?.Player?.Toast(name + " is on an older version - you'll see different maps. Both update."); }
                                 var me = Profile.Current;
-                                if (me != null && name == me.DisplayName && from != NetHub.Backend.LocalId && NetHub.Backend.LocalId > from)
+                                if (me != null && name == RelayBackend.ShownName && from != NetHub.Backend.LocalId && NetHub.Backend.LocalId > from)
                                 {
                                     // two operators with the same callsign + tag: the newer one (higher id) gets a fresh tag
-                                    me.tag = Profile.NewTagFor(me.tag); me.Save();
-                                    RagoGame.I?.Player?.Toast("Another operator is " + name + " - your tag is now #" + me.tag.ToString("0000"));
+                                    // (3.80) undercover: the disguise gets a new callsign instead - your real tag is left alone
+                                    if (RelayBackend.Undercover) RelayBackend.NewUndercoverName();
+                                    else
+                                    {
+                                        me.tag = Profile.NewTagFor(me.tag); me.Save();
+                                        RagoGame.I?.Player?.Toast("Another operator is " + name + " - your tag is now #" + me.tag.ToString("0000"));
+                                    }
                                     SendHello(ulong.MaxValue);
                                 }
                                 // the same operator under another id (they reconnected, or an old relayed copy): one body only
@@ -765,7 +771,8 @@ namespace Rago
                                     if (dup != null) foreach (var d in dup) { Destroy(Remotes[d].gameObject); Remotes.Remove(d); }
                                 }
                                 var rp = GetRemote(from, seed);
-                                if (rp.DisplayName != name && !string.IsNullOrEmpty(name)) RagoGame.I?.Player?.Toast(name + " is here");
+                                // only for someone who just arrived (3.80: not when someone already here changes name - an undercover mod)
+                                if (rp.DisplayName == "Operator" && !string.IsNullOrEmpty(name) && name != "Operator") RagoGame.I?.Player?.Toast(name + " is here");
                                 rp.DisplayName = name;
                                 rp.SetLook(seed, look);
                                 if (_helloSent.Add(from)) { SendHello(from); SendCatchup(from); } // introduce ourselves back (and what's already happened)

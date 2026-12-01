@@ -1368,18 +1368,30 @@ namespace Rago
 
         /// <summary>A sewn name tape high on the chest: the person's name (a player's name without the #tag).
         /// Returns the text so it can be changed later; the tape goes away with the rig.</summary>
-        public static TextMesh NameTape(HumanRig r, string name, bool creator = false, bool owner = false)
+        public static TextMesh NameTape(HumanRig r, string name, bool creator = false, bool owner = false, bool mod = false)
         {
             if (r == null || r.chest == null) return null;
-            if (owner) creator = false;   // (3.78) the owner's badge wins
+            if (owner) { creator = false; mod = false; }   // (3.78) the owner's badge wins
+            if (mod) creator = false;                      // (3.80) then a moderator's
             var root = new GameObject("NameTape").transform;
             root.SetParent(r.chest, false);
             root.localPosition = new Vector3(0, 0.15f, 0.104f);
             root.localRotation = Quaternion.Euler(-18f, 0, 0);
             // a content creator's tape is red with white letters, with a CC badge (camera icon) beside it
             // (3.78) the OWNER's is black with gold letters and a gold crown beside it
-            Color tapeCol = owner ? new Color(0.06f, 0.05f, 0.04f) : creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.2f, 0.22f, 0.16f);
+            // (3.80) a MODERATOR's is navy with white letters and a silver-rimmed blue MOD shield beside it
+            Color navy = new Color(0.08f, 0.14f, 0.38f);
+            Color tapeCol = owner ? new Color(0.06f, 0.05f, 0.04f) : mod ? navy : creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.2f, 0.22f, 0.16f);
             var tmb = new MB().Box(Vector3.zero, new Vector3(0.15f, 0.034f, 0.006f), tapeCol, 0.002f);
+            if (mod)
+            {
+                var bc = new Vector3(0.112f, 0f, 0.0005f); var silver = new Color(0.82f, 0.84f, 0.88f);
+                tmb.Cyl(bc + new Vector3(0, 0, -0.003f), bc + new Vector3(0, 0, 0.003f), 0.024f, 0.024f, 20, silver);                 // silver rim
+                tmb.Cyl(bc + new Vector3(0, 0, -0.0035f), bc + new Vector3(0, 0, 0.0036f), 0.02f, 0.02f, 20, new Color(0.12f, 0.3f, 0.8f));   // blue patch
+                // a little shield: a square top with a point below it
+                tmb.Box(bc + new Vector3(0, 0.0045f, 0.0042f), new Vector3(0.016f, 0.011f, 0.002f), silver, 0.001f);
+                tmb.Box(bc + new Vector3(0, -0.003f, 0.0042f), new Vector3(0.0085f, 0.0085f, 0.002f), silver, 0.001f, 1, Quaternion.Euler(0, 0, 45f));
+            }
             if (owner)
             {
                 var gold = new Color(1f, 0.78f, 0.25f);
@@ -1408,7 +1420,12 @@ namespace Rago
                 var cc = UI.Text(root, "CC", new Vector3(0.112f, -0.0075f, 0.0068f), 0.0085f, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
                 cc.transform.localRotation = Quaternion.Euler(0, 180f, 0); cc.gameObject.layer = r.chest.gameObject.layer;
             }
-            var tm = UI.Text(root, "", new Vector3(0, 0, 0.0065f), 0.02f, owner ? new Color(1f, 0.8f, 0.3f) : creator ? Color.white : new Color(0.05f, 0.05f, 0.04f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            if (mod)
+            {
+                var mt = UI.Text(root, "MOD", new Vector3(0.112f, 0.0045f, 0.0068f), 0.0062f, new Color(0.08f, 0.14f, 0.38f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                mt.transform.localRotation = Quaternion.Euler(0, 180f, 0); mt.gameObject.layer = r.chest.gameObject.layer;
+            }
+            var tm = UI.Text(root, "", new Vector3(0, 0, 0.0065f), 0.02f, owner ? new Color(1f, 0.8f, 0.3f) : creator || mod ? Color.white : new Color(0.05f, 0.05f, 0.04f), TextAnchor.MiddleCenter, FontStyle.Bold);
             tm.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // readable from the front (text faces away from its +Z)
             tm.gameObject.layer = r.chest.gameObject.layer;
             SetTape(tm, name);

@@ -85,11 +85,65 @@ namespace Rago
         public static bool IsDev { get; private set; }
         /// <summary>(3.79) UNDERCOVER (MOD tab): a moderator who looks like everyone else - no MOD / OWNER / CC badge on the
         /// name tape, a plain dog tag, and live events they start say "by a moderator". The mod tools all still work.
+        /// (3.80) And a DISGUISE: a made-up callsign, a random body and random clothes, new each time you go undercover -
+        /// on your name tape, your dog tag, the kill feed and your body. Turn it off and your own callsign, body and
+        /// clothes come straight back (your profile is never changed - only what's shown).
         /// Remembered on this headset; it only counts while the server says you're a moderator (or a test account).</summary>
         public static bool Undercover
         {
             get => (IsMod || IsDev) && PlayerPrefs.GetInt("rago_undercover", 0) == 1;
-            set { PlayerPrefs.SetInt("rago_undercover", value ? 1 : 0); PlayerPrefs.Save(); }
+            set
+            {
+                PlayerPrefs.SetInt("rago_undercover", value ? 1 : 0);
+                if (value) NewDisguise();
+                else { PlayerPrefs.DeleteKey("rago_uc_name"); PlayerPrefs.DeleteKey("rago_uc_seed"); PlayerPrefs.DeleteKey("rago_uc_look"); }
+                PlayerPrefs.Save();
+                ShowDisguise();
+            }
+        }
+
+        // ---- (3.80) the undercover disguise: what everyone else sees instead of your callsign, body and clothes
+        static readonly string[] UcWords = { "Viper", "Ghost", "Rook", "Maverick", "Shadow", "Falcon", "Nomad", "Raven", "Blaze", "Hunter", "Wolf",
+            "Fox", "Bandit", "Ranger", "Saber", "Cobra", "Phantom", "Titan", "Jinx", "Ace", "Duke", "Spike", "Echo", "Bolt", "Storm", "Frost",
+            "Ember", "Pixel", "Nova", "Rocket", "Moose", "Badger", "Otter", "Panda", "Waffles", "Pickles", "Biscuit", "Noodle", "Turbo", "Gizmo",
+            "Sarge", "Scout", "Chief", "Ziggy", "Mango", "Coco", "Taco", "Bean", "Dusty", "Rusty", "Tank", "Sparky", "Cricket", "Hawk", "Jester" };
+        static string UcName => PlayerPrefs.GetString("rago_uc_name", "");
+        static int UcSeed => PlayerPrefs.GetInt("rago_uc_seed", 0);
+        static string UcLook => PlayerPrefs.GetString("rago_uc_look", "");
+        /// <summary>The callsign everyone else sees (your own, or your undercover one).</summary>
+        public static string ShownName => Undercover && UcName.Length > 0 ? UcName : Profile.Current != null ? Profile.Current.DisplayName : "Operator";
+        /// <summary>The body (face, skin colour) everyone else sees.</summary>
+        public static int ShownSeed => Undercover && UcSeed > 0 ? UcSeed : Profile.Current != null ? Profile.Current.outfitSeed : 7;
+        /// <summary>The clothes everyone else sees.</summary>
+        public static string ShownLook => Undercover && UcLook.Length > 0 ? UcLook : Cosmetics.Mine;
+
+        /// <summary>A new undercover callsign (like "Rook27#4821"): a call word, sometimes a number, and a #tag.</summary>
+        public static void NewUndercoverName()
+        {
+            string n = UcWords[UnityEngine.Random.Range(0, UcWords.Length)] + (UnityEngine.Random.value < 0.4f ? UnityEngine.Random.Range(2, 100).ToString() : "");
+            PlayerPrefs.SetString("rago_uc_name", n + "#" + UnityEngine.Random.Range(1000, 10000));
+        }
+        static void NewDisguise()
+        {
+            NewUndercoverName();
+            PlayerPrefs.SetInt("rago_uc_seed", UnityEngine.Random.Range(1, 99999));   // a different face and skin colour
+            int C() => UnityEngine.Random.Range(0, Cosmetics.Colors.Length);
+            PlayerPrefs.SetString("rago_uc_look", Cosmetics.Encode(new Cosmetics.Look
+            {
+                shirt = UnityEngine.Random.Range(0, Cosmetics.ShirtNone), shirtCol = C(), pants = UnityEngine.Random.Range(0, Cosmetics.PantsNone), pantsCol = C(),
+                hat = UnityEngine.Random.Range(0, Cosmetics.Hats.Length), hatCol = C(), face = UnityEngine.Random.Range(0, Cosmetics.Faces.Length), shoes = 0, body = 0,
+            }));
+        }
+        /// <summary>Put the disguise on (or take it off): your own body and hands, then tell everyone in the room.</summary>
+        public static void ShowDisguise()
+        {
+            var pl = RagoGame.I != null ? RagoGame.I.Player : null;
+            if (pl != null)
+            {
+                if (pl.Body != null && !pl.Dead) pl.Body.Revive();
+                pl.HandL?.RebuildVisual(); pl.HandR?.RebuildVisual();
+            }
+            if (NetGame.Live) NetGame.I.Announce();
         }
         public static bool Banned { get; private set; }
         /// <summary>(3.58) The server said this version is too old: everything but your bunker is locked until you update.
@@ -104,6 +158,21 @@ namespace Rago
         public static string NeedVersion = "";
         static string CurVer { get { try { return PatchNotes.All[0].version; } catch { return ""; } } }
         public static string LastModReply = "";
+
+        /// <summary>(3.80) What the server knows about a player, for the moderator's pointer: money and XP (and raid stats)
+        /// from the last save its anti-cheat checked. known = false: nothing saved on the server for them yet.</summary>
+        public class ModInfoData { public bool known; public int money, xp, raids, kills, age; public float at; }
+        public static readonly Dictionary<string, ModInfoData> ModInfos = new Dictionary<string, ModInfoData>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, float> _modInfoAsked = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Ask the server about a player (moderators only - it doesn't answer anyone else). At most every 5 s each.</summary>
+        public void AskModInfo(string name)
+        {
+            if (_link == null || !_link.Connected || string.IsNullOrEmpty(name)) return;
+            if (_modInfoAsked.TryGetValue(name, out var t) && Time.unscaledTime - t < 5f) return;
+            _modInfoAsked[name] = Time.unscaledTime;
+            _link.Send(new W(P.ModInfo).Str(name).Frame());
+        }
+
         Action<List<string>> _searchCb; int _searchId;
         /// <summary>Callsigns matching what's typed (online players first, then anyone who's played here).</summary>
         public void Search(string q, Action<List<string>> cb)
@@ -422,11 +491,15 @@ namespace Rago
                     break;
                 }
                 case P.Role:
+                {
+                    bool wasUc = Undercover;
                     IsMod = r.U8() == 1;
                     IsDev = r.More && r.Bool();   // (3.76) a test account: only the server can say so
                     Log(IsMod ? "you're a moderator (MOD tab in the menu)" : "moderator role removed");
                     if (IsMod) RagoGame.I?.Player?.Toast("You're a moderator - the MOD tab is in your menu");
+                    if (Undercover != wasUc) ShowDisguise();   // (3.80) the undercover disguise goes on (or off) once the server says who you are
                     break;
+                }
                 case P.Outdated:
                 {
                     NeedVersion = r.More ? r.Str() : "";
@@ -496,6 +569,13 @@ namespace Rago
                     break;
                 }
                 case P.ModReply: LastModReply = r.Str(); RagoGame.I?.Player?.Toast(LastModReply); break;
+                case P.ModInfoIn:   // (3.80) a player's level and money, for the moderator's pointer
+                {
+                    string n = r.Str(); var d = new ModInfoData { known = r.Bool(), at = Time.unscaledTime };
+                    if (d.known) { d.money = r.I32(); d.xp = r.I32(); d.raids = r.I32(); d.kills = r.I32(); d.age = r.I32(); }
+                    ModInfos[n] = d;
+                    break;
+                }
                 case P.Gift:
                 {
                     string id = r.Str(), note = r.Str();
@@ -551,17 +631,19 @@ namespace Rago
                         RagoGame.I?.Player?.Hud.Center("OWNER BADGE\n<size=40>A gold name tape with a crown, and a gold dog tag.</size>", 6f);
                         break;
                     }
-                    if (id == "pet_giraffe")
+                    if (id.StartsWith("pet_") && BunkerPets.Known(id.Substring(4)))
                     {
-                        // (3.78) a pet giraffe: she moves into the bunker next time you go home
-                        var pf = Profile.Current;
-                        if (pf != null) { pf.pets ??= new System.Collections.Generic.List<string>(); if (!pf.pets.Contains("giraffe")) pf.pets.Add("giraffe"); pf.Save(); }
+                        // (3.78) a pet from the owner (the giraffe; 3.80: the seal, peanut, elephant, lion, snail, ferret, axolotl):
+                        // it's yours, and it's the pet that's out in your bunker now (BunkerPets brings it out in a moment)
+                        string kind = id.Substring(4);
+                        BunkerPets.Give(kind);
                         Sfx.UI(Synth.Ding(), 0.6f);
-                        // in your bunker right now: she walks in straight away (she used to wait until you next came home)
                         var gm = RagoGame.I;
                         bool here = gm != null && !RagoGame.Travelling && gm.Area == Area.Bunker && gm.Map is BunkerMap;
-                        if (here) { try { Giraffe.Create(gm.Map.transform, new Vector3(-3f, 0, 1.5f)); } catch (Exception e) { Debug.LogWarning("[Rago] giraffe: " + e); here = false; } }
-                        gm?.Player?.Hud.Center("YOU GOT A PET GIRAFFE\n<size=40>" + note + "\n" + (here ? "She's in your bunker now - mind her head." : "She'll be in your bunker when you get home.") + "</size>", 7f);
+                        string what = kind == "peanut" ? "A PET PEANUT" : kind == "elephant" || kind == "axolotl" ? "AN " + kind.ToUpper() : "A PET " + kind.ToUpper();
+                        gm?.Player?.Hud.Center("YOU GOT " + what + "\n<size=40>" + note + "\n" + (here ? "It's in your bunker now." : "It'll be in your bunker when you get home.")
+                            + (BunkerPets.IsTogether(kind) ? "\nIt's out with all your other animals."   // (3.80) the six are all out at once
+                                                           : "\nSwitch pets any time: menu > SETTINGS > MORE > MORE") + "</size>", 8f);
                         break;
                     }
                     if (id != "cc_trophy" || Db.Get(id) == null) break;   // only what the owner hands out

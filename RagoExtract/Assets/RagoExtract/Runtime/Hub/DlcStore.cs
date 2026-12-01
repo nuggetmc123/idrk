@@ -81,7 +81,7 @@ namespace Rago
                 UI.Text(card, p.name, new Vector3(0, 0.855f, -0.016f), 0.058f, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
                 UI.Text(card, p.tagline, new Vector3(0, 0.735f, -0.006f), 0.028f, UI.Dim, TextAnchor.MiddleCenter, FontStyle.Italic);
                 // the showcase: a rifle wearing each of the pack's skins in turn
-                var skins = GunSkins.All.FindAll(sk => sk.pack == p.id);
+                var skins = Dlc.Skins(p);
                 var show = new Showcase();
                 var stand = new GameObject("Showcase").transform; stand.SetParent(card, false); stand.localPosition = new Vector3(0, 0.47f, -0.12f);
                 var rifle = Db.Get("sentinel") ?? Db.Get("p9");

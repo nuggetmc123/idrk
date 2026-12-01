@@ -766,7 +766,7 @@ namespace Rago
             if (killer > 0 && killer < 1000)
             {
                 DeathCause(killer, out string tagBy, out string tagWith);
-                carried.Add(DogTagItem.Make(prof.DisplayName, tagBy, tagWith, DogTagItem.MyStyle(), _map != null ? _map.DisplayName : ""));
+                carried.Add(DogTagItem.Make(RelayBackend.ShownName, tagBy, tagWith, DogTagItem.MyStyle(), _map != null ? _map.DisplayName : ""));   // (3.80) undercover: the disguise's name
             }
             int kept = 0;
             for (int i = 0; i < prof.stashAmmo.Length && i < gear.Ammo.Length; i++)

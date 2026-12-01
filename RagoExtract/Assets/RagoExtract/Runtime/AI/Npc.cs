@@ -155,11 +155,149 @@ namespace Rago
             n.Agent.radius = 0.35f; n.Agent.height = 1.8f; n.Agent.speed = 1.6f; n.Agent.acceleration = 10f; n.Agent.angularSpeed = 0f;
             n.Agent.updateRotation = false; n.Agent.stoppingDistance = 0.4f; n.Agent.autoBraking = true;
             n.Agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
-            if (NavMesh.SamplePosition(pos, out var hit, 3f, NavMesh.AllAreas)) n.Agent.Warp(hit.position);
-            n.MakePatrol(pos, boss != null ? 9f : 35f, boss != null ? 14 : 6);   // bosses keep to their lair (but walk round it)
+            // (3.79) on the real ground, on the navmesh AT THAT LEVEL: a raw spawn point can be inside a hill, and the nearest
+            // navmesh can be a hidden layer under the ground (they turned up under the map). No navmesh here yet (the open
+            // country, a part still baking): they stand on the ground and the navmesh watchdog gets them moving once it's there
+            if (FindNavSpot(pos, out var spot, out var ground)) n.Place(spot);
+            else { n.Agent.enabled = false; go.transform.position = ground; n._navT = 0.3f; }
+            n.MakePatrol(n.Agent.enabled ? spot : ground, boss != null ? 9f : 35f, boss != null ? 14 : 6);   // bosses keep to their lair (but walk round it)
             n._think = n._rng.Range(0f, 0.3f);
             n._waitT = n._rng.Range(3f, 30f);   // staggered, so the whole map doesn't start walking at once
             return n;
+        }
+
+        // ------------------------------------------------------------------------------- (3.79) standing on the ground
+        /// <summary>The real ground under p: the floor under their feet (looking down from head height, so indoors it's the
+        /// floor and not the roof) - or, for a point inside a hill or under the ground, the surface on top.</summary>
+        public static Vector3 GroundUnder(Vector3 p)
+        {
+            var map = RagoGame.I != null ? RagoGame.I.Map : null;
+            int mask = Ballistics.WallMask;
+            Vector3 g = p;
+            bool found = Physics.Raycast(p + Vector3.up * 1.5f, Vector3.down, out var h, 6f, mask, QueryTriggerInteraction.Ignore);
+            if (found) g = h.point;
+            if (map == null || map.Half <= 0f) return g;   // the island maps only (the Underground really is below ground)
+            float hill = map.HillY(p);
+            if (hill > g.y + 0.8f)
+            {
+                // inside a hill: up onto its slope
+                g = new Vector3(p.x, hill, p.z);
+                if (Physics.Raycast(g + Vector3.up * 2f, Vector3.down, out h, 4f, mask, QueryTriggerInteraction.Ignore)) g = h.point;
+            }
+            else if (!found || g.y < -3.2f)
+            {
+                // under the ground (nothing under them, or a hidden layer far below): back up on top
+                float from = Mathf.Max(p.y, 0f) + 3f;
+                if (Physics.Raycast(new Vector3(p.x, from, p.z), Vector3.down, out h, from + 12f, mask, QueryTriggerInteraction.Ignore) && h.point.y > -3.2f) g = h.point;
+            }
+            return g;
+        }
+
+        /// <summary>A spot on the navmesh on the real ground at p (or a few metres round it) - never a layer far under or
+        /// over it. False when there's no navmesh there: `ground` is still where to stand.</summary>
+        public static bool FindNavSpot(Vector3 p, out Vector3 spot, out Vector3 ground)
+        {
+            ground = GroundUnder(p);
+            if (SampleLevel(ground, out spot)) return true;
+            for (int ring = 1; ring <= 3; ring++)
+            {
+                float r = ring * 1.8f;
+                for (int k = 0; k < 6; k++)
+                {
+                    float a = (k + ring * 0.5f) * Mathf.PI / 3f;
+                    var g2 = GroundUnder(ground + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
+                    if (SampleLevel(g2, out spot)) return true;
+                }
+            }
+            spot = ground;
+            return false;
+        }
+
+        static bool SampleLevel(Vector3 g, out Vector3 spot)
+        {
+            spot = g;
+            if (!NavMesh.SamplePosition(g, out var h, 2f, NavMesh.AllAreas) || Mathf.Abs(h.position.y - g.y) > 1f) return false;
+            spot = h.position;
+            return true;
+        }
+
+        /// <summary>Put them on the navmesh at spot (turning the agent on there, so it never tries to start off the navmesh).</summary>
+        void Place(Vector3 spot)
+        {
+            if (Agent == null) { transform.position = spot; return; }
+            if (Agent.enabled && Agent.isOnNavMesh) { Agent.Warp(spot); return; }
+            Agent.enabled = false;
+            transform.position = spot;
+            Agent.enabled = true;
+            if (Agent.isOnNavMesh) Agent.Warp(spot);
+        }
+
+        // ---- the navmesh watchdog (the raider in charge only): nobody stays frozen off the navmesh, under the map or stuck
+        float _navT = 2f, _stuckT;
+        Vector3 _stuckAt;
+
+        void NavWatchdog(float dt)
+        {
+            if ((_navT -= dt) > 0f) return;
+            _navT = 2f;
+            if (Agent == null || Rig == null || Rig.ragdoll || _knockT > 0f) return;
+            var map = RagoGame.I != null ? RagoGame.I.Map : null;
+            Vector3 pos = transform.position;
+            bool under = map != null && map.Half > 0f && pos.y < -3.2f;
+            if (AgentOk && !under) { StuckCheck(pos); return; }
+            // off the navmesh (spawned where there was none yet, knocked off it) or under the map: onto it at ground level
+            if (FindNavSpot(pos, out var spot, out var ground) || (map != null && map.NavCovers(ground) && SampleNear(ground, out spot)))
+            {
+                Place(spot);
+                if (_patrol.Count == 0) MakePatrol(spot, IsBoss ? 9f : 35f, IsBoss ? 14 : 8);
+                _stuckAt = spot; _stuckT = 0f;
+                return;
+            }
+            // no navmesh here at all (the open country): stand on the ground meanwhile, and have one baked round them
+            if (Agent.enabled) Agent.enabled = false;
+            transform.position = ground;
+            if (map != null) map.EnsureNavAround(ground);
+        }
+
+        /// <summary>Within a baked area but nothing walkable at their own level (an upper floor that isn't on the navmesh,
+        /// wedged in clutter): the nearest walkable spot a floor or so away.</summary>
+        static bool SampleNear(Vector3 g, out Vector3 spot)
+        {
+            spot = g;
+            if (!NavMesh.SamplePosition(g, out var h, 6f, NavMesh.AllAreas) || Mathf.Abs(h.position.y - g.y) > 3.6f) return false;
+            spot = h.position;
+            return true;
+        }
+
+        /// <summary>Walking somewhere but not getting anywhere for ~8 s (outside a fight): head somewhere else instead.</summary>
+        void StuckCheck(Vector3 pos)
+        {
+            bool walking = State != NpcState.Combat && State != NpcState.Cover && _healT <= 0f && _blind <= 0f && _down <= 0f && !Agent.isStopped
+                && (Agent.pathStatus == NavMeshPathStatus.PathInvalid || (!Agent.pathPending && Agent.hasPath && Agent.remainingDistance > 1.2f));   // not just waiting at a patrol point
+            if (!walking || (pos - _stuckAt).sqrMagnitude > 0.25f) { _stuckAt = pos; _stuckT = 0f; return; }
+            _stuckT += 2f;
+            if (_stuckT < 8f) return;
+            _stuckT = 0f;
+            Agent.ResetPath();
+            if (State == NpcState.Investigate || State == NpcState.Search) State = NpcState.Patrol;
+            if (_patrol.Count == 0) MakePatrol(pos, IsBoss ? 9f : 35f, 8);
+            if (_patrol.Count > 0) { _patrolIdx = (_patrolIdx + 1 + _rng.Range(0, _patrol.Count)) % _patrol.Count; Go(_patrol[_patrolIdx], 1.4f); }
+        }
+
+        // the body stands on the real ground: the navmesh is a simplified copy of it that sags under rolling hills (they sank
+        // into slopes, up to their knees on the big hills) and rides over small bumps
+        float _gOff, _gWant, _gT;
+        float GroundOffset(float camDist, float dt)
+        {
+            if ((_gT -= dt) <= 0f)
+            {
+                _gT = camDist < 30f ? 0f : camDist < 80f ? 0.15f : 0.5f;
+                Vector3 p = transform.position;
+                _gWant = Physics.Raycast(p + Vector3.up * 1f, Vector3.down, out var h, 2.2f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)
+                    ? Mathf.Clamp(h.point.y - p.y, -0.9f, 0.9f) : 0f;
+            }
+            _gOff = Mathf.MoveTowards(_gOff, _gWant, dt * 4f);
+            return _gOff;
         }
 
         void MakePatrol(Vector3 pos, float radius, int tries)
@@ -406,14 +544,15 @@ namespace Rago
 
         void GetUp()
         {
-            Vector3 p = Rig.hips.position;
-            if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var gh, 4f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) p = gh.point;
-            if (NavMesh.SamplePosition(p, out var nh, 3f, NavMesh.AllAreas)) p = nh.position;
+            // (3.79) back on their feet on the real ground and the navmesh at that level (knocked onto a roof, a slope, through
+            // the ground...); no navmesh there: the watchdog gets them onto some in a moment
+            bool onNav = FindNavSpot(Rig.hips.position, out var spot, out var ground);
+            Vector3 p = onNav ? spot : ground;
             transform.position = p;
             Rig.SetRagdoll(false);
             Rig.root.SetLayerRecursive(Layers.Npc);
             if (GunModel != null && GunModel.root != null) GunModel.root.transform.SetParent(transform, true);   // back in the normal aiming pose next frame
-            if (Agent != null) { Agent.enabled = true; if (Agent.isOnNavMesh) Agent.Warp(p); }
+            if (Agent != null) { if (onNav) Place(p); else { Agent.enabled = false; _navT = 0.3f; } }
             _down = 1f; _stagger = 1f;   // a moment to get their bearings
             if (!Puppet && State != NpcState.Combat) { State = NpcState.Investigate; _lastKnown = p; _searchT = 6f; }
         }
@@ -434,6 +573,7 @@ namespace Rago
             if (Alive) Footsteps.Track(ref _stepLast, ref _stepDist, ref _stepLeft, transform.position, transform.forward, dt, 0.45f);
             _blind -= dt;
             if (Puppet) { PuppetUpdate(dt); return; }
+            NavWatchdog(dt);   // (3.79)
             _think -= dt;
             if (_think <= 0) { _think = 0.2f; Perceive(0.2f); Decide(); }
             Act(dt);
@@ -745,7 +885,9 @@ namespace Rago
         {
             if (!Puppet) return;
             Puppet = false;
-            if (Agent != null) { Agent.enabled = true; if (NavMesh.SamplePosition(transform.position, out var h, 3f, NavMesh.AllAreas)) Agent.Warp(h.position); }
+            // (3.79) onto the navmesh at ground level (not just the nearest bit of it, which could be under the ground); none
+            // here: the navmesh watchdog sorts it out in a moment
+            if (Agent != null) { if (FindNavSpot(transform.position, out var spot, out var ground)) Place(spot); else { Agent.enabled = false; transform.position = ground; _navT = 0.3f; } }
         }
 
         public void MakePuppet()
@@ -766,6 +908,7 @@ namespace Rago
             float dt = Time.deltaTime;
             _recoil = Mathf.MoveTowards(_recoil, 0, dt * 8f);
             Vector3 root = transform.position;
+            root.y += GroundOffset(camDist, dt);   // (3.79) feet on the real ground, not the navmesh's rough copy of it
             float h = _crouch ? 1.15f : 1.62f;
             if (_down > 0) h = 0.75f;                                // knocked down: on their knees / backside
             h -= _hunch * 0.28f;                                     // gut / chest hit: doubled over
