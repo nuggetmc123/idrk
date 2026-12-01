@@ -11,7 +11,7 @@ namespace Rago
                 "NO TWO PLAYERS CAN HAVE THE SAME CALLSIGN (whatever the #tag). When you pick one, the ID terminal checks it with the server first. If two players already shared a callsign, whoever had it first keeps it - the other is sent back to the ID terminal to pick a new one.",
                 "QUEUE COUNTDOWN: once 2 players are in, the raid counts down from 15 - back to 15 every time someone else joins - and from 5 once the lobby is full.",
                 "FIXED: when an air drop landed you could get sent back to your bunker, and selling at the shops or the Exchange could pay nothing and reset you (or bounce you to your bunker from the Market). The anti-cheat mistook the air drop's Courier and guards for a cheat - that's fixed and everyone's false strikes are cleared.",
-                "ANTI-CHEAT: the server now spots speed and fly hacks, and money has to come from actually playing (extracting and selling). The tester tools aren't in the public game any more.",
+                "ANTI-CHEAT: the server now spots speed and fly hacks, and money has to come from actually playing (extracting and selling).",
             }),
             ("3.76", "Trader jobs, ammo packs and new bags", new[] {
                 "TRADER JOBS: Viktor, Mara, Doc Hale and Silas each have their own line of 4 jobs, on a clipboard by their counter. Every job has a checklist (like \"Turn in 2 Tin Cans 0/2\", \"Open an air drop 0/1\", \"Sell a T2 Light Plate Carrier 0/1\") and pays cash, XP and sometimes gear.",

@@ -29,12 +29,7 @@ namespace Rago
         static readonly string[] AllowedCallsigns = { "test#1714" };
         /// <summary>The test account (the one that can spectate): it counts as level 9999 everywhere.</summary>
         /// (3.76) Outside the Unity editor the SERVER decides (owner panel: "Make test account") - a callsign is easy to fake.
-        /// (3.77) And only in a dev build (RAGO_DEV_TOOLS): in the public build nobody is a test account, whatever a modded copy claims.
-#if RAGO_DEV_TOOLS || UNITY_EDITOR
         public static bool IsTestAccount => Application.isEditor ? Allowed() : RelayBackend.IsDev;
-#else
-        public static bool IsTestAccount => false;
-#endif
         static bool Allowed()
         {
             var p = Profile.Current;

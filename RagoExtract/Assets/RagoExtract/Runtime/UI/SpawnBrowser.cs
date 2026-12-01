@@ -20,7 +20,6 @@ namespace Rago
 
         public static void Open(Transform at)
         {
-            if (!Tester.Built) return;   // (3.77) the spawn board only works in dev builds
             if (_i == null) { var go = new GameObject("SpawnBrowser"); DontDestroyOnLoad(go); _i = go.AddComponent<SpawnBrowser>(); _i.Build(); }
             _i.transform.SetPositionAndRotation(at.position, at.rotation);
             _i._panel.gameObject.SetActive(true);
@@ -78,9 +77,7 @@ namespace Rago
                 int col = k % Cols, row = k / Cols;
                 var c = new Vector3(-0.39f + col * (tw + 0.01f), 0.17f - row * (th + 0.015f), 0);
                 UI.Button(_content, "", c, new Vector2(tw, th), () => { Close();
-#if RAGO_DEV_TOOLS || UNITY_EDITOR
                     Tester.BeginPlace(d);
-#endif
                 }, new Color(0.17f, 0.18f, 0.19f));
                 // the little model, turned side-on and a bit towards you, filling the top of the tile
                 var holder = new GameObject("Model").transform;

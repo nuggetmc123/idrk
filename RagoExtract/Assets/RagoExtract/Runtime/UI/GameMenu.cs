@@ -270,10 +270,6 @@ namespace Rago
 
         void DrawTester()
         {
-#if !(RAGO_DEV_TOOLS || UNITY_EDITOR)
-            Line("Tester tools are only in dev builds.", 0.2f);   // (3.77) the public build has none
-        }
-#else
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;
             if (pl == null) return;
             float y = 0.2f;
@@ -304,7 +300,6 @@ namespace Rago
             Btn("SPAWN NPC", 0.36f, y, 0.2f, () => { Show(false); Tester.BeginPlace(null, _npcKind); }, Stop); y -= 0.08f;
             Line("NPCs only spawn in a raid (in multiplayer, everyone sees them).", y, 0.02f, UI.Dim);
         }
-#endif
 
         void DrawParty()
         {
