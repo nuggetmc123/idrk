@@ -121,7 +121,7 @@ namespace Rago
         }
 
         // ---- the raid terminal shows these: the real photo of each map, kept from the last raid you played there
-        public const int ShotVersion = 1;
+        public const int ShotVersion = 2;   // (3.79) the maps look different now: take new photos
         public static string ShotPath(string id) => System.IO.Path.Combine(Application.persistentDataPath, "mapshots", id + "_v" + ShotVersion + ".png");
         static void SaveShot(string id, Texture2D tex)
         {

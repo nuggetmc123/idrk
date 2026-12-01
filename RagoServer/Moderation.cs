@@ -560,6 +560,7 @@ namespace RagoServer
                         case "giraffe": return GiveItem(k.Key, k.Name, "pet_giraffe", "pet giraffe", "from the owner - mind the doorways");
                         case "ownerskin": return GiveItem(k.Key, k.Name, "skin_owner", "Owner skin", "the owner's own");
                         case "ownerbadge": return GiveItem(k.Key, k.Name, "badge_owner", "Owner badge", "the owner's own");
+                        case "allskins": return GiveItem(k.Key, k.Name, "skins_all", "every gun skin", "from the owner - every skin in the game");
                     }
                     return "?";
                 }
@@ -677,7 +678,7 @@ namespace RagoServer
                 sb.Append(IsDev(k.Key) ? Btn(sess, "undev", k.Key, "Remove test account") : Btn(sess, "dev", k.Key, "Make test account"));
                 sb.Append(Btn(sess, "cc", k.Key, "Give CC", "<select name=what><option value=trophy>CC trophy</option><option value=skin>CC skin</option><option value=both>Trophy + skin</option></select> ", "green"));
                 sb.Append(Btn(sess, "betaskin", k.Key, "Give Beta skin", "", "green"));
-                sb.Append(Btn(sess, "gift378", k.Key, "Give", "<select name=what><option value=uwu>UwU skin</option><option value=giraffe>Pet giraffe</option><option value=ownerskin>Owner skin</option><option value=ownerbadge>Owner badge</option></select> ", "green"));
+                sb.Append(Btn(sess, "gift378", k.Key, "Give", "<select name=what><option value=uwu>UwU skin</option><option value=giraffe>Pet giraffe</option><option value=ownerskin>Owner skin</option><option value=ownerbadge>Owner badge</option><option value=allskins>ALL gun skins</option></select> ", "green"));
                 sb.Append(Btn(sess, "rename", k.Key, "Rename", "<input name=name placeholder='new callsign' size=10 maxlength=14> "));
                 sb.Append("</td></tr>");
             }

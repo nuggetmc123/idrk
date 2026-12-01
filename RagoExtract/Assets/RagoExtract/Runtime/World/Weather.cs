@@ -41,16 +41,19 @@ namespace Rago
             if (Festive.On || map.Id == "northpole") { Snow = true; Rain = false; }   // Christmas: it snows instead of raining
             var sun = map.Sun;
             Color sky = RenderSettings.ambientSkyColor, eq = RenderSettings.ambientEquatorColor, gr = RenderSettings.ambientGroundColor;
-            Color skyTop = new Color(0.32f, 0.45f, 0.62f), skyHor = new Color(0.68f, 0.72f, 0.75f);
-            float clouds = 0.5f;
+            // (3.79) a clear day keeps the map's OWN sky (the Dockyard's sunset, Old Town's dawn...) - every map used to get
+            // the same plain blue one here
+            Color skyTop = map.HasSky ? map.SkyTop : new Color(0.32f, 0.45f, 0.62f), skyHor = map.HasSky ? map.SkyHorizon : new Color(0.68f, 0.72f, 0.75f);
+            float clouds = map.HasSky ? map.SkyClouds : 0.5f;
+            var haze = (map.Look ?? Biome.Default).overcast;
             if (Rain || Fog)
             {
-                // overcast: grey sky, flat light
+                // overcast: a low sky and flat light, in the map's own haze (blue sea mist, green forest mist, brown...)
                 sun.intensity *= 0.55f; sun.shadowStrength *= 0.5f;
                 sky *= 0.75f; eq *= 0.75f; gr *= 0.75f;
-                skyTop = new Color(0.42f, 0.45f, 0.48f); skyHor = new Color(0.6f, 0.62f, 0.64f); clouds = 1f;
+                skyTop = Color.Lerp(new Color(0.42f, 0.45f, 0.48f), haze * 0.82f, 0.6f); skyHor = Color.Lerp(new Color(0.6f, 0.62f, 0.64f), haze * 1.1f, 0.6f); clouds = 1f;
                 RenderSettings.fog = true;
-                RenderSettings.fogColor = new Color(0.52f, 0.55f, 0.58f);
+                RenderSettings.fogColor = haze;
                 RenderSettings.fogDensity = Mathf.Max(RenderSettings.fogDensity, Fog ? 0.016f : 0.0035f);
             }
             if (Night)

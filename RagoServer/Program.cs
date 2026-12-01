@@ -277,7 +277,8 @@ namespace RagoServer
                 case P.EventReq:
                 {
                     byte kind = r.U8(); int minutes = r.I32();
-                    OnEventRequest(c, kind, minutes);
+                    bool undercover = r.More && r.Bool();   // (3.79) an undercover mod: everyone sees "by a moderator"
+                    OnEventRequest(c, kind, minutes, undercover);
                     break;
                 }
                 case P.ModReq:

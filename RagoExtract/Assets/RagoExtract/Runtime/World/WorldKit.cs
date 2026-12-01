@@ -15,6 +15,8 @@ namespace Rago
         readonly Dictionary<(Material, int, int), MB> _batches = new Dictionary<(Material, int, int), MB>();
         readonly Dictionary<Synth.Surface, Transform> _colRoots = new Dictionary<Synth.Surface, Transform>();
         public Rng Rng;
+        /// <summary>(3.79) The map's look: tints the trees, bushes, grass, ferns and rocks (see Biomes.cs).</summary>
+        public Biome Look = Biome.Default;
 
         public WorldBuilder(Transform root, int seed) { Root = root; Rng = new Rng(seed); }
 
@@ -626,7 +628,7 @@ namespace Rago
         public void Pine(Vector3 pos, float h)
         {
             Cyl(pos - Vector3.up * 0.3f, pos + Vector3.up * h * 0.97f, h * 0.022f, h * 0.007f, 8, BarkMat, new Color(0.55f, 0.45f, 0.38f), true, Synth.Surface.Wood);
-            Color tint = Color.Lerp(new Color(0.85f, 0.95f, 0.8f), new Color(0.7f, 0.78f, 0.62f), Rng.Value);
+            Color tint = Color.Lerp(new Color(0.85f, 0.95f, 0.8f), new Color(0.7f, 0.78f, 0.62f), Rng.Value) * Look.pineMul;
             // inner body: two slim dark cones, so the tree isn't see-through between branches
             for (int i = 0; i < 2; i++)
             {
@@ -678,7 +680,7 @@ namespace Rago
                 Vector3 to = crown + new Vector3(Mathf.Sin(ang) * rad.x * 0.7f, rad.y * Rng.Range(0f, 0.4f), Mathf.Cos(ang) * rad.z * 0.7f);
                 Raw(BarkMat, pos).Cyl(from, to, tr * 0.45f, tr * 0.15f, 6, barkC, false);
             }
-            Color tint = birch ? new Color(1.05f, 1.1f, 0.75f) : Color.Lerp(new Color(0.95f, 1f, 0.85f), new Color(0.8f, 0.85f, 0.6f), Rng.Value);
+            Color tint = (birch ? new Color(1.05f, 1.1f, 0.75f) : Color.Lerp(new Color(0.95f, 1f, 0.85f), new Color(0.8f, 0.85f, 0.6f), Rng.Value)) * Look.LeavesAt(pos);   // (3.79) autumn colours at Old Town
             Raw(CanopyCore, pos).Sphere(crown, rad * 0.5f, 8, tint * 0.72f);
             var mb = Raw(LeafMat, pos);
             int clumps = Mathf.RoundToInt(Mathf.Lerp(20, 32, Mathf.InverseLerp(6f, 16f, h)));
@@ -697,7 +699,7 @@ namespace Rago
         public void Bush(Vector3 pos, float size)
         {
             var mb = Raw(LeafMat, pos);
-            Color tint = Color.Lerp(new Color(0.85f, 0.95f, 0.7f), new Color(0.7f, 0.8f, 0.55f), Rng.Value);
+            Color tint = Color.Lerp(new Color(0.85f, 0.95f, 0.7f), new Color(0.7f, 0.8f, 0.55f), Rng.Value) * Look.BushAt(pos);
             Raw(CanopyCore, pos).Sphere(pos + Vector3.up * size * 0.3f, new Vector3(size * 0.26f, size * 0.2f, size * 0.26f), 6, tint * 0.7f);
             int n = 4 + Rng.Range(0, 3);
             for (int i = 0; i < n; i++)
@@ -711,7 +713,7 @@ namespace Rago
         public void GrassTuft(Vector3 pos, float size)
         {
             var mb = Raw(GrassMat, pos);
-            Color tint = Color.Lerp(new Color(0.95f, 1f, 0.8f), new Color(0.85f, 0.8f, 0.55f), Rng.Value);
+            Color tint = Color.Lerp(Look.tuftA, Look.tuftB, Rng.Value);   // (3.79) pale beach grass, golden autumn grass, swamp grass...
             float rot = Rng.Range(0f, 180f);
             for (int k = 0; k < 3; k++)
             {
@@ -725,7 +727,7 @@ namespace Rago
         public void Fern(Vector3 pos, float size)
         {
             var mb = Raw(FernMat, pos);
-            Color tint = Color.Lerp(Color.white, new Color(0.8f, 0.9f, 0.65f), Rng.Value);
+            Color tint = Color.Lerp(Color.white, new Color(0.8f, 0.9f, 0.65f), Rng.Value) * Look.fernMul;   // (3.79) brown bracken in the autumn
             int n = 5 + Rng.Range(0, 3);
             float rot = Rng.Range(0f, 360f);
             for (int k = 0; k < n; k++)
@@ -742,7 +744,132 @@ namespace Rago
         {
             var m = Mats.Lit("rock", Color.white, 0, 0.2f, Mats.Concrete, null, 0.6f, 0.1f, true, 0.7f);
             Vector3 r = new Vector3(size * Rng.Range(0.8f, 1.4f), size * Rng.Range(0.5f, 0.9f), size * Rng.Range(0.8f, 1.3f));
-            Sphere(pos, r, 9, m, new Color(0.55f, 0.53f, 0.5f) * Rng.Range(0.8f, 1.1f), true, Synth.Surface.Concrete);
+            Sphere(pos, r, 9, m, Look.rock * Rng.Range(0.8f, 1.1f), true, Synth.Surface.Concrete);
+        }
+
+        // =========================================================================== (3.79) each map's own country
+        /// <summary>A bare dead tree: a pale, cracked trunk, a snapped-off top and a few crooked bare limbs. Trunk collider.</summary>
+        public void DeadTree(Vector3 pos, float h)
+        {
+            Color barkC = Look.deadBark * Rng.Range(0.85f, 1.08f);
+            float tr = h * 0.03f;
+            Vector3 lean = new Vector3(Rng.Range(-0.08f, 0.08f), 0, Rng.Range(-0.08f, 0.08f)) * h;
+            Vector3 top = pos + Vector3.up * h * 0.82f + lean;
+            Cyl(pos - Vector3.up * 0.3f, top, tr, tr * 0.45f, 7, BarkMat, barkC, true, Synth.Surface.Wood);
+            // a jagged, snapped top
+            Raw(BarkMat, pos).Cyl(top, top + new Vector3(Rng.Range(-0.15f, 0.15f), h * 0.07f, Rng.Range(-0.15f, 0.15f)), tr * 0.45f, tr * 0.08f, 5, barkC * 0.9f, false);
+            // roots flaring out at the foot
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * 90f + Rng.Range(-20f, 20f)) * Mathf.Deg2Rad;
+                Vector3 d = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                Raw(BarkMat, pos).Cyl(pos + Vector3.up * tr * 1.6f, pos + d * tr * 3.2f - Vector3.up * 0.05f, tr * 0.5f, tr * 0.2f, 5, barkC * 0.85f, false);
+            }
+            // crooked limbs: each bends once and forks once
+            int limbs = Rng.Range(3, 6);
+            for (int i = 0; i < limbs; i++)
+            {
+                float t = Rng.Range(0.35f, 0.8f), a = (i * 360f / limbs + Rng.Range(-30f, 30f)) * Mathf.Deg2Rad;
+                Vector3 from = pos + Vector3.up * h * 0.82f * t + lean * t;
+                Vector3 d = new Vector3(Mathf.Sin(a), Rng.Range(0.5f, 1.1f), Mathf.Cos(a)).normalized;
+                float len = h * Rng.Range(0.16f, 0.28f) * (1.1f - t * 0.4f);
+                Vector3 mid = from + d * len * 0.55f, end = mid + (d + new Vector3(Rng.Range(-0.5f, 0.5f), Rng.Range(-0.2f, 0.4f), Rng.Range(-0.5f, 0.5f))).normalized * len * 0.5f;
+                float lr = tr * Mathf.Lerp(0.5f, 0.3f, t);
+                var mb = Raw(BarkMat, pos);
+                mb.Cyl(from, mid, lr, lr * 0.65f, 5, barkC, false);
+                mb.Cyl(mid, end, lr * 0.65f, lr * 0.15f, 5, barkC, false);
+                Vector3 twig = mid + (d + new Vector3(Rng.Range(-0.7f, 0.7f), 0.5f, Rng.Range(-0.7f, 0.7f))).normalized * len * 0.35f;
+                mb.Cyl(mid, twig, lr * 0.4f, lr * 0.08f, 4, barkC, false);
+            }
+        }
+
+        /// <summary>A fallen, mossy log lying on the ground from a0 to c0 (ground points, so it follows a slope), with a broken
+        /// branch stub. Solid.</summary>
+        public void Log(Vector3 a0, Vector3 c0, float r)
+        {
+            Vector3 pos = (a0 + c0) * 0.5f, d = (c0 - a0) * 0.5f;
+            Vector3 a = a0 + Vector3.up * r * 0.85f, c = c0 + Vector3.up * r * 0.8f;
+            Cyl(a, c, r, r * 0.85f, 9, BarkMat, Look.deadBark * 0.75f, true, Synth.Surface.Wood);
+            // the moss along its top, a pale cut end, a branch stub
+            Raw(CanopyCore, pos).Cyl(a + Vector3.up * r * 0.55f, c + Vector3.up * r * 0.5f, r * 0.62f, r * 0.5f, 7, new Color(0.45f, 0.62f, 0.3f), false);
+            var wood = Mats.Lit("cut_wood", new Color(0.72f, 0.58f, 0.4f), 0f, 0.2f, Mats.Wood, null, 0.3f, 0f);
+            Raw(wood, pos).Cyl(c, c + (c - a).normalized * 0.01f, r * 0.84f, r * 0.84f, 9, Color.white, true);
+            Vector3 s = pos + d * Rng.Range(-0.5f, 0.5f) + Vector3.up * r * 1.6f;
+            Raw(BarkMat, pos).Cyl(s - Vector3.up * r * 0.7f, s + new Vector3(Rng.Range(-0.3f, 0.3f), 0.45f, Rng.Range(-0.3f, 0.3f)), r * 0.25f, r * 0.08f, 5, Look.deadBark * 0.7f, false);
+        }
+
+        /// <summary>An old tree stump with a pale sawn top. Solid.</summary>
+        public void Stump(Vector3 pos, float r, float h)
+        {
+            Cyl(pos - Vector3.up * 0.2f, pos + Vector3.up * h, r * 1.15f, r, 9, BarkMat, Look.deadBark * 0.8f, false);
+            Collider(pos + Vector3.up * (h - 0.2f) * 0.5f, new Vector3(r * 1.9f, h + 0.2f, r * 1.9f), Quaternion.identity, Synth.Surface.Wood);   // flat-topped (a capsule stood up past the top)
+            var wood = Mats.Lit("cut_wood", new Color(0.72f, 0.58f, 0.4f), 0f, 0.2f, Mats.Wood, null, 0.3f, 0f);
+            Raw(wood, pos).Cyl(pos + Vector3.up * h, pos + Vector3.up * (h + 0.012f), r * 0.93f, r * 0.9f, 9, Color.white, true);
+        }
+
+        /// <summary>A clump of red toadstools with white spots. No collider.</summary>
+        public void Toadstools(Vector3 pos, int n)
+        {
+            var m = Mats.Lit("toadstool", Color.white, 0f, 0.45f);
+            var mb = Raw(m, pos);
+            Color cap = new Color(0.62f, 0.035f, 0.02f), stem = new Color(0.78f, 0.75f, 0.66f), spot = new Color(0.85f, 0.83f, 0.78f);
+            for (int i = 0; i < n; i++)
+            {
+                var o = Rng.InCircle() * 0.35f;
+                Vector3 p = pos + new Vector3(o.x, 0, o.y);
+                float s = Rng.Range(0.6f, 1.3f), h = 0.1f * s, cr = 0.06f * s;
+                mb.Cyl(p - Vector3.up * 0.02f, p + Vector3.up * h, 0.014f * s, 0.011f * s, 6, stem, false);
+                mb.Sphere(p + Vector3.up * h, new Vector3(cr, cr * 0.55f, cr), 8, cap, 0f, 0.55f);
+                for (int k = 0; k < 4; k++)
+                {
+                    float a = Rng.Range(0f, Mathf.PI * 2f), up = Rng.Range(0.25f, 0.75f);
+                    Vector3 sp = p + Vector3.up * h + new Vector3(Mathf.Cos(a) * cr * up, cr * 0.55f * Mathf.Sqrt(1f - up * up), Mathf.Sin(a) * cr * up);
+                    mb.Sphere(sp, Vector3.one * cr * 0.16f, 4, spot);
+                }
+            }
+        }
+
+        /// <summary>Fallen leaves lying on the ground round a spot (alpha-cut leaf cards, flat). No collider.</summary>
+        public void LeafLitter(Vector3 pos, float radius, int cards, System.Func<Vector3, float> ground)
+        {
+            var mb = Raw(LeafMat, pos);
+            for (int i = 0; i < cards; i++)
+            {
+                var o = Rng.InCircle() * radius;
+                Vector3 c = pos + new Vector3(o.x, 0, o.y);
+                float h = Rng.Range(0.5f, 0.9f), lift = 0.03f + i * 0.0015f;
+                var q = Quaternion.Euler(0, Rng.Range(0f, 360f), 0);
+                // each corner on the ground under it, so the leaves lie on a slope instead of floating over it
+                Vector3 G(Vector3 v) { var p = c + q * v; p.y = ground(p) + lift; return p; }
+                mb.Card(G(new Vector3(-h, 0, -h)), G(new Vector3(h, 0, -h)), G(new Vector3(h, 0, h)), G(new Vector3(-h, 0, h)), Look.LeavesAt(c + Vector3.right * i) * 0.8f, 0f, 0f);
+            }
+        }
+
+        /// <summary>Reeds and cattails: a dense clump of tall blades with brown seed heads on stems. No collider.</summary>
+        public void Reeds(Vector3 pos, float size)
+        {
+            var mb = Raw(GrassMat, pos);
+            Color tint = new Color(1.3f, 0.95f, 0.75f);
+            for (int k = 0; k < 4; k++)
+            {
+                var o = Rng.InCircle() * size * 0.35f;
+                Vector3 p = pos + new Vector3(o.x, 0, o.y);
+                Vector3 r = Quaternion.Euler(0, Rng.Range(0f, 180f), 0) * Vector3.right * size * 0.3f;
+                Vector3 up = Vector3.up * size * Rng.Range(1.3f, 1.8f);
+                mb.Card(p - r, p + r, p + r + up, p - r + up, tint * Rng.Range(0.8f, 1.1f), 0f, 0.8f);
+            }
+            var m = Mats.Lit("cattail", Color.white, 0f, 0.25f);
+            var hb = Raw(m, pos);
+            int heads = Rng.Range(3, 7);
+            for (int i = 0; i < heads; i++)
+            {
+                var o = Rng.InCircle() * size * 0.3f;
+                Vector3 p = pos + new Vector3(o.x, 0, o.y);
+                float h = size * Rng.Range(1.2f, 1.7f);
+                Vector3 bend = new Vector3(Rng.Range(-0.1f, 0.1f), 0, Rng.Range(-0.1f, 0.1f)) * h;
+                hb.Cyl(p, p + Vector3.up * h + bend, 0.008f, 0.005f, 4, new Color(0.13f, 0.17f, 0.05f), false);
+                hb.Cyl(p + Vector3.up * (h - 0.2f) + bend * 0.9f, p + Vector3.up * (h - 0.03f) + bend, 0.024f, 0.024f, 6, new Color(0.15f, 0.07f, 0.025f), true);
+            }
         }
 
         public void CarWreck(Vector3 pos, float yaw, Color col)

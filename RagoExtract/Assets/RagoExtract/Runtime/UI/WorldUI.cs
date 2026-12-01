@@ -659,6 +659,7 @@ namespace Rago
             {
                 if (CreatorCamRecorder.Since >= 0f) { _wristRec.color = new Color(1f, 0.2f, 0.2f); _wristRec.text = (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "\u25CF " : "   ") + "REC " + CreatorCamRecorder.Clock(); }
                 else if (LiveEvent.Active) { _wristRec.color = new Color(1f, 0.8f, 0.25f); _wristRec.text = LiveEvent.Names[LiveEvent.Kind] + " " + LiveEvent.Left(); }
+                else if (RelayBackend.Undercover) { _wristRec.color = new Color(0.6f, 0.65f, 0.7f); _wristRec.text = "■ UNDERCOVER"; }   // (3.79) only you see this
                 else if (Profile.Current != null && Profile.Current.owner) { _wristRec.color = new Color(1f, 0.8f, 0.25f); _wristRec.text = "\u25A0 OWNER"; }   // (3.78) your badge
                 else if (Profile.Current != null && Profile.Current.creator) { _wristRec.color = new Color(1f, 0.25f, 0.2f); _wristRec.text = "\u25A0 CC  CONTENT CREATOR"; }   // your badge
                 else _wristRec.text = "";

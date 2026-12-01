@@ -490,6 +490,15 @@ namespace Rago
             // page 2: the spawning tools (items, raiders and bosses, ammo, god mode) - the same as the developer's TESTER tab
             Btn(_modTools ? "< MOD TOOLS" : "SPAWN TOOLS >", 0.4f, -0.39f, 0.26f, () => { _modTools = !_modTools; _typing = false; });
             if (_modTools) { DrawTester(); return; }
+            // (3.79) UNDERCOVER: look like any other player (no MOD / OWNER / CC badge, a plain dog tag); the tools all still work
+            bool uc = RelayBackend.Undercover;
+            Btn(uc ? "UNDERCOVER: ON" : "UNDERCOVER: OFF", 0.08f, -0.39f, 0.3f, () =>
+            {
+                RelayBackend.Undercover = !RelayBackend.Undercover;
+                RagoGame.I?.Player?.Toast(RelayBackend.Undercover
+                    ? "Undercover - nobody can tell you're a mod: no badge on your name tape, a plain dog tag, and events you start say \"by a moderator\""
+                    : "Undercover off - your badge shows again");
+            }, uc ? new Color(0.3f, 0.34f, 0.4f) : (Color?)null);
             float y = 0.2f;
             if (!string.IsNullOrEmpty(RelayBackend.LastModReply)) Line(UI.Wrap(RelayBackend.LastModReply, 70), y, 0.022f, new Color(0.6f, 1f, 0.65f));
             else Line("MODERATOR TOOLS - bans, wipes and kicks happen straight away.", y, 0.024f, UI.Dim);

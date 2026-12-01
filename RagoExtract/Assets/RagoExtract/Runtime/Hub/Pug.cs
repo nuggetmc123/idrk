@@ -78,6 +78,7 @@ namespace Rago
         }
 
         Material _mat; bool _remodel;
+        float _petCheckT = 1f;
         /// <summary>(3.65) Swap the model (she just turned into a capybara) - once she isn't carrying anything.</summary>
         public void Remodel() { _remodel = true; }
 
@@ -174,6 +175,18 @@ namespace Rago
                 Sfx.Play(Synth.PugSnort(1), transform.position, 0.5f, 0.7f, 0.4f, 8f);
             }
             float dt = Time.deltaTime;
+            // (3.78) a giraffe the owner gave you belongs in this bunker: if she isn't here (the gift came while you were
+            // already home, or anything else went wrong), she walks in now
+            if ((_petCheckT -= dt) <= 0f)
+            {
+                _petCheckT = 3f;
+                var prof = Profile.Current;
+                if (Giraffe.I == null && prof != null && prof.pets != null && prof.pets.Contains("giraffe") && !RagoGame.Travelling)
+                {
+                    try { Giraffe.Create(transform.parent, new Vector3(-3f, 0, 1.5f)); Debug.Log("[Rago] the giraffe walked into the bunker"); }
+                    catch (System.Exception e) { Debug.LogWarning("[Rago] giraffe: " + e); }
+                }
+            }
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;
             Vector3 me = pl != null ? transform.parent.InverseTransformPoint(pl.transform.position) : Pos + Vector3.forward * 10f;
             me.y = 0;

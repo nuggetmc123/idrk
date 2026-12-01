@@ -83,6 +83,14 @@ namespace Rago
         public static bool IsMod { get; private set; }
         /// <summary>(3.76) The server says this is one of the owner's test accounts (tester tools). Never saved on the device.</summary>
         public static bool IsDev { get; private set; }
+        /// <summary>(3.79) UNDERCOVER (MOD tab): a moderator who looks like everyone else - no MOD / OWNER / CC badge on the
+        /// name tape, a plain dog tag, and live events they start say "by a moderator". The mod tools all still work.
+        /// Remembered on this headset; it only counts while the server says you're a moderator (or a test account).</summary>
+        public static bool Undercover
+        {
+            get => (IsMod || IsDev) && PlayerPrefs.GetInt("rago_undercover", 0) == 1;
+            set { PlayerPrefs.SetInt("rago_undercover", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
         public static bool Banned { get; private set; }
         /// <summary>(3.58) The server said this version is too old: everything but your bunker is locked until you update.
         /// Remembered, so the game stays locked offline too (until the server takes this version again).</summary>
@@ -142,7 +150,7 @@ namespace Rago
         public void StartEvent(byte kind, int minutes)
         {
             if (_link == null || !_link.Connected) { LastModReply = "Not connected to the server."; return; }
-            _link.Send(new W(P.EventReq).U8(kind).I32(minutes).Frame());
+            _link.Send(new W(P.EventReq).U8(kind).I32(minutes).Bool(Undercover).Frame());   // (3.79) undercover: "by a moderator"
             LastModReply = "Sending...";
         }
 
@@ -519,6 +527,21 @@ namespace Rago
                         RagoGame.I?.Player?.Hud.Center((uwu ? "UWU SKIN" : "OWNER SKIN") + "\n<size=40>" + note + "\nPaint it on any gun at the booth in your bunker.</size>", 6f);
                         break;
                     }
+                    if (id == "skins_all")
+                    {
+                        // (3.78) EVERY gun skin in the game, unlocked at the paint booth (wheel, DLC, vault, quest and gift skins)
+                        var pf = Profile.Current;
+                        int n = 0;
+                        if (pf != null)
+                        {
+                            pf.skins ??= new System.Collections.Generic.List<string>();
+                            foreach (var s in GunSkins.All) if (s.mat != null && !pf.skins.Contains(s.id)) { pf.skins.Add(s.id); n++; }
+                            pf.Save();
+                        }
+                        Sfx.UI(Synth.Ding(), 0.6f);
+                        RagoGame.I?.Player?.Hud.Center("ALL SKINS UNLOCKED\n<size=40>" + note + "\n" + n + " new gun skins - paint them on at the booth in your bunker.</size>", 7f);
+                        break;
+                    }
                     if (id == "badge_owner")
                     {
                         // (3.78) the OWNER badge: gold name tape with a crown (everyone sees it), gold dog tag
@@ -534,7 +557,11 @@ namespace Rago
                         var pf = Profile.Current;
                         if (pf != null) { pf.pets ??= new System.Collections.Generic.List<string>(); if (!pf.pets.Contains("giraffe")) pf.pets.Add("giraffe"); pf.Save(); }
                         Sfx.UI(Synth.Ding(), 0.6f);
-                        RagoGame.I?.Player?.Hud.Center("YOU GOT A PET GIRAFFE\n<size=40>" + note + "\nShe'll be in your bunker next time you go home.</size>", 7f);
+                        // in your bunker right now: she walks in straight away (she used to wait until you next came home)
+                        var gm = RagoGame.I;
+                        bool here = gm != null && !RagoGame.Travelling && gm.Area == Area.Bunker && gm.Map is BunkerMap;
+                        if (here) { try { Giraffe.Create(gm.Map.transform, new Vector3(-3f, 0, 1.5f)); } catch (Exception e) { Debug.LogWarning("[Rago] giraffe: " + e); here = false; } }
+                        gm?.Player?.Hud.Center("YOU GOT A PET GIRAFFE\n<size=40>" + note + "\n" + (here ? "She's in your bunker now - mind her head." : "She'll be in your bunker when you get home.") + "</size>", 7f);
                         break;
                     }
                     if (id != "cc_trophy" || Db.Get(id) == null) break;   // only what the owner hands out

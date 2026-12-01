@@ -208,13 +208,28 @@ namespace Rago
                                Mathf.PerlinNoise(s + 11f, t * 0.8f) - 0.5f + (Mathf.PerlinNoise(s + 5f, t * 8f) - 0.5f) * 0.3f, 0f) * (5f * a);
         }
 
-        public void Climb(Vector2 rot, Vector3 pos)
+        /// <summary>Muzzle climb that stays on the gun until your arms bring it back: `recover` is how fast they do (per
+        /// second) - (3.79) quick with a good hold (both hands, shouldered), slow one-handed or from the hip.</summary>
+        public void Climb(Vector2 rot, Vector3 pos, float recover = 4f)
         {
             _climbRot += new Vector3(-rot.x, rot.y, 0);
             _climbPos += pos;
             _climbRot = Vector3.ClampMagnitude(_climbRot, 28f);
             _climbPos = Vector3.ClampMagnitude(_climbPos, 0.16f);
             _lastKickT = Time.time;
+            _climbRecover = recover;
+        }
+        float _climbRecover = 4f;
+
+        /// <summary>(3.79) REALISTIC KICK: `push` drives the gun straight back along the bore into your hand, `flip` rocks
+        /// the muzzle up around your grip - then the spring of your wrist and arm brings it back. Only a hint of sideways
+        /// twist (it used to jerk randomly left / right and roll every shot, which real guns don't).</summary>
+        public void Kick(float push, float flip, bool rifle)
+        {
+            var vit = RagoGame.I != null && RagoGame.I.Player != null ? RagoGame.I.Player.Vitals : null;
+            if (vit != null && vit.Focus > 0f) { push *= 0.67f; flip *= 0.67f; }   // DUBBY FOCUS: a third less kick
+            _recoilVel += new Vector3(Random.Range(-0.04f, 0.04f) * push, 0.08f * push, -1.45f * push) * (rifle ? 0.8f : 1f);
+            _recoilAngVel += new Vector3(-(rifle ? 245f : 400f) * flip, Random.Range(-14f, 14f) * flip, Random.Range(-8f, 8f) * flip);
         }
 
         public void AddRecoil(float strength, bool rifle)
@@ -248,8 +263,9 @@ namespace Rago
             _recoilRot += _recoilAngVel * dt;
             _recoilPos = Vector3.ClampMagnitude(_recoilPos, 0.11f);
             _recoilRot = Vector3.ClampMagnitude(_recoilRot, 32f);
-            // climb recovery: barely while the trigger's still working (a burst keeps climbing), then you bring it down
-            float rec = Time.time - _lastKickT < 0.15f ? 0.6f : 4f;
+            // climb recovery: your arms fight it a little even mid-burst, and bring it right down once you stop - (3.79) how
+            // fast depends on your hold (Climb's `recover`)
+            float rec = Time.time - _lastKickT < 0.12f ? _climbRecover * 0.15f : _climbRecover;
             float kd = 1f - Mathf.Exp(-rec * dt);
             _climbRot = Vector3.Lerp(_climbRot, Vector3.zero, kd);
             _climbPos = Vector3.Lerp(_climbPos, Vector3.zero, kd);

@@ -39,6 +39,7 @@ namespace Rago
         /// <summary>The style for the local player's own tag: admin (test account) > moderator > content creator > normal.</summary>
         public static int MyStyle()
         {
+            if (RelayBackend.Undercover) return Normal;   // (3.79) undercover: a plain steel tag like everyone else's
             if (RelayBackend.IsDev) return Admin;
             if (RelayBackend.IsMod) return Mod;
             if (Profile.Current != null && Profile.Current.creator) return Creator;

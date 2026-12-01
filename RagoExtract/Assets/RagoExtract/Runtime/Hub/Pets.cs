@@ -130,12 +130,18 @@ namespace Rago
         enum Mode { Idle, Walk, Follow }
         Mode _mode = Mode.Idle;
 
+        /// <summary>The giraffe in the bunker right now (null: none).</summary>
+        public static Giraffe I { get; private set; }
+        void OnDestroy() { if (I == this) I = null; }
+
         public static Giraffe Create(Transform parent, Vector3 at)
         {
+            if (I != null && I.transform.parent == parent) return I;   // she's already here
             var go = new GameObject("Giraffe");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = at;
             var g = go.AddComponent<Giraffe>();
+            I = g;
             g._yaw = Random.Range(0f, 360f);
             g.Build(Mats.Lit("giraffe", Color.white, 0f, 0.3f, Mats.Fabric, Mats.FabricN, 0.3f, 0f));
             g._modeT = 3f;

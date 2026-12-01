@@ -237,22 +237,39 @@ namespace Rago
         // ------------------------------------------------------------ magazines
         public bool Accepts(Magazine m) => m != null && m.cal == g.cal && (Internal || mag == null);   // any mag of the right calibre fits (it's reshaped to this gun's mag)
 
-        public void InsertMag(Magazine m, bool sound = true)
+        /// <summary>Load a magazine (or rounds from a speed loader / stripper clip / shell caddy). (3.79) `one`: just ONE shell
+        /// (a shotgun's tube or barrels are loaded a shell at a time). True if anything went in.</summary>
+        public bool InsertMag(Magazine m, bool sound = true, bool one = false)
         {
-            if (primaryHand != null) OnReloaded?.Invoke(this);
             if (Internal)
             {
-                // the round under the hammer / in a barrel counts: a 6-shot revolver holds 6, a double barrel 2
+                // the round under the hammer / in a barrel counts: a 6-shot revolver holds 6, a double barrel 2 - and (3.79)
+                // so do the EMPTY cases still in the cylinder / barrels, until you dump them
                 bool chamberCounts = g.action == FireAction.Revolver || g.action == FireAction.Break;
-                int take = Mathf.Max(0, Mathf.Min(m.rounds, g.magSize - internalRounds - (chamberCounts && chambered ? 1 : 0)));
+                if (spent > 0 && (PlayerRig.AutoMag || primaryHand == null || !XRInputs.VR)) DumpEmpties(false);   // the easy way (AUTO MAG, desktop, loaded from the menu)
+                int room = g.magSize - internalRounds - (chamberCounts && chambered ? 1 : 0) - (chamberCounts ? spent : 0);
+                int take = Mathf.Max(0, Mathf.Min(m.rounds, room));
+                if (one) take = Mathf.Min(take, 1);
+                if (take <= 0)
+                {
+                    if (room <= 0 && chamberCounts && spent > 0 && Time.time > _hintT)
+                    {
+                        _hintT = Time.time + 4f;
+                        RagoGame.I?.Player?.Toast(g.action == FireAction.Revolver ? "The cylinder's full of empty cases - tip the gun muzzle-UP to dump them"
+                            : "The barrels still have the empty shells in - point it at the GROUND to break it open and kick them out");
+                    }
+                    return false;
+                }
+                if (primaryHand != null) OnReloaded?.Invoke(this);
                 internalRounds += take;
                 m.rounds -= take;
                 internalAmmo = m.ammoType;
-                if (sound) Sfx.Play(Synth.MagIn(), transform.position, 0.7f, 1.15f, 0.5f, 10f);
+                if (sound) Sfx.Play(Synth.MagIn(), transform.position, one ? 0.55f : 0.7f, one ? 1.45f : 1.15f, 0.5f, 10f);
                 if (!chambered && (g.action == FireAction.Revolver || g.action == FireAction.Break) && internalRounds > 0) { chambered = true; internalRounds--; }
                 if (m.rounds <= 0) { m.primaryHand?.ForceRelease(); Destroy(m.gameObject); }
-                return;
+                return true;
             }
+            if (primaryHand != null) OnReloaded?.Invoke(this);
             if (m.style != rig.magStyle || m.capacity != g.magSize) m.Restyle(this);
             mag = m;
             m.inGun = this;
@@ -267,6 +284,39 @@ namespace Rago
                 Sfx.Play(Synth.MagIn(), transform.position, 0.8f, 1f, 0.5f, 10f);
                 primaryHand?.Haptic(0.5f, 0.05f);
             }
+            return true;
+        }
+
+        // ------------------------------------------------------------ (3.79) realistic reloading
+        /// <summary>Empty cases still in a revolver's cylinder / a double's barrels (they don't eject by themselves).</summary>
+        public int spent;
+        float _hintT;
+
+        /// <summary>Does the slide / bolt lock back on an empty mag? Most guns do; AKs, open-bolt machine guns and the Tommy
+        /// gun don't - their bolt just closes on an empty chamber and you rack it after the new mag.</summary>
+        public bool HoldsOpen => g.style != GunStyle.AK && g.style != GunStyle.Lmg && g.style != GunStyle.Xm250 && g.style != GunStyle.Tommy;
+
+        /// <summary>Dump the empty cases (a revolver tipped muzzle-up, a double barrel broken open).</summary>
+        public void DumpEmpties(bool loud = true)
+        {
+            if (spent <= 0) return;
+            bool shell = g.cal == Caliber.C12g;
+            var port = rig.magwell != null ? rig.magwell : rig.ejectPort;
+            for (int i = 0; i < spent && i < 8; i++)
+                Fx.EjectCasing(port, Vel() + Random.insideUnitSphere * 0.4f + Vector3.down * 0.6f, shell, false);
+            spent = 0;
+            if (loud)
+            {
+                Sfx.Play(g.action == FireAction.Break ? Synth.SlideBack() : Synth.MagOut(), transform.position, 0.6f, g.action == FireAction.Break ? 0.8f : 1.3f, 0.5f, 8f);
+                primaryHand?.Haptic(0.35f, 0.05f);
+            }
+        }
+
+        /// <summary>The slide release: send a locked-back slide / bolt home on the fresh mag (chambers a round).</summary>
+        void SlideRelease()
+        {
+            Rack();
+            RagoGame.I?.Player?.Toast("Slide released");
         }
 
         public void EjectMag()
@@ -294,7 +344,7 @@ namespace Rago
                 if (internalRounds > 0) { internalRounds--; chambered = true; }
             }
             else if (mag != null && mag.rounds > 0) { mag.rounds--; chambered = true; }
-            slideLocked = !chambered && !Internal && (g.action == FireAction.Semi || g.action == FireAction.Auto || g.action == FireAction.Burst) && mag != null && mag.rounds == 0;
+            slideLocked = !chambered && !Internal && HoldsOpen && (g.action == FireAction.Semi || g.action == FireAction.Auto || g.action == FireAction.Burst) && mag != null && mag.rounds == 0;
         }
 
         public void Rack()
@@ -345,37 +395,7 @@ namespace Rago
             Sfx.Gunshot(shot, rig.muzzle.position, true);
             if (skin == "uwu") Sfx.Play(Synth.Uwu(true), rig.muzzle.position, 0.55f, 0.06f, 2f, 25f);   // (3.78) the UwU skin goes "uwu" with every shot
             OnLocalFire?.Invoke(this, origin, dir);
-            // recoil
-            float rec = g.recoil * RecoilMul;
-            bool twoHand = secondaryHand != null;
-            if (twoHand) rec *= 0.45f;
-            if (g.TwoHanded && !twoHand) rec *= 1.6f;
-            if (rig.butt != null && RagoGame.I.Player.ShoulderNear(rig.butt.position)) rec *= 0.6f;
-            // full-power rifle rounds out of bolt guns / marksman rifles: a big shove into the shoulder and the scope
-            // jumps right off the target - you have to bring it back down for the next shot
-            float heavy = g.cls == GunClass.Sniper ? 1.7f : g.cls == GunClass.DMR ? 1.3f : 1f;
-            rec *= heavy;
-            primaryHand.AddRecoil(rec, g.TwoHanded);
-            secondaryHand?.AddRecoil(rec * 0.6f, g.TwoHanded);
-            // muzzle climb: every gun walks up and drifts to its own side (most a little right, some left), more with
-            // each shot of a burst; it stays climbed until you stop and bring it back down. Shouldered with both hands
-            // it's controllable; one-handed pistols and rifles fired from the hip climb hard.
-            float now = Time.time;
-            _burst = now - _lastShotT < 0.3f ? _burst + 1 : 0;
-            _lastShotT = now;
-            float bias = (DriftOf(g.id) - 0.35f) * 0.9f;
-            float pitch = (g.TwoHanded ? 1.6f : 2.8f) * rec * (1f + Mathf.Min(_burst, 10) * 0.08f) * (heavy > 1f ? 1.6f : 1f);
-            float yaw = (bias + Random.Range(-0.5f, 0.5f)) * rec * (g.TwoHanded ? 0.9f : 1.2f);
-            primaryHand.Climb(new Vector2(pitch, yaw), Vector3.zero);
-            if (secondaryHand != null)
-            {
-                float reach = Mathf.Clamp(Vector3.Distance(primaryHand.Anchor.position, secondaryHand.Anchor.position), 0.15f, 0.6f);
-                Vector3 up = transform.up, right = transform.right;
-                secondaryHand.Climb(Vector2.zero, (up * Mathf.Sin(pitch * Mathf.Deg2Rad) + right * Mathf.Sin(yaw * Mathf.Deg2Rad)) * reach);
-            }
-            // a sharp jolt you feel, bigger guns harder
-            primaryHand.Haptic(Mathf.Clamp01(0.55f + g.recoil * 0.25f), 0.07f);
-            secondaryHand?.Haptic(Mathf.Clamp01(0.4f + g.recoil * 0.2f), 0.06f);
+            Kick();
             _slideAnim = 1f;
             switch (g.action)
             {
@@ -384,7 +404,8 @@ namespace Rago
                     needsCycle = true; break;
                 case FireAction.Break:
                 case FireAction.Revolver:
-                    _hasSpent = false; // casings stay in the cylinder / barrel
+                    _hasSpent = false; // casings stay in the cylinder / barrel - (3.79) until you dump them
+                    spent = Mathf.Min(g.magSize, spent + 1);
                     if (internalRounds > 0) { internalRounds--; chambered = true; }
                     break;
                 default:
@@ -393,6 +414,100 @@ namespace Rago
                     Chamber();
                     break;
             }
+        }
+
+        /// <summary>
+        /// (3.79) REALISTIC RECOIL. Every shot pushes the gun straight back along the bore and flips the muzzle up around
+        /// your grip hand - how much of each depends on the gun and on how you're holding it:
+        ///  * the gun: its kick (and its muzzle device) against its weight - a heavy gun soaks it up, a light one jumps; how
+        ///    it's built - revolvers, light machine pistols and pump guns with a dropped stock flip, rifles with the stock in
+        ///    line with the barrel (ARs, bullpups, the Vector-style SMGs) push straight back
+        ///  * your hold: one hand, two hands, shouldered. Shouldered, the stock takes the push into your shoulder and the
+        ///    muzzle barely rises. From the hip a rifle bucks hard. A pistol in one hand flips high
+        ///  * full auto / fast shots: each gun has its own climb you can learn - straight up for the first few rounds, then
+        ///    curling off to its side, with a little shake on top. Your arms pull it back down between shots - quickly with a
+        ///    good hold, slowly one-handed - so a long one-handed burst walks right off the target.
+        /// </summary>
+        void Kick()
+        {
+            var pl = RagoGame.I.Player;
+            bool twoHand = secondaryHand != null;
+            bool shouldered = rig.butt != null && pl.ShoulderNear(rig.butt.position);
+            float rec = g.recoil * RecoilMul;
+            // weight: heavier than usual for its kind = softer (a loaded drum, a long barrel), lighter = snappier
+            float usual = g.TwoHanded ? (g.cls == GunClass.LMG ? 9f : 4.5f) : 1.1f;
+            float mass = rb != null ? Mathf.Max(0.5f, rb.mass) : usual;
+            rec *= Mathf.Clamp(Mathf.Sqrt(usual / mass), 0.8f, 1.2f);
+            // full-power rifle rounds out of bolt guns / marksman rifles: a big shove and the scope jumps off the target
+            float heavy = g.cls == GunClass.Sniper ? 1.7f : g.cls == GunClass.DMR ? 1.3f : 1f;
+            rec *= heavy;
+            // the hold: how much straight-back push, how much muzzle flip, how fast your arms bring it back down
+            float push, flip, recover;
+            if (!g.TwoHanded) { push = twoHand ? 0.55f : 1f; flip = twoHand ? 0.5f : 1f; recover = twoHand ? 7f : 4f; }
+            else if (shouldered) { push = twoHand ? 0.35f : 0.55f; flip = twoHand ? 0.38f : 0.6f; recover = twoHand ? 8f : 4.5f; }
+            else { push = twoHand ? 0.7f : 1.5f; flip = twoHand ? 0.75f : 1.6f; recover = twoHand ? 4f : 2.2f; }   // from the hip
+            float lever = FlipLever(g.style);
+            primaryHand.Kick(rec * push, rec * flip * lever, g.TwoHanded);
+            secondaryHand?.Kick(rec * push * 0.6f, rec * flip * lever * 0.5f, g.TwoHanded);
+            // the climb: this gun's own pattern
+            float now = Time.time;
+            _burst = now - _lastShotT < 0.3f ? _burst + 1 : 0;
+            _lastShotT = now;
+            var st = ClimbStep(_burst);
+            float k = rec * flip * Mathf.Lerp(1f, lever, 0.5f);
+            float pitch = (g.TwoHanded ? 1.3f : 2.8f) * k * st.x * (1f + Mathf.Min(_burst, 10) * 0.05f) * (heavy > 1f ? 1.6f : 1f);
+            float yaw = (g.TwoHanded ? 0.8f : 0.7f) * k * st.y;
+            primaryHand.Climb(new Vector2(pitch, yaw), Vector3.zero, recover);
+            if (secondaryHand != null)
+            {
+                float reach = Mathf.Clamp(Vector3.Distance(primaryHand.Anchor.position, secondaryHand.Anchor.position), 0.15f, 0.6f);
+                Vector3 up = transform.up, right = transform.right;
+                secondaryHand.Climb(Vector2.zero, (up * Mathf.Sin(pitch * Mathf.Deg2Rad) + right * Mathf.Sin(yaw * Mathf.Deg2Rad)) * reach, recover);
+            }
+            // a sharp jolt you feel, bigger guns harder - shouldered, the stock takes some of it
+            float jolt = Mathf.Clamp01(0.5f + g.recoil * 0.25f * (shouldered ? 0.8f : 1f));
+            primaryHand.Haptic(jolt, 0.05f + Mathf.Min(g.recoil, 3f) * 0.012f);
+            secondaryHand?.Haptic(jolt * 0.8f, 0.05f);
+        }
+
+        /// <summary>How much a gun's build makes its muzzle flip (1 = average): a high bore over the hand or a dropped
+        /// stock flips more, a stock in line with the barrel pushes straight back.</summary>
+        static float FlipLever(GunStyle s)
+        {
+            switch (s)
+            {
+                case GunStyle.Revolver: return 1.3f;
+                case GunStyle.SmgMac: return 1.25f;
+                case GunStyle.Double: return 1.2f;
+                case GunStyle.Pump: return 1.15f;
+                case GunStyle.Pistol: return 1.1f;
+                case GunStyle.Tommy: return 1.1f;
+                case GunStyle.AK: return 1.05f;
+                case GunStyle.Fal: case GunStyle.Battle: return 1.05f;
+                case GunStyle.Bolt: return 1f;
+                case GunStyle.BoxShotgun: return 0.95f;
+                case GunStyle.SmgBox: return 0.92f;
+                case GunStyle.Spear: case GunStyle.AntiMat: return 0.9f;
+                case GunStyle.Bullpup: return 0.88f;
+                case GunStyle.AR: case GunStyle.Lmg: case GunStyle.Xm250: return 0.85f;
+                case GunStyle.SmgVector: return 0.72f;   // the recoil-redirecting chassis
+            }
+            return 1f;
+        }
+
+        static float Hash01(string id, int salt) { unchecked { int h = 17 + salt * 7919; foreach (char c in id ?? "") h = h * 31 + c; h ^= h >> 9; return (h & 1023) / 1023f; } }
+
+        /// <summary>Shot n of a string (0 = the first): (how far up, how far sideways) in this gun's own pattern - the
+        /// same every time, so you can learn to pull against it - plus a little shake.</summary>
+        Vector2 ClimbStep(int n)
+        {
+            float side = DriftOf(g.id) < 0.35f ? -1f : 1f;           // most guns curl right, some left
+            int curl = 3 + Mathf.Min(2, (int)(Hash01(g.id, 1) * 3f)); // straight up for the first 3-5 rounds
+            float yaw = n < curl ? (Hash01(g.id, 2) - 0.5f) * 0.3f
+                : side * Mathf.Min(1f, (n - curl + 1) / 4f) * (0.6f + Hash01(g.id, 3) * 0.5f);
+            yaw += Mathf.Sin(n * 1.3f + Hash01(g.id, 4) * 6f) * 0.2f;   // the pattern's own wiggle
+            float pitch = n < 8 ? 1f : 0.7f;                            // it tops out a bit once you're leaning into it
+            return new Vector2(pitch * Random.Range(0.9f, 1.1f), yaw + Random.Range(-0.12f, 0.12f));
         }
 
         float _bHeld; bool _bWas, _bDone;
@@ -471,8 +586,21 @@ namespace Rago
             if (XRInputs.VR)
             {
                 // B / Y: tap drops the mag, hold switches fire mode. With the well empty (or a tube / cylinder gun), a tap
-                // switches the ammo type for your next mag. No rack button: rack it by hand.
-                if (MagButton(h, input)) { if (Internal || mag == null) CycleAmmo(h); else EjectMag(); }
+                // switches the ammo type for your next mag. No rack button: rack it by hand. (3.79) With the slide locked
+                // back and a fresh mag in, the tap is the SLIDE RELEASE (your thumb on the slide stop): it slams home.
+                if (MagButton(h, input))
+                {
+                    if (slideLocked && mag != null && mag.rounds > 0) SlideRelease();
+                    else if (Internal || mag == null) CycleAmmo(h);
+                    else EjectMag();
+                }
+                // (3.79) dump the empties: a revolver tipped muzzle-UP (the ejector rod), a double barrel pointed at the
+                // GROUND (it breaks open and kicks the shells out)
+                if (spent > 0)
+                {
+                    float up = Vector3.Dot(transform.forward, Vector3.up);
+                    if ((g.action == FireAction.Revolver && up > 0.75f) || (g.action == FireAction.Break && up < -0.75f)) DumpEmpties();
+                }
                 return;
             }
             // desktop: X drops the mag, F racks or switches fire mode, T switches ammo type
@@ -528,6 +656,12 @@ namespace Rago
             _rackHand = h;
             _rackStart = transform.InverseTransformPoint(h.TrackedPosition);
             _rackingBack = false;
+            if (slideLocked)
+            {
+                // (3.79) locked back already: grab it where it is (all the way back) and just let go - it slingshots home
+                _rackStart.z += -rig.slideTravel.z * 0.9f;
+                _rackingBack = true;
+            }
             Sfx.Play(Synth.Grab(0), transform.position, 0.3f, 1.3f, 0.5f, 5f);
             return true;
         }
@@ -752,6 +886,7 @@ namespace Rago
         // twist it off line and it comes out again. The well has to be empty first (drop the old mag with B / Y).
         // Revolvers and tube-fed guns (internal mags) still just load when you bring the rounds close.
         Gun _rail;   // the gun whose magwell this mag is sliding in
+        bool _loadArmed = true;   // (3.79) pulled back from a shotgun's loading port: the next push loads the next shell
 
         public override void GetHeldPose(out Vector3 pos, out Quaternion rot)
         {
@@ -787,8 +922,13 @@ namespace Rago
             if (gun.Internal)
             {
                 WellFrame(gun, out var iwp, out _); base.GetHeldPose(out var ip, out _);
-                if (Vector3.Distance(ip, iwp) > 0.13f) return;
-                if (gun.Accepts(this)) { gun.InsertMag(this); other.Haptic(0.5f, 0.06f); }
+                // (3.79) a shotgun takes its shells ONE AT A TIME: push one in, pull the caddy back a little, push the next
+                // (AUTO MAG still loads them all at once). Speed loaders and stripper clips load the lot, like the real ones.
+                bool one = gun.rig.magStyle == MagStyle.ShellCaddy && !PlayerRig.AutoMag;
+                float d = Vector3.Distance(ip, iwp);
+                if (d > 0.13f) { if (d > 0.165f) _loadArmed = true; return; }
+                if (one && !_loadArmed) return;
+                if (gun.Accepts(this) && gun.InsertMag(this, true, one)) { other.Haptic(one ? 0.35f : 0.5f, 0.05f); _loadArmed = false; }
                 return;
             }
             if (gun.mag != null && gun.mag != this) { _rail = null; return; }   // full: drop the old one first

@@ -29,22 +29,24 @@ namespace RagoServer
         static void SendEvent(Client c) { if (EventOn) Send(c, EventFrame().Frame()); }
 
         /// <summary>Start (kind 1..) or stop (kind 0) the live event (under the lock). Tells everyone.</summary>
-        static string StartEvent(byte kind, int minutes, string by)
+        static string StartEvent(byte kind, int minutes, string by, string shown = null)
         {
+            // shown: the name players see on the event (an undercover mod's events say "a moderator"); the owner's
+            // activity list always has the real name
             if (kind >= EventNames.Length) return "Unknown event";
             if (kind == 0)
             {
                 if (!EventOn) return "No event running";
-                Note("live event " + EventNames[EvKind] + " stopped (by " + by + ")");
-                EvKind = 0; EvUntil = 0; EvBy = by;
+                Note("live event " + EventNames[EvKind] + " stopped (by " + by + (shown != null ? ", undercover" : "") + ")");
+                EvKind = 0; EvUntil = 0; EvBy = shown ?? by;
             }
             else
             {
                 // the nuke: a ONE-minute countdown (the event runs a minute more, for the blast), then every raid is hit
                 if (kind == 7) minutes = 2;
                 else minutes = Math.Clamp(minutes, 3, 1440);
-                EvKind = kind; EvUntil = Now + minutes * 60L; EvBy = by;
-                Note("live event " + EventNames[kind] + " started for " + minutes + " min (by " + by + ")");
+                EvKind = kind; EvUntil = Now + minutes * 60L; EvBy = shown ?? by;
+                Note("live event " + EventNames[kind] + " started for " + minutes + " min (by " + by + (shown != null ? ", undercover" : "") + ")");
             }
             Save("event.tsv", new[] { EvKind + "\t" + EvUntil + "\t" + Clean(EvBy) });
             var frame = EventFrame().Frame();
@@ -52,10 +54,10 @@ namespace RagoServer
             return kind == 0 ? "Event stopped" : EventNames[kind] + " is on for everyone for " + minutes + " min";
         }
 
-        static void OnEventRequest(Client c, byte kind, int minutes)
+        static void OnEventRequest(Client c, byte kind, int minutes, bool undercover = false)
         {
             if (string.IsNullOrEmpty(c.Key) || !Mods.ContainsKey(c.Key)) { Send(c, new W(P.ModReply).Str("You're not a moderator.").Frame()); return; }
-            Send(c, new W(P.ModReply).Str(StartEvent(kind, minutes, c.Name)).Frame());
+            Send(c, new W(P.ModReply).Str(StartEvent(kind, minutes, c.Name, undercover ? "a moderator" : null)).Frame());
         }
     
         // ------------------------------------------------------------------ gifts from the owner (e.g. the CC trophy)
@@ -63,7 +65,7 @@ namespace RagoServer
 
         /// <summary>(3.78) Gifts only 3.78+ games understand (an older game would just drop them): they wait on the server
         /// until that player is on 3.78.</summary>
-        static bool GiftNeeds378(string item) => item == "skin_uwu" || item == "skin_owner" || item == "badge_owner" || item == "pet_giraffe";
+        static bool GiftNeeds378(string item) => item == "skin_uwu" || item == "skin_owner" || item == "badge_owner" || item == "pet_giraffe" || item == "skins_all";
         static bool CanTakeGift(Client c, string item) => !GiftNeeds378(item) || VerNum(c.Ver) >= 3078;
 
         static string GiveItem(string key, string name, string item, string label, string note)

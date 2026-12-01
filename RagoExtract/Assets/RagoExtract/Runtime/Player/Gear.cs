@@ -538,6 +538,7 @@ namespace Rago
                 var m = Magazine.Create(gun, n, gun.transform.position, gun.transform.rotation);
                 m.ammoType = NextAmmo;
                 gun.InsertMag(m);
+                if (m != null && m.rounds > 0) { res[(int)gun.g.cal] += m.rounds; Object.Destroy(m.gameObject); }   // what didn't fit goes back in your pouch
                 if (!gun.chambered) gun.Rack();
                 return;
             }
@@ -709,9 +710,10 @@ namespace Rago
         List<BoxCollider> _openCols; Bounds _openBounds;
         GameObject _bundle; BoxCollider _bundleCol;
 
-        public void SetFolded(bool on)
+        public void SetFolded(bool on, bool animate = false)
         {
             if (on == Folded) return;
+            FoldTween.Stop(this);
             Folded = on;
             if (on && _lid != null) { _lidOpen = 0f; _lid.localRotation = Quaternion.identity; }
             var model = transform.Find("Model");
@@ -724,14 +726,9 @@ namespace Rago
             float r = Mathf.Clamp(Mathf.Pow(bd.inner.x * bd.inner.y * bd.inner.z, 1f / 3f) * 0.33f, 0.055f, 0.11f);
             if (on && _bundle == null)
             {
-                // the bag rolled up tight, two compression straps round it
-                var mb = new MB();
-                mb.Cyl(new Vector3(-len / 2, r, 0), new Vector3(len / 2, r, 0), r, r, 16, bd.color);
-                mb.Cyl(new Vector3(-len / 2 - 0.004f, r, 0), new Vector3(-len / 2, r, 0), r * 0.7f, r * 0.7f, 16, bd.color * 0.7f);
-                mb.Cyl(new Vector3(len / 2, r, 0), new Vector3(len / 2 + 0.004f, r, 0), r * 0.7f, r * 0.7f, 16, bd.color * 0.7f);
-                foreach (float fx in new[] { -0.3f, 0.3f })
-                    mb.Cyl(new Vector3(len * fx - 0.012f, r, 0), new Vector3(len * fx + 0.012f, r, 0), r + 0.005f, r + 0.005f, 16, new Color(0.08f, 0.08f, 0.07f));
-                _bundle = mb.Build("Folded", transform, Mats.Lit("bag_roll", Color.white, 0f, 0.25f));
+                // (3.79) the bag rolled up tight: the rolled layers spiral on the ends, compression straps with buckles, the
+                // shoulder straps tucked along the back, a haul loop and a patch (FoldModels.Roll)
+                _bundle = FoldModels.Roll(bd.color, len, r).Build("Folded", transform, ArmorBuilder.BagMats);
                 _bundle.layer = gameObject.layer;
                 _bundleCol = gameObject.AddComponent<BoxCollider>();
                 _bundleCol.center = new Vector3(0, r, 0); _bundleCol.size = new Vector3(len, r * 2f, r * 2f);
@@ -743,12 +740,17 @@ namespace Rago
             if (_openCols != null) foreach (var c in _openCols) if (c != null) c.enabled = !on;
             localBounds = on ? new Bounds(new Vector3(0, r, 0), new Vector3(len, r * 2f, r * 2f)) : _openBounds;
             if (Held) Regrip(primaryHand);
+            if (animate && _bundle != null && model != null)
+            {
+                var open = _lid != null ? new[] { model, _lid } : new[] { model };
+                FoldTween.Play(this, on ? open : new[] { _bundle.transform }, on ? new[] { _bundle.transform } : open, new Vector3(0.75f, 0.35f, 0.75f));
+            }
         }
 
         public override void HeldUpdate(Hand h, HandInput input)
         {
             if (!FoldPressed(input)) return;
-            SetFolded(!Folded);
+            SetFolded(!Folded, true);
             Sfx.Play(Synth.Zipper(), transform.position, 0.5f, Folded ? 1.25f : 0.85f, 0.5f, 6f);
             h.Haptic(0.3f, 0.05f);
             RagoGame.I?.Player?.Toast(Folded ? def.name + " folded - everything stays inside. It fits in another bag now (trigger again to unfold)" : def.name + " unfolded");

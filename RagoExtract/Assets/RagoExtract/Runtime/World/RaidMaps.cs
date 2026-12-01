@@ -49,6 +49,8 @@ namespace Rago
             // raid maps: the same layout every time (learn the map), but the loot is placed fresh from this raid's seed
             bool raid = System.Array.IndexOf(RaidIds, id) >= 0;
             m.Init(raid ? StableSeed(id) : seed);
+            // (3.79) the map's own look out in the country (grass, trees, rocks, hills, beaches - Biomes.cs)
+            m.Look = Biome.For(id); m.B.Look = m.Look; Biome.Current = m.Look;
             m.LootSeed = seed;
             m.Build();
             m.FinalizeLoot();
@@ -69,7 +71,7 @@ namespace Rago
         public static Material Metal => Mats.Lit("w_metal", Color.white, 0.7f, 0.4f, Mats.Metal, null, 0.45f, 0.4f, true, 0.6f);
         public static Material Corrugated => Mats.Lit("w_corr", Color.white, 0.5f, 0.35f, Mats.Corrugated, null, 0.5f, 0.3f, true, 0.6f);
         public static Material Tiles => Mats.Lit("w_tiles", Color.white, 0.1f, 0.6f, Mats.Tiles, null, 0.4f, 0.1f, true, 0.5f);
-        public static Material GroundGrass => Festive.On ? Festive.Snow : Mats.Lit("w_grass", Color.white, 0f, 0.12f, Mats.Grass, null, 0.3f, 0f, true, 0.25f);
+        public static Material GroundGrass => Festive.On ? Festive.Snow : (Biome.Current ?? Biome.Default).GrassMat;   // (3.79) each map's own grass
         public static Material GroundDirt => Festive.On ? Festive.Snow : Mats.Lit("w_dirt", Color.white, 0f, 0.15f, Mats.Ground, null, 0.3f, 0f, true, 0.3f);
     }
 

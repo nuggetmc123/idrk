@@ -284,8 +284,7 @@ namespace Rago
         public ArmorDef ad;
         public override bool SnapGrip => false;
         public bool Folded { get; private set; }
-        Transform _model; GameObject _straps; BoxCollider _col; Bounds _mesh;
-        static readonly Vector3 FoldScale = new Vector3(0.6f, 0.48f, 0.62f);   // folded in from the sides and in half top to bottom
+        Transform _model, _bundle; BoxCollider _col; Bounds _mesh;
         public bool CanFold => ad != null && ad.slot == ArmorSlot.Vest;
 
         public static ArmorItem Create(ArmorDef d, Vector3 pos, Quaternion rot)
@@ -309,27 +308,29 @@ namespace Rago
             return a;
         }
 
-        /// <summary>Fold the vest up small (or open it back out).</summary>
-        public void SetFolded(bool on)
+        /// <summary>Fold the vest up small (or open it back out). (3.79) Folded it's its own model - a neat folded bundle
+        /// with straps, buckles and a handle (FoldModels.Vest) - no bigger than the old squashed vest; `animate` plays the
+        /// quick squash-and-pop (when you fold it in your hand).</summary>
+        public void SetFolded(bool on, bool animate = false)
         {
             if (!CanFold || on == Folded || _model == null) return;
+            FoldTween.Stop(this);
             Folded = on;
-            Vector3 s = on ? FoldScale : Vector3.one;
-            _model.localScale = s;
-            _model.localPosition = -Vector3.Scale(_mesh.center, s);
-            Vector3 size = Vector3.Scale(_mesh.size, s);
-            if (on && _straps == null)
+            Vector3 body = FoldModels.VestSize(_mesh.size, ad.style);
+            var fb = FoldModels.VestBounds(body);
+            if (on && _bundle == null)
             {
-                // two webbing straps round the bundle, so it reads as folded and strapped up
-                var mb = new MB();
-                foreach (float fx in new[] { -0.28f, 0.28f })
-                    mb.Box(new Vector3(size.x * fx, 0, 0), new Vector3(0.022f, size.y + 0.008f, size.z + 0.008f), new Color(0.08f, 0.08f, 0.07f), 0.003f);
-                _straps = mb.Build("FoldStraps", transform, Mats.Lit("fold_strap", Color.white, 0f, 0.3f));
-                _straps.layer = gameObject.layer;
+                var go = FoldModels.Vest(ad.color, ad.trim, ad.style, body).Build("Folded", transform, ArmorBuilder.Materials);
+                go.layer = gameObject.layer;
+                _bundle = go.transform;
             }
-            if (_straps != null) _straps.SetActive(on);
-            if (_col != null) _col.size = Vector3.Max(size, Vector3.one * 0.04f);
-            localBounds = new Bounds(Vector3.zero, size);
+            _model.localScale = Vector3.one; _model.localPosition = -_mesh.center;
+            _model.gameObject.SetActive(!on);
+            if (_bundle != null) _bundle.gameObject.SetActive(on);
+            if (_col != null) { _col.center = on ? fb.center : Vector3.zero; _col.size = on ? fb.size : Vector3.Max(_mesh.size, Vector3.one * 0.04f); }
+            localBounds = on ? fb : new Bounds(Vector3.zero, _mesh.size);
+            if (animate && _bundle != null)
+                FoldTween.Play(this, on ? new[] { _model } : new[] { _bundle }, on ? new[] { _bundle } : new[] { _model }, new Vector3(0.62f, 0.4f, 0.7f));
         }
 
         public override void OnGrab(Hand h) { base.OnGrab(h); DisarmFold(); }
@@ -337,7 +338,7 @@ namespace Rago
         public override void HeldUpdate(Hand h, HandInput input)
         {
             if (!CanFold || !FoldPressed(input)) return;
-            SetFolded(!Folded);
+            SetFolded(!Folded, true);
             Regrip(h);
             Sfx.Play(Synth.Zipper(), transform.position, 0.4f, Folded ? 1.2f : 0.9f, 0.5f, 5f);
             h.Haptic(0.25f, 0.05f);

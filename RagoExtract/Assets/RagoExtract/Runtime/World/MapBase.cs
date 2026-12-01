@@ -5,7 +5,7 @@ using UnityEngine.AI;
 namespace Rago
 {
     /// <summary>Base for every playable area: lighting, spawns, loot, extraction, vaults, runtime NavMesh.</summary>
-    public abstract class MapBase : MonoBehaviour
+    public abstract partial class MapBase : MonoBehaviour   // (3.79) each map's own look: Biomes.cs
     {
         public string Id, DisplayName;
         public int Seed;
@@ -62,6 +62,7 @@ namespace Rago
             RenderSettings.fogColor = fog;
             RenderSettings.fogDensity = fogDensity;
             RenderSettings.skybox = Mats.Sky(skyTop, skyHorizon, ground * 0.8f, sun, lgo.transform.forward, clouds, Color.Lerp(skyHorizon, Color.white, 0.5f));
+            SkyTop = skyTop; SkyHorizon = skyHorizon; SkyClouds = clouds; HasSky = true;   // (3.79) the weather keeps this map's own sky
             RenderSettings.reflectionIntensity = 0.6f;
             DynamicGI.UpdateEnvironment();
         }
@@ -504,7 +505,8 @@ namespace Rago
             Vector3 P(float x, float y, float z) => origin + q * new Vector3(x, y, z);
             var road = wooden ? Maps.GroundDirt : Maps.Asphalt;
             b.Box(P(len / 2, 0.015f, 0), new Vector3(len + 12, 0.02f, 7), road, Color.white, q, false);
-            Color[] paint = { new Color(0.85f, 0.8f, 0.7f), new Color(0.72f, 0.78f, 0.82f), new Color(0.82f, 0.72f, 0.6f), new Color(0.7f, 0.75f, 0.62f), new Color(0.9f, 0.88f, 0.82f), new Color(0.78f, 0.62f, 0.55f) };
+            Color[] paint = Look != null && Look.paint != null ? Look.paint   // (3.79) the map's own house colours (pastel fishermen's houses, autumn ochres)
+                : new[] { new Color(0.85f, 0.8f, 0.7f), new Color(0.72f, 0.78f, 0.82f), new Color(0.82f, 0.72f, 0.6f), new Color(0.7f, 0.75f, 0.62f), new Color(0.9f, 0.88f, 0.82f), new Color(0.78f, 0.62f, 0.55f) };
             Color[] fabric = { new Color(0.45f, 0.25f, 0.2f), new Color(0.25f, 0.3f, 0.4f), new Color(0.35f, 0.38f, 0.28f), new Color(0.5f, 0.45f, 0.38f) };
             var fabricMat = Mats.Lit("furn_fabric", Color.white, 0f, 0.12f, Mats.Fabric, Mats.FabricN, 0.45f, 0.05f);
             var woodMat = Mats.Lit("furn_wood", Color.white, 0f, 0.35f, Mats.Wood, Mats.WoodN, 0.4f, 0.2f, true, 1f);
@@ -661,7 +663,8 @@ namespace Rago
             // forest + rocks everywhere else
             float area = Mathf.Clamp((half * half) / (500f * 500f), 1f, 4f);   // the bigger the map, the more of everything
             CliffsAndCover(core, land, spots, roads, seaEast, wooden);
-            int trees = Mathf.RoundToInt((wooden ? 700 : 420) * area * 0.85f);
+            var look = Look ?? Biome.Default;
+            int trees = Mathf.RoundToInt((wooden ? 700 : 420) * area * 0.85f * look.trees);
             for (int i = 0; i < trees; i++)
             {
                 var t = new Vector3(b.Rng.Range(-land + 3, land - 3), 0, b.Rng.Range(-land + 3, land - 3));
@@ -670,8 +673,9 @@ namespace Rago
                 if (Near(t, spots, 42f) || NearRoad(t, roads, 6f) || !OnLand(t)) continue;
                 // mixed woods: mostly pines in pine country, mostly leafy trees (some birches) elsewhere
                 t.y = HillY(t);
-                float pineShare = wooden ? 0.65f : 0.3f;
+                float pineShare = look.pines >= 0f ? look.pines : wooden ? 0.65f : 0.3f;
                 if (b.Rng.Value < pineShare) b.Pine(t, b.Rng.Range(8f, 15f));
+                else if (look.dead > 0f && Biome.Hash(t, 11) < look.dead) b.DeadTree(t, b.Rng.Range(6f, 12f));   // (3.79) bare, dead trees (swamp, winter)
                 else b.LeafyTree(t, b.Rng.Range(7f, 13f), b.Rng.Value < 0.25f);
                 // undergrowth at the foot of some trees
                 if (b.Rng.Value < 0.35f) { var o = b.Rng.InCircle() * 3f; b.Fern(t + new Vector3(o.x, y, o.y), b.Rng.Range(0.6f, 1.0f)); }
@@ -710,6 +714,8 @@ namespace Rago
                 t.y = HillY(t);
                 b.Rock(t, b.Rng.Range(1f, 3.5f));
             }
+            // (3.79) what only this map has out in the country (a lighthouse and boats, logs and toadstools, wheat fields...)
+            BiomeExtras(core, land, spots, roads, sitePos, seaEast);
             // the edge of the world is out in the shallows: invisible walls (no fence - it's an island)
             var corners = new[] { new Vector3(-half, 0, -half), new Vector3(half, 0, -half), new Vector3(half, 0, half), new Vector3(-half, 0, half) };
             for (int i = 0; i < 4; i++)
@@ -780,7 +786,8 @@ namespace Rago
             Color SandCol(float x, float z)
             {
                 float h = Sand(x, z);
-                Color dry = new Color(0.9f, 0.82f, 0.64f), wet = new Color(0.6f, 0.53f, 0.41f), bed = new Color(0.4f, 0.38f, 0.32f);
+                var lk = Look ?? Biome.Default;   // (3.79) white sand at the Dockyard, grey shingle at Pinewood, black mud in the swamp
+                Color dry = lk.sandDry, wet = lk.sandWet, bed = lk.sandBed;
                 float jitter = 0.94f + 0.08f * Mathf.PerlinNoise(x * 0.11f, z * 0.11f);
                 Color c = h > Water + 0.25f ? dry : h > Water - 0.2f ? Color.Lerp(wet, dry, Mathf.InverseLerp(Water - 0.2f, Water + 0.25f, h)) : bed;
                 c *= jitter; c.a = 1f;
@@ -1016,7 +1023,8 @@ namespace Rago
             b.Box(p + Vector3.up * 0.01f, new Vector3(60f, 0.02f, 7f), roadMat, Color.white, q, false);
             b.Box(p + Vector3.up * 0.03f, new Vector3(7f, 0.02f, 60f), roadMat, Color.white, q, false);   // clearly above the other road (they flickered where they cross)
             Material[] walls = wooden ? new[] { Maps.WoodPlank, Maps.WoodPlank, Maps.Plaster } : new[] { Maps.Brick, Maps.Plaster, Maps.WoodPlank, Maps.Brick };
-            Color[] tints = { new Color(0.85f, 0.8f, 0.72f), new Color(0.75f, 0.68f, 0.6f), new Color(0.9f, 0.88f, 0.82f), new Color(0.65f, 0.55f, 0.45f), new Color(0.8f, 0.82f, 0.75f) };
+            Color[] tints = Look != null && Look.paint != null ? Look.paint
+                : new[] { new Color(0.85f, 0.8f, 0.72f), new Color(0.75f, 0.68f, 0.6f), new Color(0.9f, 0.88f, 0.82f), new Color(0.65f, 0.55f, 0.45f), new Color(0.8f, 0.82f, 0.75f) };
             int houses = b.Rng.Range(5, 9);
             for (int i = 0; i < houses; i++)
             {
@@ -1079,7 +1087,7 @@ namespace Rago
                     float bh = h * b.Rng.Range(0.3f, 0.55f), bs = b.Rng.Chance(0.5f) ? 1f : -1f; bool tree = b.Rng.Chance(0.3f), boulder = b.Rng.Chance(0.6f);
                     if (!Free(pos, 55f, 14f)) continue;   // gaps where a road or a place is: you can always get through
                     pos.y = HillY(pos);
-                    Color tone = new Color(0.5f, 0.48f, 0.45f) * b.Rng.Range(0.82f, 1.08f);
+                    Color tone = (Look ?? Biome.Default).cliff * b.Rng.Range(0.82f, 1.08f);   // (3.79) chalk-white at the Dockyard, dark granite at Pinewood...
                     // main body
                     b.Box(pos + Vector3.up * (h * 0.5f - 1f), new Vector3(len, h + 1f, dep), rockMat, tone, Quaternion.Euler(lean, heading + tw, lean * 0.5f), true, Synth.Surface.Concrete, 0.8f);
                     // a jagged crown on top
@@ -1103,7 +1111,7 @@ namespace Rago
                 {
                     case 0:   // dry-stone wall, waist to chest high
                         float len = b.Rng.Range(6f, 16f), wh = b.Rng.Range(0.9f, 1.4f);
-                        b.Box(t + Vector3.up * (wh * 0.5f), new Vector3(len, wh, 0.6f), rockMat, new Color(0.6f, 0.58f, 0.52f), q, true, Synth.Surface.Concrete, 0.15f);
+                        b.Box(t + Vector3.up * (wh * 0.5f), new Vector3(len, wh, 0.6f), rockMat, (Look ?? Biome.Default).wall, q, true, Synth.Surface.Concrete, 0.15f);
                         break;
                     case 1:   // rock cluster
                         for (int k = 0; k < 3; k++) { var o = b.Rng.InCircle() * 2.5f; b.Rock(t + new Vector3(o.x, 0, o.y), b.Rng.Range(1f, 2.4f)); }
@@ -1163,7 +1171,7 @@ namespace Rago
             float n = Mathf.PerlinNoise(x * 0.0032f + _hox, z * 0.0032f + _hoz);
             float n2 = Mathf.PerlinNoise(x * 0.011f + _hoz, z * 0.011f + _hox);
             float h = Mathf.Pow(Mathf.Clamp01((n - 0.22f) / 0.78f), 1.5f) * 36f + n2 * 4f;
-            return h * f;
+            return h * f * (Look != null ? Look.hills : 1f);   // (3.79) mountains at Pinewood, low dunes at the Dockyard, flat in the swamp
         }
 
         void BuildHills(Rect core, float slab, List<Vector3> spots, List<(Vector3, Vector3)> roads, List<Vector3> sites, bool seaEast, Material ground)

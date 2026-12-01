@@ -194,7 +194,7 @@ namespace Rago
         {
             var g = p.Gear;
             var pack = g.PackSlot.item as Backpack;
-            return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (Profile.Current != null && Profile.Current.owner ? "own" : Profile.Current != null && Profile.Current.creator ? "cc" : "");   // (3.78) badge: owner > creator
+            return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (RelayBackend.Undercover ? "" : Profile.Current != null && Profile.Current.owner ? "own" : Profile.Current != null && Profile.Current.creator ? "cc" : "");   // (3.78) badge: owner > creator; (3.79) none undercover
         }
 
         /// <summary>Introduce yourself to everyone (after you stop spectating).</summary>
