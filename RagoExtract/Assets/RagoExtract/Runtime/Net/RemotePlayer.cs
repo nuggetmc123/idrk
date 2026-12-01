@@ -41,6 +41,17 @@ namespace Rago
         public Quaternion HeadRot => _sHeadR;
         public string HoldingRight => _heldR;
         public string HoldingLeft => _heldL;
+        /// <summary>(3.78) Is a gun in their hands painted with this skin? (the paint job is the 10th field of a held gun's key)</summary>
+        public bool HoldsSkin(string skin)
+        {
+            foreach (var k in new[] { _heldR, _heldL })
+            {
+                if (string.IsNullOrEmpty(k)) continue;
+                var f = k.Split(';');
+                if (f.Length > 9 && f[9] == skin) return true;
+            }
+            return false;
+        }
 
         int _seed; string _look = "";
         /// <summary>Their colour and clothes (from their hello): rebuild the body if they changed.</summary>
@@ -126,6 +137,8 @@ namespace Rago
         /// <summary>Shows the helmet, vest and backpack this player is wearing.</summary>
         /// <summary>A content creator (the owner gave them the CC trophy): red name tape and a CC badge.</summary>
         public bool Creator;
+        /// <summary>(3.78) The owner's badge: gold name tape with a crown.</summary>
+        public bool Owner;
 
         public void ApplyGear(string key)
         {
@@ -135,9 +148,9 @@ namespace Rago
             var parts = key.Split('|');
             string P(int i) => parts.Length > i ? parts[i] : "";
             ArmorBuilder.Dress(_rig, Db.Get<ArmorDef>(P(0)), Db.Get<ArmorDef>(P(1)), Db.Get<BackpackDef>(P(2)), false, P(3) == "2" ? 2 : P(3) == "1" ? 1 : 0, int.TryParse(P(4), out var camV) && camV >= 0 && camV <= 4 ? camV : 0);   // camera: 1/2 helmet, 3/4 vest (off / recording)
-            bool cc = P(5) == "cc";
-            if (cc != Creator && _tape != null) { Destroy(_tape.transform.parent.gameObject); _tape = null; }   // rebuilt in red with the badge (or back to plain)
-            Creator = cc;
+            bool cc = P(5) == "cc", own = P(5) == "own";   // (3.78) "own": the owner's gold tape with a crown
+            if ((cc != Creator || own != Owner) && _tape != null) { Destroy(_tape.transform.parent.gameObject); _tape = null; }   // rebuilt with the badge (or back to plain)
+            Creator = cc; Owner = own;
             _tapeDirty = true;   // the name tape moves onto (or off) the vest - next frame, once the old vest is gone
         }
 
@@ -374,7 +387,7 @@ namespace Rago
                 // no name text over players (teammates keep the green dot) - it used to be rebuilt every frame while hidden
                 if (_tag.gameObject.activeSelf) _tag.gameObject.SetActive(false);
                 // their name sewn on the chest instead (rebuilt if the body is rebuilt)
-                if (_tape == null) { _tape = HumanRig.NameTape(_rig, DisplayName, Creator); _tapeName = DisplayName; _tapeDirty = false; }
+                if (_tape == null) { _tape = HumanRig.NameTape(_rig, DisplayName, Creator, Owner); _tapeName = DisplayName; _tapeDirty = false; }
                 else if (_tapeDirty) { HumanRig.PlaceTape(_rig, _tape); _tapeDirty = false; }
                 else if (_tapeName != DisplayName) { HumanRig.SetTape(_tape, DisplayName); _tapeName = DisplayName; }
             }

@@ -99,7 +99,6 @@ namespace Rago
             // player wearing that boss's helmet and vest
             n.MaxHealth = n.Health = 100;
             n.Rig = HumanRig.Build(boss != null ? BossOutfit(boss) : heavy ? Outfit.RaiderHeavy : Outfit.Raider, seed, go.transform);
-            HumanRig.NameTape(n.Rig, boss != null ? boss.Replace("The ", "") : HumanRig.ScavName(seed));   // name on the chest
             foreach (var c in n.Rig.colliders)
             {
                 var z = c.gameObject.AddComponent<HitZone>();
@@ -118,6 +117,8 @@ namespace Rago
             }
             else { if (ar.Chance(0.25f)) n.Helmet = Db.Get<ArmorDef>(ar.Chance(0.3f) ? "helm_ballistic" : "helm_bump"); if (ar.Chance(0.35f)) n.Vest = Db.Get<ArmorDef>(ar.Chance(0.3f) ? "vest_carrier" : "vest_soft"); }   // raiders: T1-T2
             ArmorBuilder.Dress(n.Rig, n.Helmet, n.Vest, null, false);
+            // (3.78) the name on the chest goes on AFTER the vest, so it sits on the vest's front (it was stuck inside the body)
+            HumanRig.NameTape(n.Rig, boss != null ? boss.Replace("The ", "") : HumanRig.ScavName(seed));
             n.Rig.root.SetLayerRecursive(Layers.Npc);
             string[] common = { "vostok74", "vostokm", "vanguard", "kestrel", "breacher", "wasp", "comrade", "bandit", "p9", "nomad", "falcon10", "harvester", "vostoksu" };
             string[] heavyGuns = { "sentinel", "grizzly", "lancer", "fennec", "vostokm", "riot", "hailstorm", "corsair", "tundra", "reaper" };

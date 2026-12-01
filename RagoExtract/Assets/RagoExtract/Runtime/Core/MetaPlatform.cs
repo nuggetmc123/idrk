@@ -22,6 +22,54 @@ namespace Rago
 
         static int _tries;
         static string _lastError;
+        static bool _coreUp;          // (3.78) the Meta platform started (the store check's token needs it)
+        static string _coreError;
+
+        /// <summary>(3.78) The STORE CHECK: ask the headset for Meta's signed attestation token for this one-time code from
+        /// the game server. done(token, error): token "" = couldn't get one (error says why). The game itself never judges
+        /// the answer - only the server can (with Meta), so a modded copy can't fake a pass.</summary>
+        public static void IntegrityToken(string nonce, System.Action<string, string> done)
+        {
+#if RAGO_META_IAP
+            if (Application.platform != RuntimePlatform.Android) { done("", "not a Quest (" + Application.platform + ")"); return; }
+            if (_i == null) { done("", "Meta platform not started"); return; }
+            _i.StartCoroutine(_i.GetToken(nonce, done));
+#else
+            done("", "this build has no Meta platform");
+#endif
+        }
+
+#if RAGO_META_IAP
+        System.Collections.IEnumerator GetToken(string nonce, System.Action<string, string> done)
+        {
+            // the platform can still be starting (the server asks as soon as we connect): wait for it a little
+            float t = 0f;
+            while (!_coreUp && _coreError == null && t < 25f) { t += Time.unscaledDeltaTime; yield return null; }
+            if (!_coreUp) { done("", "Meta platform didn't start: " + (_coreError ?? "timed out")); yield break; }
+            // one retry after a short wait: the token service can be slow to wake up
+            for (int attempt = 1; attempt <= 2; attempt++)
+            {
+                bool finished = false; string tok = "", err = "";
+                try
+                {
+                    Oculus.Platform.DeviceApplicationIntegrity.GetIntegrityToken(nonce).OnComplete(msg =>
+                    {
+                        if (msg == null) err = "no answer";
+                        else if (msg.IsError) err = msg.GetError()?.Message ?? "error";
+                        else tok = msg.Data ?? "";
+                        finished = true;
+                    });
+                }
+                catch (System.Exception e) { err = e.Message; finished = true; }
+                float w = 0f;
+                while (!finished && w < 20f) { w += Time.unscaledDeltaTime; yield return null; }
+                if (!finished) err = "timed out";
+                if (tok.Length > 0) { done(tok, ""); yield break; }
+                if (attempt == 2) { if (err.Length > 160) err = err.Substring(0, 160); done("", err); yield break; }
+                yield return new WaitForSecondsRealtime(3f);
+            }
+        }
+#endif
 
         /// <summary>What the store check is using, to find out why it fails: the App ID, the package, the version and who
         /// installed this copy (the Meta store, or a cable / file manager).</summary>
@@ -46,8 +94,9 @@ namespace Rago
                 if (string.IsNullOrEmpty(id)) { Debug.LogWarning("[Rago] no Meta App ID (Resources/Rago/meta_app_id.txt)"); return; }
                 Oculus.Platform.Core.AsyncInitialize(id).OnComplete(init =>
                 {
-                    if (init == null || init.IsError) { Debug.LogWarning("[Rago] Meta platform didn't start: " + (init?.GetError()?.Message ?? "?") + " - playing on without store features"); return; }
+                    if (init == null || init.IsError) { _coreError = init?.GetError()?.Message ?? "?"; Debug.LogWarning("[Rago] Meta platform didn't start: " + _coreError + " - playing on without store features"); return; }
                     Debug.Log("[Rago] Meta platform started");
+                    _coreUp = true;
                     CheckOwned();
                 });
             }

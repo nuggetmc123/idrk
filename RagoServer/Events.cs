@@ -61,9 +61,15 @@ namespace RagoServer
         // ------------------------------------------------------------------ gifts from the owner (e.g. the CC trophy)
         static void SendGift(Client c, string item, string note) => Send(c, new W(P.Gift).Str(item).Str(note).Frame());
 
+        /// <summary>(3.78) Gifts only 3.78+ games understand (an older game would just drop them): they wait on the server
+        /// until that player is on 3.78.</summary>
+        static bool GiftNeeds378(string item) => item == "skin_uwu" || item == "skin_owner" || item == "badge_owner" || item == "pet_giraffe";
+        static bool CanTakeGift(Client c, string item) => !GiftNeeds378(item) || VerNum(c.Ver) >= 3078;
+
         static string GiveItem(string key, string name, string item, string label, string note)
         {
             var on = Clients.Values.FirstOrDefault(x => x.Key == key && !x.Refused);
+            if (on != null && !CanTakeGift(on, item)) on = null;   // online on an older game: kept for when they update
             if (on != null) SendGift(on, item, note);
             else
             {
@@ -71,17 +77,17 @@ namespace RagoServer
                 all.Add(Clean(key) + "\t" + Clean(item) + "\t" + Clean(note));
                 Save("gifts.tsv", all);
             }
-            Note("gave " + name + " a " + label + (on != null ? "" : " (waiting for them to log in)"));
-            return "Gave " + name + " a " + label + (on != null ? " - it's on their Deliveries screen" : " - they get it next time they play");
+            Note("gave " + name + " a " + label + (on != null ? "" : " (waiting for them to log in" + (GiftNeeds378(item) ? " on 3.78+" : "") + ")"));
+            return "Gave " + name + " a " + label + (on != null ? " - they have it now" : " - they get it next time they play" + (GiftNeeds378(item) ? " on 3.78 or newer" : ""));
         }
 
         static void DeliverGifts(Client c)
         {
             var all = Lines("gifts.tsv").Where(f => f.Length >= 3).ToList();
-            var mine = all.Where(f => f[0] == c.Key).ToList();
+            var mine = all.Where(f => f[0] == c.Key && CanTakeGift(c, f[1])).ToList();
             if (mine.Count == 0) return;
             foreach (var f in mine) SendGift(c, f[1], f[2]);
-            Save("gifts.tsv", all.Where(f => f[0] != c.Key).Select(f => string.Join("\t", f)));
+            Save("gifts.tsv", all.Where(f => !mine.Contains(f)).Select(f => string.Join("\t", f)));
         }
     
         // ------------------------------------------------------------------ renames (owner panel)

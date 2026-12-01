@@ -437,6 +437,19 @@ namespace Rago
                     RagoGame.I?.Player?.Hud?.Center("BANNED FROM ONLINE PLAY\n<size=34>" + why + "</size>", 8f);
                     break;
                 }
+                case P.AttestAsk:
+                {
+                    // (3.78) the server's STORE CHECK: get Meta's signed token for its one-time code and send it back
+                    string nonce = r.Str();
+                    var link = _link;
+                    MetaPlatform.IntegrityToken(nonce, (tok, err) =>
+                    {
+                        if (link != _link || link == null || !link.Connected) return;   // reconnected meanwhile: the server asks again
+                        link.Send(new W(P.Attest).Str(tok ?? "").Str(err ?? "").Frame());
+                        if (!string.IsNullOrEmpty(err)) Log("store check: couldn't get a token (" + err + ")");
+                    });
+                    break;
+                }
                 case P.NameRefused:
                 {
                     // (3.77) someone else already has this callsign (or it isn't allowed): back to the ID terminal to pick
@@ -494,6 +507,34 @@ namespace Rago
                         if (pf != null) { pf.dlc ??= new System.Collections.Generic.List<string>(); if (!pf.dlc.Contains("cc")) pf.dlc.Add("cc"); pf.creator = true; pf.Save(); }
                         Sfx.UI(Synth.Ding(), 0.6f);
                         RagoGame.I?.Player?.Hud.Center("CREATOR SKIN\n<size=40>" + note + "\nPaint it on any gun at the booth in your bunker.</size>", 6f);
+                        break;
+                    }
+                    // (3.78) the UwU skin and the owner's own skin: unlocked at the paint booth, kept through season resets
+                    if (id == "skin_uwu" || id == "skin_owner")
+                    {
+                        bool uwu = id == "skin_uwu";
+                        var pf = Profile.Current;
+                        if (pf != null) { pf.dlc ??= new System.Collections.Generic.List<string>(); string pk = uwu ? "uwu" : "owner"; if (!pf.dlc.Contains(pk)) pf.dlc.Add(pk); pf.Save(); }
+                        Sfx.UI(Synth.Ding(), 0.6f);
+                        RagoGame.I?.Player?.Hud.Center((uwu ? "UWU SKIN" : "OWNER SKIN") + "\n<size=40>" + note + "\nPaint it on any gun at the booth in your bunker.</size>", 6f);
+                        break;
+                    }
+                    if (id == "badge_owner")
+                    {
+                        // (3.78) the OWNER badge: gold name tape with a crown (everyone sees it), gold dog tag
+                        var pf = Profile.Current;
+                        if (pf != null) { pf.owner = true; pf.Save(); }
+                        Sfx.UI(Synth.Ding(), 0.6f);
+                        RagoGame.I?.Player?.Hud.Center("OWNER BADGE\n<size=40>A gold name tape with a crown, and a gold dog tag.</size>", 6f);
+                        break;
+                    }
+                    if (id == "pet_giraffe")
+                    {
+                        // (3.78) a pet giraffe: she moves into the bunker next time you go home
+                        var pf = Profile.Current;
+                        if (pf != null) { pf.pets ??= new System.Collections.Generic.List<string>(); if (!pf.pets.Contains("giraffe")) pf.pets.Add("giraffe"); pf.Save(); }
+                        Sfx.UI(Synth.Ding(), 0.6f);
+                        RagoGame.I?.Player?.Hud.Center("YOU GOT A PET GIRAFFE\n<size=40>" + note + "\nShe'll be in your bunker next time you go home.</size>", 7f);
                         break;
                     }
                     if (id != "cc_trophy" || Db.Get(id) == null) break;   // only what the owner hands out

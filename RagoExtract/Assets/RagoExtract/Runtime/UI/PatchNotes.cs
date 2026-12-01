@@ -5,10 +5,21 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
+            ("3.78", "Folding gear, a pet giraffe and the UwU skin", new[] {
+                "FOLD YOUR GEAR: hold a vest or a backpack and pull the TRIGGER on that hand. A vest folds into a small strapped bundle; a backpack rolls up tight with everything still inside. Folded, they fit inside another backpack or on a stash shelf. Pull the trigger again to unfold - or just put it on and it unfolds by itself.",
+                "HELMETS ON YOUR BACKPACK: clip a helmet onto a backpack's side strap (where rifles go) - it stays there, dome out.",
+                "NAME TAPES: the name on everyone's chest sits on the front of their vest or jacket now - it was stuck inside raiders' bodies (and showed through).",
+                "PETS GO EVERYWHERE: the bunker pug wanders into every room now - the Armory, the Armor Room and every room the Foreman has built (Storage, Generator, Trophy Vault, Med Bay) - through the doorways.",
+                "A PET GIRAFFE (a gift from the owner): she wanders your bunker and comes to see you. Her neck wobbles all over the place - and she's too tall for the doorways, so she bonks her head and ducks under. Get close and she bends down to look at you; stroke her head and she hums.",
+                "THE UWU SKIN (a gift from the owner): pastel pink and lavender with hearts and little uwu faces. Pick it up and it goes \"uwu~\" - and it says uwu with every shot (other players hear it too).",
+                "THE OWNER skin (black and gold with crowns) and the OWNER badge: a black name tape with gold letters and a gold crown.",
+                "STORE CHECK (anti-cheat): when you go online, the game server asks Meta to confirm your copy of Rago Extract is the real one from the Meta store, on a normal Quest. Modded copies of the game (mod menus) and tampered headsets fail it. It happens in the background - you won't notice it.",
+                "CONCERT: the concert's music is now a real performance - a player singing live at a Market concert - with the lights and the DJ moving to its beat.",
+                "MODERATORS: a POINT AT button on the MOD tab. A beam comes out of your hand - aim at any player (Market or raid) and their callsign shows over their head. Pull the trigger and the MOD tab opens with them picked, ready to KICK, BAN or WIPE.",
+            }),
             ("3.77", "Callsigns, a fairer queue and anti-cheat", new[] {
                 "EVERYONE NEEDS A CALLSIGN: if you never picked one (or yours isn't allowed) you'll be asked to pick one before you can play. The game stays offline until you have one. Playing online as OPERATOR is banned.",
                 "THE WARDEN AND THE BANKER ARE BACK: the Warden holds the command bunker at Pinewood Outpost and the Banker holds the First National Bank in Old Town, each with heavy guards, in some raids (like the Harbormaster). They wear and drop their own gear again - the Warden's Longbow, the Golden Parachute and their helmets and vests (still vault finds too). The map board shows them.",
-                "MODERATORS: a POINT AT button on the MOD tab. A beam comes out of your hand - aim at any player (Market or raid) and their callsign shows over their head. Pull the trigger and the MOD tab opens with them picked, ready to KICK, BAN or WIPE.",
                 "NO TWO PLAYERS CAN HAVE THE SAME CALLSIGN (whatever the #tag). When you pick one, the ID terminal checks it with the server first. If two players already shared a callsign, whoever had it first keeps it - the other is sent back to the ID terminal to pick a new one.",
                 "QUEUE COUNTDOWN: once 2 players are in, the raid counts down from 15 - back to 15 every time someone else joins - and from 5 once the lobby is full.",
                 "FIXED: when an air drop landed you could get sent back to your bunker, and selling at the shops or the Exchange could pay nothing and reset you (or bounce you to your bunker from the Market). The anti-cheat mistook the air drop's Courier and guards for a cheat - that's fixed and everyone's false strikes are cleared.",

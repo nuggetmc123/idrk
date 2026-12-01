@@ -343,6 +343,7 @@ namespace Rago
             Ballistics.Fire(origin, dir, shot, 0, transform, RagoGame.I.Player.Vitals, false, tracer, false, CurrentAmmo);
             Fx.MuzzleFlash(muzzleAtt != null && muzzleAtt.ad.suppress ? MuzzleEnd : rig.muzzle, g.TwoHanded ? (g.cal == Caliber.C50BMG ? 2f : 1.2f) : 0.7f, shot.suppressed);
             Sfx.Gunshot(shot, rig.muzzle.position, true);
+            if (skin == "uwu") Sfx.Play(Synth.Uwu(true), rig.muzzle.position, 0.55f, 0.06f, 2f, 25f);   // (3.78) the UwU skin goes "uwu" with every shot
             OnLocalFire?.Invoke(this, origin, dir);
             // recoil
             float rec = g.recoil * RecoilMul;
@@ -644,7 +645,9 @@ namespace Rago
         public override void OnGrab(Hand h)
         {
             if (primaryHand != null && h != primaryHand && TryStartRack(h)) { h.BeginRack(this); return; }
+            bool first = primaryHand == null;
             base.OnGrab(h);
+            if (first && skin == "uwu") Sfx.Play(Synth.Uwu(false), transform.position, 0.7f, 0.04f, 1.5f, 15f);   // (3.78) "uwu~" when you pick it up
         }
     }
 

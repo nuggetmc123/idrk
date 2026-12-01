@@ -668,6 +668,7 @@ namespace Rago
             bp._space = new GameObject("Compartment").transform;
             bp._space.SetParent(go.transform, false);
             // rifle straps on the sides: the gun rides along the bag's height (+z), muzzle up, its top facing the front
+            // (3.78) a HELMET clips on instead: dome out, its brim towards the top of the bag
             for (int i = 0; i < Mathf.Clamp(d.sides, 0, 2); i++)
             {
                 float sx = i == 0 ? 1 : -1;
@@ -677,11 +678,80 @@ namespace Rago
                 var sl = sgo.AddComponent<Slot>();
                 sl.radius = 0.22f; sl.fit = 0f;
                 sl.storeRot = Quaternion.identity;
-                sl.filter = it => it is Gun g && g.g.TwoHanded && (bp.Open || bp._filling);
+                sl.filter = it => ((it is Gun g && g.g.TwoHanded) || IsHelmet(it)) && (bp.Open || bp._filling);
+                sl.onChanged = s => { if (IsHelmet(s.item)) ClipHelmet(s, sx); };
                 bp.Sides.Add(sl);
             }
+            bp._openCols = new List<BoxCollider>(go.GetComponents<BoxCollider>());
+            bp._openBounds = bp.localBounds;
             bp.SetupPhysics(1f + n.x * n.y * n.z * 20f);
             return bp;
+        }
+
+        static bool IsHelmet(Item it) => it is ArmorItem a && a.ad != null && a.ad.slot == ArmorSlot.Helmet;
+
+        /// <summary>(3.78) A helmet on a side strap: its top facing out from the bag, the inside of the shell against the
+        /// strap, the front towards the top of the bag.</summary>
+        static void ClipHelmet(Slot s, float sx)
+        {
+            var it = s.item; if (it == null) return;
+            var b = it.localBounds;
+            var rot = Quaternion.LookRotation(Vector3.forward, new Vector3(sx, 0, 0));
+            it.transform.localRotation = rot;
+            it.transform.localScale = Vector3.one;
+            it.transform.localPosition = -(rot * b.center) + new Vector3(sx * Mathf.Max(0.02f, b.extents.y - 0.03f), 0, 0);
+        }
+
+        // ------------------------------------------------------------------------------- (3.78) folding
+        /// <summary>Folded up into a small rolled bundle (hold it and pull the trigger): it keeps everything inside and on
+        /// its straps, fits in another backpack or on a stash shelf, and unfolds when you pull the trigger again or put it on.</summary>
+        public bool Folded { get; private set; }
+        List<BoxCollider> _openCols; Bounds _openBounds;
+        GameObject _bundle; BoxCollider _bundleCol;
+
+        public void SetFolded(bool on)
+        {
+            if (on == Folded) return;
+            Folded = on;
+            if (on && _lid != null) { _lidOpen = 0f; _lid.localRotation = Quaternion.identity; }
+            var model = transform.Find("Model");
+            if (model != null) model.gameObject.SetActive(!on);
+            if (_lid != null) _lid.gameObject.SetActive(!on);
+            if (_space != null) _space.gameObject.SetActive(!on);   // what's inside goes with it, out of sight
+            foreach (var s in Sides) if (s != null) s.gameObject.SetActive(!on);
+            Vector3 o = ArmorBuilder.BagOuter(bd);
+            float len = Mathf.Clamp(o.x * 0.85f, 0.18f, 0.34f);
+            float r = Mathf.Clamp(Mathf.Pow(bd.inner.x * bd.inner.y * bd.inner.z, 1f / 3f) * 0.33f, 0.055f, 0.11f);
+            if (on && _bundle == null)
+            {
+                // the bag rolled up tight, two compression straps round it
+                var mb = new MB();
+                mb.Cyl(new Vector3(-len / 2, r, 0), new Vector3(len / 2, r, 0), r, r, 16, bd.color);
+                mb.Cyl(new Vector3(-len / 2 - 0.004f, r, 0), new Vector3(-len / 2, r, 0), r * 0.7f, r * 0.7f, 16, bd.color * 0.7f);
+                mb.Cyl(new Vector3(len / 2, r, 0), new Vector3(len / 2 + 0.004f, r, 0), r * 0.7f, r * 0.7f, 16, bd.color * 0.7f);
+                foreach (float fx in new[] { -0.3f, 0.3f })
+                    mb.Cyl(new Vector3(len * fx - 0.012f, r, 0), new Vector3(len * fx + 0.012f, r, 0), r + 0.005f, r + 0.005f, 16, new Color(0.08f, 0.08f, 0.07f));
+                _bundle = mb.Build("Folded", transform, Mats.Lit("bag_roll", Color.white, 0f, 0.25f));
+                _bundle.layer = gameObject.layer;
+                _bundleCol = gameObject.AddComponent<BoxCollider>();
+                _bundleCol.center = new Vector3(0, r, 0); _bundleCol.size = new Vector3(len, r * 2f, r * 2f);
+                _bundleCol.isTrigger = InSlot || Held;
+                RefreshColliders();
+            }
+            if (_bundle != null) _bundle.SetActive(on);
+            if (_bundleCol != null) _bundleCol.enabled = on;
+            if (_openCols != null) foreach (var c in _openCols) if (c != null) c.enabled = !on;
+            localBounds = on ? new Bounds(new Vector3(0, r, 0), new Vector3(len, r * 2f, r * 2f)) : _openBounds;
+            if (Held) Regrip(primaryHand);
+        }
+
+        public override void HeldUpdate(Hand h, HandInput input)
+        {
+            if (!FoldPressed(input)) return;
+            SetFolded(!Folded);
+            Sfx.Play(Synth.Zipper(), transform.position, 0.5f, Folded ? 1.25f : 0.85f, 0.5f, 6f);
+            h.Haptic(0.3f, 0.05f);
+            RagoGame.I?.Player?.Toast(Folded ? def.name + " folded - everything stays inside. It fits in another bag now (trigger again to unfold)" : def.name + " unfolded");
         }
 
         static void AddCol(GameObject go, Vector3 c, Vector3 s) { var b = go.AddComponent<BoxCollider>(); b.center = c; b.size = s; }
@@ -692,7 +762,7 @@ namespace Rago
         /// <summary>True when the bag is full-size (not shrunk onto your shoulder or a stash shelf).</summary>
         public bool Open => transform.lossyScale.x > 0.9f;
         /// <summary>(3.76) The front flap is open: you're holding the bag. Only then can things inside be grabbed or put in.</summary>
-        public bool FlapOpen => Held && Open;
+        public bool FlapOpen => Held && Open && !Folded;
         /// <summary>(3.76) Is this item in the bag's main compartment (not strapped to its side)?</summary>
         public bool InCompartment(Item it) => it != null && it.slot != null && _space != null && it.slot.transform.parent == _space;
 
@@ -700,7 +770,7 @@ namespace Rago
         // your other hand reaches into the bag you're holding instead of snatching the bag itself
         public override bool CanGrab(Hand h) => !(Held && primaryHand != h);
         public override int Value => (def != null ? def.price : 0) + ContentsValue();
-        public override string Label => def.name + "  (" + bd.Liters + " L" + (bd.sides > 0 ? ", " + bd.sides + " rifle strap" + (bd.sides > 1 ? "s" : "") : "") + ")";
+        public override string Label => def.name + (Folded ? " (folded)" : "") + "  (" + bd.Liters + " L" + (bd.sides > 0 ? ", " + bd.sides + " side strap" + (bd.sides > 1 ? "s" : "") : "") + ")";
 
         public int ContentsValue()
         {
@@ -722,7 +792,8 @@ namespace Rago
 
         static float MinScale(Item it) => it is Gun ? 0.8f : 0.55f;
 
-        static bool CanGoInside(Item it) => !(it is Backpack) && it.rb != null;
+        // (3.78) a FOLDED backpack can go inside another one (with everything in it)
+        static bool CanGoInside(Item it) => !(it is Backpack bp && !bp.Folded) && it.rb != null;
 
         /// <summary>Find room for an item: (orientation, scale, x, z, bottom). Prefers the spot nearest `want` and an orientation close to `cur`.</summary>
         bool FindSpot(Item it, Vector2 want, Quaternion cur, Stored ignore, out Quaternion rot, out float scale, out Vector3 size, out float x, out float z, out float bottom)
@@ -826,6 +897,8 @@ namespace Rago
             if (it == null || it == this || !CanGoInside(it)) return false;
             // long guns go on the side straps first
             if (it is Gun g && g.g.TwoHanded) foreach (var s in Sides) if (s.Accepts(it)) { s.Store(it, sound); return true; }
+            // (3.78) a helmet saved on a side strap goes back on it (one put in by hand is placed where it's let go)
+            if (_filling && !worldPos.HasValue && IsHelmet(it)) foreach (var s in Sides) if (s.Accepts(it)) { s.Store(it, sound); return true; }
             Quaternion rot; float sc; Vector3 size; float x, z, bottom;
             if (worldPos.HasValue)
             {
@@ -980,7 +1053,7 @@ namespace Rago
         /// <summary>Called for any item let go of in the world: if it was released inside an open bag, it goes in.</summary>
         public static bool TryDropInto(Item it)
         {
-            if (it == null || it is Backpack) return false;
+            if (it == null || (it is Backpack ob && !ob.Folded)) return false;   // (3.78) folded bags go in
             var c = it.transform.TransformPoint(it.localBounds.center);
             Backpack best = null; float bd = 1e9f;
             foreach (var b in AllBags)
@@ -1030,10 +1103,11 @@ namespace Rago
         {
             var d = base.Save();
             d.contents = Pack(SaveContents());
+            d.folded = Folded;
             return d;
         }
 
-        public override void Load(ItemData d) { if (d != null) Fill(Unpack(d.contents)); }
+        public override void Load(ItemData d) { if (d != null) { Fill(Unpack(d.contents)); if (d.folded) SetFolded(true); } }
 
         bool SideFree(Item it) { foreach (var s in Sides) if (s.Accepts(it)) return true; return false; }
 
@@ -1047,7 +1121,7 @@ namespace Rago
                 var it = ItemFactory.Spawn(d, transform.position + Vector3.up * 0.3f, transform.rotation);
                 if (it == null) continue;
                 // (3.76) saved with its spot in the bag: straight back there, exactly as it was
-                if (d.inBag && !(it is Backpack) && it.rb != null && !(it is Gun gg && gg.g.TwoHanded && SideFree(it)))
+                if (d.inBag && !(it is Backpack ib && !ib.Folded) && it.rb != null && !(it is Gun gg && gg.g.TwoHanded && SideFree(it)))
                 {
                     var b = it.localBounds.size; if (b.sqrMagnitude < 1e-6f) b = Vector3.one * 0.05f;
                     var q = d.bagRot; if (Mathf.Abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1f) > 0.01f) q = Quaternion.identity;
@@ -1067,7 +1141,7 @@ namespace Rago
             foreach (var it in spawned)
                 if (!AddAt(it, null, false))
                 {
-                    if (it is Backpack || it.rb == null) { it.Consumed = true; Destroy(it.gameObject); continue; }   // can't go inside a bag at all (never saved in one)
+                    if ((it is Backpack fb && !fb.Folded) || it.rb == null) { it.Consumed = true; Destroy(it.gameObject); continue; }   // can't go inside a bag at all (never saved in one)
                     ForcePlace(it);
                 }
             _filling = false;
@@ -1077,7 +1151,8 @@ namespace Rago
         public override void OnGrab(Hand h)
         {
             base.OnGrab(h);
-            Sfx.Play(Synth.Zipper(), transform.position, 0.5f, 1f, 0.5f, 6f);
+            DisarmFold();   // (3.78) the trigger that helped grab it doesn't fold it
+            if (!Folded) Sfx.Play(Synth.Zipper(), transform.position, 0.5f, 1f, 0.5f, 6f);
         }
 
         public override void AnyUpdate()
@@ -1095,6 +1170,7 @@ namespace Rago
 
         public override void GetHeldPose(out Vector3 pos, out Quaternion rot)
         {
+            if (Folded) { base.GetHeldPose(out pos, out rot); return; }   // (3.78) a rolled-up bag is just held in the hand
             // hold the bag open in front of you by its near rim, level, mouth up
             // which way it faces comes from where your hand is (from your head), not which way the hand points - pointing
             // the hand up or down used to flip the bag right round. Turned smoothly, so it never snaps.
@@ -1138,6 +1214,7 @@ namespace Rago
             // (3.58) where your hand is, or where the bag itself is (swung over your shoulder it hangs down behind you)
             if (g.PackSlot.item == null && (g.NearPackSpot(h.Anchor.position) || g.NearPackSpot(transform.TransformPoint(localBounds.center), true)))   // (3.52) over either shoulder
             {
+                SetFolded(false);   // (3.78) put on folded: it unrolls onto your back
                 g.PackSlot.Store(this);
                 if (g.Pack != this) { g.Pack = this; g.Changed(); }
                 return true;

@@ -1368,15 +1368,31 @@ namespace Rago
 
         /// <summary>A sewn name tape high on the chest: the person's name (a player's name without the #tag).
         /// Returns the text so it can be changed later; the tape goes away with the rig.</summary>
-        public static TextMesh NameTape(HumanRig r, string name, bool creator = false)
+        public static TextMesh NameTape(HumanRig r, string name, bool creator = false, bool owner = false)
         {
             if (r == null || r.chest == null) return null;
+            if (owner) creator = false;   // (3.78) the owner's badge wins
             var root = new GameObject("NameTape").transform;
             root.SetParent(r.chest, false);
             root.localPosition = new Vector3(0, 0.15f, 0.104f);
             root.localRotation = Quaternion.Euler(-18f, 0, 0);
             // a content creator's tape is red with white letters, with a CC badge (camera icon) beside it
-            var tmb = new MB().Box(Vector3.zero, new Vector3(0.15f, 0.034f, 0.006f), creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.2f, 0.22f, 0.16f), 0.002f);
+            // (3.78) the OWNER's is black with gold letters and a gold crown beside it
+            Color tapeCol = owner ? new Color(0.06f, 0.05f, 0.04f) : creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.2f, 0.22f, 0.16f);
+            var tmb = new MB().Box(Vector3.zero, new Vector3(0.15f, 0.034f, 0.006f), tapeCol, 0.002f);
+            if (owner)
+            {
+                var gold = new Color(1f, 0.78f, 0.25f);
+                var bc = new Vector3(0.112f, 0f, 0.0005f);
+                tmb.Cyl(bc + new Vector3(0, 0, -0.003f), bc + new Vector3(0, 0, 0.003f), 0.024f, 0.024f, 20, gold);                       // gold rim
+                tmb.Cyl(bc + new Vector3(0, 0, -0.0035f), bc + new Vector3(0, 0, 0.0036f), 0.02f, 0.02f, 20, new Color(0.06f, 0.05f, 0.04f));   // black patch
+                tmb.Box(bc + new Vector3(0, -0.006f, 0.0042f), new Vector3(0.022f, 0.006f, 0.002f), gold, 0.001f);                          // crown band
+                for (int k = -1; k <= 1; k++)
+                {
+                    tmb.Box(bc + new Vector3(k * 0.0085f, 0.002f, 0.0042f), new Vector3(0.005f, 0.011f, 0.002f), gold, 0.001f, 1, Quaternion.Euler(0, 0, k * -14f));   // its three points
+                    tmb.Sphere(bc + new Vector3(k * 0.0094f, 0.0085f, 0.0042f), Vector3.one * 0.0022f, 6, gold);
+                }
+            }
             if (creator)
             {
                 var bc = new Vector3(0.112f, 0f, 0.0005f);
@@ -1392,7 +1408,7 @@ namespace Rago
                 var cc = UI.Text(root, "CC", new Vector3(0.112f, -0.0075f, 0.0068f), 0.0085f, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
                 cc.transform.localRotation = Quaternion.Euler(0, 180f, 0); cc.gameObject.layer = r.chest.gameObject.layer;
             }
-            var tm = UI.Text(root, "", new Vector3(0, 0, 0.0065f), 0.02f, creator ? Color.white : new Color(0.05f, 0.05f, 0.04f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            var tm = UI.Text(root, "", new Vector3(0, 0, 0.0065f), 0.02f, owner ? new Color(1f, 0.8f, 0.3f) : creator ? Color.white : new Color(0.05f, 0.05f, 0.04f), TextAnchor.MiddleCenter, FontStyle.Bold);
             tm.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // readable from the front (text faces away from its +Z)
             tm.gameObject.layer = r.chest.gameObject.layer;
             SetTape(tm, name);
@@ -1409,17 +1425,36 @@ namespace Rago
         {
             if (r == null || r.chest == null || tm == null) return;
             var root = tm.transform.parent;
-            float z = 0.104f, tilt = -18f;   // on the chest shell, where its rounded top starts
-            Transform vest = null;
-            for (int i = 0; i < r.chest.childCount; i++) { var c = r.chest.GetChild(i); if (c.gameObject.name == "Vest") vest = c; }   // the newest one
-            var mf = vest != null ? vest.GetComponent<MeshFilter>() : null;
-            if (mf != null && mf.sharedMesh != null)
+            // (3.78) sit ON the front of whatever is outermost there - the body (a coat, a suit, a boss costume) or the vest.
+            // It used to assume a fixed chest depth (0.104) unless a vest was on: bulky outfits swallowed it, and a raider's
+            // vest went on AFTER its tape was placed, so the tape (and its letters) were stuck inside the body.
+            // The torso ("Mesh") and the vest ("Vest") are both built in chest space, so their vertices can be compared directly.
+            float zBot = -1f, zMid = -1f, zTop = -1f;
+            for (int i = 0; i < r.chest.childCount; i++)
             {
-                float best = -1f;
-                // the front of the vest's upper half (its plate / admin panel; the pouches lower down stick out further)
-                foreach (var v in mf.sharedMesh.vertices)
-                    if (v.y > 0.05f && v.y < 0.215f && Mathf.Abs(v.x) < 0.2f && v.z > best) best = v.z;
-                if (best > 0f) { z = best + 0.003f; tilt = -6f; }
+                var c = r.chest.GetChild(i);
+                if (c.gameObject.name != "Mesh" && c.gameObject.name != "Vest") continue;
+                var mf = c.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || !c.gameObject.activeSelf) continue;
+                var m = Matrix4x4.TRS(c.localPosition, c.localRotation, c.localScale);   // (both are normally at the chest's origin)
+                foreach (var lv in mf.sharedMesh.vertices)
+                {
+                    var v = m.MultiplyPoint3x4(lv);
+                    if (Mathf.Abs(v.x) > 0.08f || v.z < 0f) continue;   // only the strip the tape covers (not the arms / sides)
+                    if (v.y > 0.118f && v.y < 0.14f && v.z > zBot) zBot = v.z;
+                    if (v.y >= 0.14f && v.y <= 0.16f && v.z > zMid) zMid = v.z;
+                    if (v.y > 0.16f && v.y < 0.182f && v.z > zTop) zTop = v.z;
+                }
+            }
+            float z = 0.104f, tilt = -18f;   // nothing found: the old spot on the chest shell
+            float front = Mathf.Max(zMid, Mathf.Max(zBot, zTop));
+            if (front > 0f)
+            {
+                // lean it with the surface (a rounded chest top leans back, a flat plate stands up), then make sure no part
+                // of the 3.4 cm tall tape ends up under the surface
+                if (zBot > 0f && zTop > 0f) tilt = Mathf.Clamp(Mathf.Atan2(zTop - zBot, 0.042f) * Mathf.Rad2Deg, -25f, 5f); else tilt = -6f;
+                float lean = Mathf.Sin(-tilt * Mathf.Deg2Rad) * 0.017f;   // how far the bottom edge comes forward of the middle
+                z = Mathf.Max(zMid > 0f ? zMid : front, zBot - lean, zTop + lean) + 0.004f;
             }
             root.localPosition = new Vector3(0, 0.15f, z);
             root.localRotation = Quaternion.Euler(tilt, 0, 0);

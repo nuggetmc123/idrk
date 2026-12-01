@@ -22,7 +22,9 @@ namespace Rago.Relay
         public const byte Hello = 1, Join = 2, Leave = 3, Data = 4, SetProps = 5, List = 6, Whisper = 7, SetHost = 8, Ping = 9, Fast = 10,
                           ModReq = 11, Search = 12,
                           ShopPut = 13, ShopGet = 14, ShopBuy = 15, ShopUnlist = 16, EventReq = 17, WatchFrame = 18,
-                          CloudGet = 19, CloudPut = 20, AcReport = 21;
+                          CloudGet = 19, CloudPut = 20, AcReport = 21, Attest = 22;
+        // Attest (3.78): the answer to AttestAsk - (Meta attestation token, error text). Token "" = the game couldn't get one
+        // (the error says why: not a Quest, no Meta platform, no Wi-Fi...)
         // AcReport (3.76): the game's own cheat checks caught something on this device (what, details) - the server notes it
         // on the owner panel's ANTI-CHEAT list. It never bans by itself.
         // WatchFrame (18): no longer used (the owner's Watch feature was removed); the number stays reserved
@@ -35,7 +37,11 @@ namespace Rago.Relay
         public const byte Welcome = 101, Joined = 102, JoinFail = 103, DataIn = 104, Props = 105, Rooms = 106, WhisperIn = 107, NoSuch = 108,
                           Host = 109, Pong = 110, PeerJoin = 111, PeerLeft = 112, Online = 113, FastIn = 114, Bye = 115,
                           Role = 116, Banned = 117, Wipe = 118, Kicked = 119, ModReply = 120, Found = 121,
-                          ShopsIn = 122, BuyResult = 123, ShopSold = 124, UnlistResult = 125, EventIn = 126, Gift = 127, Rename = 128, WatchOn = 129, WatchOff = 130, Outdated = 131, CloudData = 132, NameRefused = 133;
+                          ShopsIn = 122, BuyResult = 123, ShopSold = 124, UnlistResult = 125, EventIn = 126, Gift = 127, Rename = 128, WatchOn = 129, WatchOff = 130, Outdated = 131, CloudData = 132, NameRefused = 133, AttestAsk = 134;
+        // AttestAsk (3.78): the STORE CHECK. The server sends a one-time random code (nonce); the game asks the headset
+        // (Meta Platform SDK: DeviceApplicationIntegrity.GetIntegrityToken) for a signed token that includes it, and sends
+        // it back (Attest). The server has Meta check the token: is this the untouched copy from the Meta store, on a real,
+        // unmodified Quest? A modded APK (mod menu) or a rooted / tampered headset fails.
         // NameRefused (3.77): this callsign can't be used online (the callsign, why - e.g. someone else already has it). The
         // game takes the player back to the ID terminal to pick another; the connection closes
         // CloudGet / CloudPut / CloudData (3.73): the player's SAVE lives on the server (not editable on the device). CloudGet

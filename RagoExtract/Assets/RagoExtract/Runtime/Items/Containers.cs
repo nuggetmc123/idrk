@@ -183,7 +183,7 @@ namespace Rago
                 case ItemKind.Ammo when def.id == AmmoPackItem.Id: { var ap = Simple<AmmoPackItem>((SimpleDef)def, pos, rot); ap.Load(d); it = ap; break; }
                 case ItemKind.Throwable: it = Grenade.Create((SimpleDef)def, pos, rot); break;
                 case ItemKind.Melee: it = Knife.Create((SimpleDef)def, pos, rot); break;
-                case ItemKind.Armor: it = ArmorItem.Create((ArmorDef)def, pos, rot); break;
+                case ItemKind.Armor: { var ai = ArmorItem.Create((ArmorDef)def, pos, rot); ai.Load(d); it = ai; break; }
                 case ItemKind.Backpack: { var bp = Backpack.Create(pos, (BackpackDef)def); bp.Load(d); it = bp; break; }
                 default: it = def.id == "val_radio" ? Simple<RadioItem>((SimpleDef)def, pos, rot) : Simple<LootItem>((SimpleDef)def, pos, rot); break;
             }

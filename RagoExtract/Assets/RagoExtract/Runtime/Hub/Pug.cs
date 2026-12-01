@@ -258,7 +258,7 @@ namespace Rago
             if (it == null || it.Gone || it.Held || it.slot != null || it.rb == null || it.rb.isKinematic || !it.gameObject.activeInHierarchy) return false;
             var b = it.localBounds.size; if (Mathf.Max(b.x, Mathf.Max(b.y, b.z)) > 0.4f) return false;   // only small things fit in a pug's mouth
             Vector3 lp = transform.parent.InverseTransformPoint(it.transform.position);
-            if (lp.x < _area.xMin - 1f || lp.x > _area.xMax + 1f || lp.z < _area.yMin - 1f || lp.z > _area.yMax + 1f) return false;   // out of her room
+            if (BunkerRooms.Count > 0 ? !BunkerRooms.Inside(lp, 0.5f) : (lp.x < _area.xMin - 1f || lp.x > _area.xMax + 1f || lp.z < _area.yMin - 1f || lp.z > _area.yMax + 1f)) return false;   // out of the bunker
             if (needFlying) { var v = it.rb.Vel(); v.y = 0; if (v.sqrMagnitude < 2.2f * 2.2f) return false; }   // thrown (moving sideways), not just dropped
             return true;
         }
@@ -315,16 +315,20 @@ namespace Rago
             if (_energy < 0.2f) { _mode = Mode.Sleep; _modeT = Random.Range(40f, 90f); return; }
             float r = Random.value;
             if (distMe < 8f && r < 0.4f) { _mode = Mode.Follow; _modeT = Random.Range(12f, 30f); return; }
-            _target = new Vector3(Random.Range(_area.xMin, _area.xMax), 0, Random.Range(_area.yMin, _area.yMax));
-            _mode = Mode.Walk; _modeT = 15f;
+            // (3.78) anywhere in the bunker: every room, through the doorways (she used to stay in the main hall)
+            _target = BunkerRooms.Count > 0 ? BunkerRooms.RandomSpot() : new Vector3(Random.Range(_area.xMin, _area.xMax), 0, Random.Range(_area.yMin, _area.yMax));
+            _mode = Mode.Walk; _modeT = 25f;
         }
 
         void Steer(Vector3 to, float speed, float dt, float stopAt = 0.05f)
         {
-            Vector3 p = Pos, d = to - new Vector3(p.x, 0, p.z); d.y = 0;
+            // (3.78) in another room: to its doorway first, then through (BunkerRooms)
+            Vector3 p = Pos, hop = BunkerRooms.NextHop(p, to);
+            bool final = (new Vector3(hop.x, 0, hop.z) - new Vector3(to.x, 0, to.z)).sqrMagnitude < 0.0001f;
+            Vector3 d = hop - new Vector3(p.x, 0, p.z); d.y = 0;
             float dist = d.magnitude;
-            if (dist < stopAt) { _speed = Mathf.MoveTowards(_speed, 0, dt * 3f); return; }
-            Face(to, dt);
+            if (dist < (final ? stopAt : 0.05f)) { _speed = Mathf.MoveTowards(_speed, 0, dt * 3f); return; }
+            Face(hop, dt);
             _speed = Mathf.MoveTowards(_speed, speed, dt * 2f);
             Vector3 fwd = Quaternion.Euler(0, _yaw, 0) * Vector3.forward;
             // don't walk into walls or furniture
@@ -336,7 +340,8 @@ namespace Rago
                 return;
             }
             p += fwd * _speed * dt;
-            p.x = Mathf.Clamp(p.x, _area.xMin - 1f, _area.xMax + 1f); p.z = Mathf.Clamp(p.z, _area.yMin - 1f, _area.yMax + 1f);
+            if (BunkerRooms.Count > 0) { if (!BunkerRooms.Inside(p, 0.05f)) { _yaw += 90f * dt * 3f; return; } }   // never out of the bunker
+            else { p.x = Mathf.Clamp(p.x, _area.xMin - 1f, _area.xMax + 1f); p.z = Mathf.Clamp(p.z, _area.yMin - 1f, _area.yMax + 1f); }
             Pos = p;
         }
 

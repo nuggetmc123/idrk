@@ -33,6 +33,8 @@ namespace RagoServer
             // (3.77) movement check (AntiCheat.cs): where they were at the start of the current 1-second window, and recent too-fast windows
             public object PoseRoom; public bool PoseHas; public float PoseX, PoseY, PoseZ; public long PoseT;
             public readonly List<long> SpeedHits = new List<long>();
+            // (3.78) the store check (Attest.cs): 0 not asked, 1 asked, 2 passed, 3 checking with Meta, 4 couldn't be checked, 5 failed
+            public int AttestState; public string AttestNonce = ""; public long AttestAskT;
             public override string ToString() => Name + " (#" + Id + ")";
         }
 
@@ -244,6 +246,13 @@ namespace RagoServer
                     Send(c, new W(P.Welcome).U64(c.Id).U32(c.Token).I32(Clients.Count).Frame());
                     SendEvent(c);   // a live event going on right now
                     if (first) Log(c + " connected, version " + c.Ver + " (" + Clients.Count + " online)");
+                    if (first) AttestStart(c);   // (3.78) the store check (Attest.cs)
+                    break;
+                }
+                case P.Attest:
+                {
+                    string tok = r.Str(), err = r.More ? r.Str() : "";
+                    OnAttest(c, tok, err);
                     break;
                 }
                 case P.Search:
@@ -424,6 +433,7 @@ namespace RagoServer
                 }
                 foreach (var c in dead) { Log(c + " silent for 60 s - dropped"); Drop(c); }
                 lock (Lock) if (_playersDirty) { _playersDirty = false; SavePlayers(); }
+                lock (Lock) AttestTimeouts();   // (3.78) asked for the store check, never answered
                 if (++tick % 60 == 0)   // every 5 minutes
                     lock (Lock) Log("status: " + Clients.Count + " online, " + Rooms.Count + " rooms, in " + (_rxTcp + _rxUdp) / 1024 / 1024 + " MB, udp out " + _txUdp / 1024 / 1024 + " MB");
             }

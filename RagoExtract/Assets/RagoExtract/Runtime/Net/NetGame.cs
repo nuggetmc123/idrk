@@ -194,7 +194,7 @@ namespace Rago
         {
             var g = p.Gear;
             var pack = g.PackSlot.item as Backpack;
-            return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (Profile.Current != null && Profile.Current.creator ? "cc" : "");
+            return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (Profile.Current != null && Profile.Current.owner ? "own" : Profile.Current != null && Profile.Current.creator ? "cc" : "");   // (3.78) badge: owner > creator
         }
 
         /// <summary>Introduce yourself to everyone (after you stop spectating).</summary>
@@ -816,6 +816,7 @@ namespace Rago
                                 // just the shot you see and hear - the shooter tells whoever they hit (Msg.HitPlayer)
                                 Ballistics.Fire(o, d, g, (int)from + 1, rp != null ? rp.transform : null, rp, true, g.cls == GunClass.LMG, false, fa);
                                 Sfx.Gunshot(g, o, false);
+                                if (rp != null && rp.HoldsSkin("uwu")) Sfx.Play(Synth.Uwu(true), o, 0.55f, 0.06f, 2f, 25f);   // (3.78) their UwU gun goes "uwu" too
                                 if (Turret.RemoteShot(o, d)) { }   // fired from a sidecar gun: that gun flashes
                                 else if (rp != null) rp.MuzzleFlash(g); else Fx.TracerLine(o, o + d * 50f);
                                 break;

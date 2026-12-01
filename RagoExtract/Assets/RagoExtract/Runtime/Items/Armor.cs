@@ -276,11 +276,17 @@ namespace Rago
         }
     }
 
-    /// <summary>A helmet or vest lying in the world. Bring it to your head / chest and let go to put it on.</summary>
+    /// <summary>A helmet or vest lying in the world. Bring it to your head / chest and let go to put it on.
+    /// (3.78) A vest can be FOLDED: hold it and pull the trigger - it becomes a small strapped bundle that fits in a backpack
+    /// or on a stash shelf. Pull the trigger again to unfold it (or just put it on: it unfolds by itself).</summary>
     public class ArmorItem : Item
     {
         public ArmorDef ad;
         public override bool SnapGrip => false;
+        public bool Folded { get; private set; }
+        Transform _model; GameObject _straps; BoxCollider _col; Bounds _mesh;
+        static readonly Vector3 FoldScale = new Vector3(0.6f, 0.48f, 0.62f);   // folded in from the sides and in half top to bottom
+        public bool CanFold => ad != null && ad.slot == ArmorSlot.Vest;
 
         public static ArmorItem Create(ArmorDef d, Vector3 pos, Quaternion rot)
         {
@@ -291,8 +297,10 @@ namespace Rago
             var mb = d.slot == ArmorSlot.Helmet ? ArmorBuilder.Helmet(d) : ArmorBuilder.Vest(d);
             var model = mb.Build("Model", go.transform, ArmorBuilder.Materials);
             var mesh = model.GetComponent<MeshFilter>().sharedMesh;
+            a._model = model.transform; a._mesh = mesh.bounds;
             model.transform.localPosition = -mesh.bounds.center;
             var col = go.AddComponent<BoxCollider>();
+            a._col = col;
             col.center = Vector3.zero;
             col.size = Vector3.Max(mesh.bounds.size, Vector3.one * 0.04f);
             a.localBounds = new Bounds(Vector3.zero, mesh.bounds.size);
@@ -300,6 +308,44 @@ namespace Rago
             a.SetupPhysics(d.slot == ArmorSlot.Helmet ? 1.4f : 4f);
             return a;
         }
+
+        /// <summary>Fold the vest up small (or open it back out).</summary>
+        public void SetFolded(bool on)
+        {
+            if (!CanFold || on == Folded || _model == null) return;
+            Folded = on;
+            Vector3 s = on ? FoldScale : Vector3.one;
+            _model.localScale = s;
+            _model.localPosition = -Vector3.Scale(_mesh.center, s);
+            Vector3 size = Vector3.Scale(_mesh.size, s);
+            if (on && _straps == null)
+            {
+                // two webbing straps round the bundle, so it reads as folded and strapped up
+                var mb = new MB();
+                foreach (float fx in new[] { -0.28f, 0.28f })
+                    mb.Box(new Vector3(size.x * fx, 0, 0), new Vector3(0.022f, size.y + 0.008f, size.z + 0.008f), new Color(0.08f, 0.08f, 0.07f), 0.003f);
+                _straps = mb.Build("FoldStraps", transform, Mats.Lit("fold_strap", Color.white, 0f, 0.3f));
+                _straps.layer = gameObject.layer;
+            }
+            if (_straps != null) _straps.SetActive(on);
+            if (_col != null) _col.size = Vector3.Max(size, Vector3.one * 0.04f);
+            localBounds = new Bounds(Vector3.zero, size);
+        }
+
+        public override void OnGrab(Hand h) { base.OnGrab(h); DisarmFold(); }
+
+        public override void HeldUpdate(Hand h, HandInput input)
+        {
+            if (!CanFold || !FoldPressed(input)) return;
+            SetFolded(!Folded);
+            Regrip(h);
+            Sfx.Play(Synth.Zipper(), transform.position, 0.4f, Folded ? 1.2f : 0.9f, 0.5f, 5f);
+            h.Haptic(0.25f, 0.05f);
+            RagoGame.I?.Player?.Toast(Folded ? def.name + " folded - it fits in a backpack now (trigger again to unfold)" : def.name + " unfolded");
+        }
+
+        public override ItemData Save() { var d = base.Save(); d.folded = Folded; return d; }
+        public override void Load(ItemData d) { if (d != null && d.folded) SetFolded(true); }
 
         protected override bool TrySlot(Hand h)
         {

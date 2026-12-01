@@ -740,6 +740,69 @@ namespace Rago
             for (int i = 0; i < d.Length; i++) { float t = i / (float)SR; float f = Mathf.Lerp(720f, 480f, t / 0.22f); float env = Mathf.Clamp01(t / 0.01f) * Mathf.Exp(-t / 0.07f);
                 d[i] = (Mathf.Sin(t * f * 6.283f) * 0.6f + Mathf.Sin(t * f * 2 * 6.283f) * 0.3f + bp.P((float)(_r.NextDouble() * 2 - 1)) * 0.5f) * env; }
             return Clip("bark", d, true, 0.7f); });
+        /// <summary>(3.78) "uwu~" in a small, cute voice - the UwU skin's sound (picking the gun up; chirp = the short one on
+        /// every shot). A buzzy voice source shaped by three mouth resonances: an "oo", a quick "w" (lips closing, quieter),
+        /// then an "oo~" that lilts up. Three pitches, so it doesn't sound the same every time.</summary>
+        public static AudioClip[] Uwu(bool chirp) => Get(chirp ? "uwu_chirp" : "uwu", k => MakeUwu(k, chirp), 3);
+        static AudioClip MakeUwu(int k, bool chirp)
+        {
+            float len = chirp ? 0.34f : 0.72f;
+            var d = Buf(len);
+            float f0Base = (chirp ? 540f : 440f) * (1f + k * 0.07f), fm = chirp ? 1.12f : 1f;   // the chirp: higher, a smaller voice
+            float[] y1 = new float[3], y2 = new float[3];
+            float[] bw = { 90f, 130f, 220f }, gain = { 1f, 0.55f, 0.22f };
+            double ph = 0;
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR, u = t / len;
+                float w = Mathf.Clamp01(1f - Mathf.Abs(u - 0.39f) / 0.075f);   // the "w": lips rounded shut in the middle
+                float lilt = u < 0.46f ? 1f + 0.04f * u / 0.46f : 1.04f + 0.3f * Mathf.Sin(Mathf.Clamp01((u - 0.46f) / 0.54f) * Mathf.PI * 0.75f);
+                float f0 = f0Base * lilt * (1f + 0.015f * Mathf.Sin(t * 6.283f * 6f));
+                ph += 6.283185307 * f0 / SR; if (ph > 6.283185307) ph -= 6.283185307;   // kept small: float sines stay exact
+                // the voice: a soft band-limited buzz (saw harmonics, quieter as they go up) with a breath of noise
+                int H = Mathf.Max(1, (int)(5200f / f0));
+                float src = 0f;
+                for (int h = 1; h <= H; h++) src += Mathf.Sin((float)(ph * h)) / (h * (0.6f + 0.4f * h));
+                src += N() * 0.04f;
+                // the mouth: "oo" (F1 ~420, F2 ~1100), pulled lower and narrower through the "w"
+                float[] F = { (420f - 120f * w) * fm, (1100f - 380f * w) * fm, 2900f * fm };
+                float o = 0f;
+                for (int f = 0; f < 3; f++)
+                {
+                    float r = Mathf.Exp(-Mathf.PI * bw[f] / SR), c = 2f * r * Mathf.Cos(6.283185f * F[f] / SR);
+                    float y = (1f - r) * src + c * y1[f] - r * r * y2[f];
+                    y2[f] = y1[f]; y1[f] = y; o += y * gain[f];
+                }
+                float env = Mathf.Clamp01(t / 0.025f) * Mathf.Clamp01((len - t) / (len * 0.18f)) * (1f - 0.62f * w)
+                          * (u > 0.46f ? 1f + 0.7f * Mathf.Clamp01((u - 0.46f) / 0.12f) : 1f);   // the second "u" as strong as the first (it rises out of the voice's sweet spot)
+                d[i] = o * env;
+            }
+            return Clip(chirp ? "uwu_chirp" : "uwu", d, true, chirp ? 0.6f : 0.75f);
+        }
+
+        /// <summary>(3.78) BONK: a head knocking into a door frame - a hollow wooden knock with a dull thud under it.</summary>
+        public static AudioClip Bonk() => One("bonk", () => { var d = Buf(0.55f); var lp = new LP(2500);
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR;
+                float knock = Mathf.Sin(t * 6.283f * 210f) * Mathf.Exp(-t / 0.09f) + Mathf.Sin(t * 6.283f * 345f) * 0.6f * Mathf.Exp(-t / 0.06f) + Mathf.Sin(t * 6.283f * 520f) * 0.3f * Mathf.Exp(-t / 0.04f);
+                float thud = Mathf.Sin(t * 6.283f * Mathf.Lerp(120f, 70f, t / 0.2f)) * Mathf.Exp(-t / 0.07f);
+                d[i] = knock * 0.8f + thud * 0.7f + lp.P(N()) * Mathf.Exp(-t / 0.008f) * 0.8f;
+            }
+            return Clip("bonk", d, true, 0.8f); });
+
+        /// <summary>(3.78) The giraffe's low, soft hum (giraffes hum - mostly at night).</summary>
+        public static AudioClip GiraffeHum() => One("giraffe_hum", () => { var d = Buf(1.4f); var lp = new LP(700); double ph = 0;
+            for (int i = 0; i < d.Length; i++)
+            {
+                float t = i / (float)SR, f = Mathf.Lerp(96f, 84f, t / 1.4f) * (1f + 0.01f * Mathf.Sin(t * 6.283f * 4f));
+                ph += 6.283185307 * f / SR; if (ph > 6.283185307) ph -= 6.283185307;
+                float s = Mathf.Sin((float)ph) + 0.5f * Mathf.Sin((float)ph * 2f) + 0.3f * Mathf.Sin((float)ph * 3f) + 0.15f * Mathf.Sin((float)ph * 4f);
+                float env = Mathf.Sin(Mathf.Clamp01(t / 1.4f) * Mathf.PI) * (0.85f + 0.15f * Mathf.Sin(t * 9f));
+                d[i] = lp.P(s + N() * 0.05f) * env;
+            }
+            return Clip("hum", d, true, 0.6f); });
+
         /// <summary>Kibble pouring into a metal bowl.</summary>
         public static AudioClip Kibble() => One("kibble", () => { var d = Buf(1.1f);
             for (int n = 0; n < 70; n++) MetalClick(d, (float)_r.NextDouble() * 0.95f, 0.15f + (float)_r.NextDouble() * 0.25f, 2500 + (float)_r.NextDouble() * 3500, 0.004f);

@@ -25,6 +25,7 @@ namespace Rago
         public Vector3 bagPos;            // x, bottom (distance off the back panel), z
         public Quaternion bagRot = Quaternion.identity;
         public float bagSc = 1f;
+        public bool folded;               // (3.78) vests and backpacks: folded up small (fits in a bag / on a shelf)
         public ItemData() { }
         public ItemData(string id) { this.id = id; }
         public ItemData Clone() => (ItemData)MemberwiseClone();
@@ -405,6 +406,20 @@ namespace Rago
 
         public virtual void HeldUpdate(Hand h, HandInput input) { }
         public virtual void AnyUpdate() { }
+
+        /// <summary>(3.78) The item changed shape in your hand (folded / unfolded): hold it where it is now.</summary>
+        protected void Regrip(Hand h) { if (h != null && h == primaryHand && !SnapGrip) _freeGrip = PalmGrip(h); }
+
+        // (3.78) FOLDING (vests, backpacks): pull the TRIGGER on the hand holding it. The trigger has to be let go first -
+        // grabbing a bag off your shoulder uses grip AND trigger, which mustn't fold it straight away
+        bool _foldArmed;
+        protected bool FoldPressed(HandInput input)
+        {
+            if (input.Trigger < 0.15f) { _foldArmed = true; return false; }
+            if (_foldArmed && input.TriggerDown) { _foldArmed = false; return true; }
+            return false;
+        }
+        protected void DisarmFold() { _foldArmed = false; }
 
         public virtual ItemData Save() => new ItemData(def != null ? def.id : "");
         public virtual void Load(ItemData d) { }

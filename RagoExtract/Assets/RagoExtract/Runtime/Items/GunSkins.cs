@@ -75,6 +75,9 @@ namespace Rago
             new Skin { id = "beta", name = "Beta Tester", pack = "beta", spray = new Color(1f, 0.45f, 0.05f), mat = () => Paint("beta", BetaTester, 3f, false, 0.3f, 0.7f, 0.05f, 0.15f) },
             // (3.58) a gift from the owner to content creators (owner panel > CC > CC skin)
             new Skin { id = "creator", name = "Creator", pack = "cc", spray = new Color(0.9f, 0.08f, 0.12f), mat = () => Paint("creator", Creator, 2.6f, false, 0.35f, 0.75f, 0.03f, 0.1f, 1.6f, 0.8f, 256) },
+            // (3.78) gifts from the owner (owner panel > Give): the UwU skin, and the owner's own
+            new Skin { id = "uwu", name = "UwU", pack = "uwu", spray = new Color(1f, 0.6f, 0.78f), mat = () => Paint("uwu", Uwu, 2.4f, false, 0.05f, 0.7f, 0.03f, 0.08f, 0f, 0.9f, 256) },
+            new Skin { id = "owner", name = "Owner", pack = "owner", spray = new Color(1f, 0.78f, 0.3f), mat = () => Paint("owner", OwnerCrown, 2.6f, false, 0.75f, 0.88f, 0.03f, 0.06f, 0.8f, 0.72f, 256) },
             // (3.65) TURN-IN board quest rewards
             new Skin { id = "crochide", name = "Croc Hide", pack = "quest", spray = new Color(0.25f, 0.35f, 0.15f), mat = () => Paint("crochide", CrocHide, 2.6f, false, 0.05f, 0.55f, 0.15f, 0.2f) },
             new Skin { id = "bayou", name = "Bayou", pack = "quest", spray = new Color(0.3f, 0.32f, 0.2f), mat = () => Paint("bayou", Bayou, 3f, false, 0f, 0.25f, 0.3f, 0.4f) },
@@ -106,6 +109,8 @@ namespace Rago
             if (pack == "northpole") return "the South Pole vault";
             if (pack == "beta") return "a gift for beta testers";
             if (pack == "cc") return "a gift for content creators";
+            if (pack == "uwu") return "a gift from the owner";
+            if (pack == "owner") return "the owner's own";
             if (pack == "quest") return "a TURN-IN board reward";
             var p = Dlc.Get(pack);
             if (p == null) return pack;
@@ -265,6 +270,69 @@ namespace Rago
             float chev = Fr(u * 6f + Mathf.Abs(v - 0.5f) * 3f);
             if (band < 0.18f && chev < 0.45f) c = new Color(1f, 0.45f, 0.05f);   // >>> chevrons
             if (Mathf.Abs(band - 0.24f) < 0.012f) c = new Color(0.1f, 0.85f, 0.8f);   // pinstripes
+            return c;
+        }
+
+        /// <summary>UWU (3.78): pastel pink fading to lavender, little kawaii faces (closed "u" eyes, a "w" mouth, pink
+        /// blush) in a checkerboard with hot-pink hearts, and tiny white sparkles.</summary>
+        static Color Uwu(float u, float v)
+        {
+            Color c = Color.Lerp(new Color(1f, 0.74f, 0.86f), new Color(0.82f, 0.72f, 1f), 0.5f + 0.5f * Mathf.Sin((u + v) * Mathf.PI * 2f));
+            float gu = u * 6f, gv = v * 6f; int iu = Mathf.FloorToInt(gu), iv = Mathf.FloorToInt(gv);
+            float x = gu - iu - 0.5f, y = gv - iv - 0.5f;
+            Color ink = new Color(0.3f, 0.12f, 0.24f), hot = new Color(1f, 0.38f, 0.6f);
+            if ((iu + iv) % 2 == 0)
+            {
+                // the face: two "u" eyes (the bottom half of a ring), a "w" mouth (two small "u"s side by side), blush
+                foreach (float ex in new[] { -0.2f, 0.2f })
+                {
+                    float d = new Vector2(x - ex, y - 0.08f).magnitude;
+                    if (Mathf.Abs(d - 0.085f) < 0.024f && y < 0.09f) return ink;
+                    if (new Vector2((x - ex * 1.35f) / 1.6f, y + 0.07f).magnitude < 0.055f) c = Color.Lerp(c, hot, 0.75f);   // blush
+                }
+                foreach (float mx in new[] { -0.045f, 0.045f })
+                {
+                    float d = new Vector2(x - mx, y + 0.1f).magnitude;
+                    if (Mathf.Abs(d - 0.045f) < 0.017f && y < -0.095f) return ink;
+                }
+            }
+            else
+            {
+                // a heart
+                float hx = x / 0.27f, hy = (y + 0.04f) / 0.27f;
+                float q = hx * hx + hy * hy - 1f;
+                if (q * q * q - hx * hx * hy * hy * hy <= 0f) return hot;
+            }
+            if (H2(Mathf.FloorToInt(u * 96), Mathf.FloorToInt(v * 96), 77) > 0.988f) return Color.white;   // sparkles
+            return c;
+        }
+
+        /// <summary>OWNER (3.78): glossy black with gold crowns (a ruby in each band) in a checkerboard with little gold
+        /// diamonds, and gold pinstripes running along the gun. The gold glints.</summary>
+        static Color OwnerCrown(float u, float v)
+        {
+            Color gold = new Color(1f, 0.78f, 0.3f), goldD = new Color(0.62f, 0.45f, 0.12f), ruby = new Color(0.75f, 0.05f, 0.1f);
+            Color c = Color.Lerp(new Color(0.035f, 0.03f, 0.028f), new Color(0.09f, 0.075f, 0.05f), Fbm(u, v, 6f, 3.7f) * 0.6f);
+            float band = Mathf.Abs(v - 0.5f);
+            if (Mathf.Abs(band - 0.3f) < 0.006f || Mathf.Abs(band - 0.32f) < 0.003f) return gold;   // pinstripes
+            float gu = u * 6f, gv = v * 6f; int iu = Mathf.FloorToInt(gu), iv = Mathf.FloorToInt(gv);   // an even count: the checkerboard tiles
+            float x = gu - iu - 0.5f, y = gv - iv - 0.5f;
+            if ((iu + iv) % 2 == 0)
+            {
+                // the crown: a band, three points with a ball on each, a ruby in the band
+                if (y > -0.24f && y < -0.1f && Mathf.Abs(x) < 0.26f)
+                {
+                    if (new Vector2(x, y + 0.17f).magnitude < 0.04f) return ruby;
+                    return Mathf.Abs(y + 0.1f) < 0.012f || Mathf.Abs(y + 0.24f) < 0.012f ? goldD : gold;
+                }
+                for (int k = -1; k <= 1; k++)
+                {
+                    float cx = k * 0.18f, top = k == 0 ? 0.2f : 0.13f;
+                    if (y >= -0.1f && y < top && Mathf.Abs(x - cx) < 0.075f * (top - y) / (top + 0.1f)) return gold;
+                    if (new Vector2(x - cx, y - top - 0.03f).magnitude < 0.035f) return gold;
+                }
+            }
+            else if (Mathf.Abs(x) + Mathf.Abs(y) < 0.07f) return gold;   // a small gold diamond
             return c;
         }
 

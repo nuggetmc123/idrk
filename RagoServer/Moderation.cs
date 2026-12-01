@@ -60,6 +60,7 @@ namespace RagoServer
             LoadEvent();
             LoadMinVer();
             BanOperatorsOnce();
+            LoadAttest();   // (3.78) the store check (Attest.cs)
             Log("data folder " + _dataDir + ": " + Bans.Count + " bans, " + Mods.Count + " mods, " + Players.Count + " known players, " + Pending.Count + " requests waiting");
         }
 
@@ -549,6 +550,19 @@ namespace RagoServer
                 case "wipe": { var k = K(); if (k == null) return "Unknown player"; return DoWipe(k.Key, k.Name, "owner"); }
                 case "kick": { var k = K(); if (k == null) return "Unknown player"; return DoKick(k.Key, k.Name, reason, "owner"); }
                 case "betaskin": { var k = K(); if (k == null) return "Unknown player"; return GiveItem(k.Key, k.Name, "skin_beta", "Beta Tester skin", "from the owner - thanks for testing!"); }
+                // (3.78) the owner's gifts: the UwU skin, a pet giraffe, and the owner's own skin + badge
+                case "gift378":
+                {
+                    var k = K(); if (k == null) return "Unknown player";
+                    switch (G("what"))
+                    {
+                        case "uwu": return GiveItem(k.Key, k.Name, "skin_uwu", "UwU skin", "from the owner - uwu");
+                        case "giraffe": return GiveItem(k.Key, k.Name, "pet_giraffe", "pet giraffe", "from the owner - mind the doorways");
+                        case "ownerskin": return GiveItem(k.Key, k.Name, "skin_owner", "Owner skin", "the owner's own");
+                        case "ownerbadge": return GiveItem(k.Key, k.Name, "badge_owner", "Owner badge", "the owner's own");
+                    }
+                    return "?";
+                }
                 case "rename": return RenamePlayer(key, G("name"));
                 case "cc":
                 {
@@ -566,6 +580,7 @@ namespace RagoServer
                 }
                 case "stopevent": return StartEvent(0, 0, "owner");
                 case "minver": return SetMinVer(G("ver"));
+                case "attest": return SetAttestMode(G("mode"));   // (3.78) store check OFF / WATCH / ENFORCE
                 case "acclear": return AcClear(key);
                 case "dev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, true); }
                 case "undev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, false); }
@@ -634,6 +649,7 @@ namespace RagoServer
             if (vers.Count > 0 && vers[0].Key > MinVer)
                 sb.Append(Btn(sess, "minver", "", "Only allow " + VerText(vers[0].Key) + " (the newest online)", "<input type=hidden name=ver value='" + VerText(vers[0].Key) + "'>", "orange"));
             sb.Append("<p class=dim>After each update, once you've installed it yourself, press \"Only allow\" so everyone has to update.</p>");
+            AttestPanel(sb, sess);   // (3.78) the store check
             // players: online, or search everyone seen
             sb.Append("<h2>Players (").Append(Players.Count).Append(" with an account, ").Append(Clients.Values.Count(c => !string.IsNullOrEmpty(c.Key))).Append(" online)</h2><form method=get class=inl><input name=q value='").Append(H(q)).Append("' placeholder='search a callsign (e.g. nug)' size=26> <button>Search</button></form>");
             IEnumerable<Known> list;
@@ -661,6 +677,7 @@ namespace RagoServer
                 sb.Append(IsDev(k.Key) ? Btn(sess, "undev", k.Key, "Remove test account") : Btn(sess, "dev", k.Key, "Make test account"));
                 sb.Append(Btn(sess, "cc", k.Key, "Give CC", "<select name=what><option value=trophy>CC trophy</option><option value=skin>CC skin</option><option value=both>Trophy + skin</option></select> ", "green"));
                 sb.Append(Btn(sess, "betaskin", k.Key, "Give Beta skin", "", "green"));
+                sb.Append(Btn(sess, "gift378", k.Key, "Give", "<select name=what><option value=uwu>UwU skin</option><option value=giraffe>Pet giraffe</option><option value=ownerskin>Owner skin</option><option value=ownerbadge>Owner badge</option></select> ", "green"));
                 sb.Append(Btn(sess, "rename", k.Key, "Rename", "<input name=name placeholder='new callsign' size=10 maxlength=14> "));
                 sb.Append("</td></tr>");
             }

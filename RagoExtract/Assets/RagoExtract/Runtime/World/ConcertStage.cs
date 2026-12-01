@@ -11,7 +11,12 @@ namespace Rago
     public class ConcertStage : MonoBehaviour
     {
         static ConcertStage _i;
-        public const float Bpm = 124f;
+        public const float Bpm = 124f;   // the built-in dance loop
+        // (3.78) THE CONCERT TRACK: a player singing at a concert, recorded in the Market (Resources/Rago/Music/ConcertVocal).
+        // It replaces the built-in loop when it's there; the lights follow its own beat (found from the recording)
+        const string VocalTrack = "Rago/Music/ConcertVocal";
+        const float VocalBpm = 75f, VocalFirstBeat = 0.08f;
+        float _bpm = Bpm, _beat0;
 
         /// <summary>Up while a concert is on and you're in the Market; gone otherwise.</summary>
         public static void Tick()
@@ -114,8 +119,12 @@ namespace Rago
             try { _dj = HumanRig.Build(Outfit.Fence, 4242, t); } catch (System.Exception e) { Debug.LogWarning("[Rago] concert DJ: " + e.Message); }
             // the music: one looping track, started at the world clock's place in it so everyone's in step
             _music = gameObject.AddComponent<AudioSource>();
-            _music.clip = Synth.ConcertLoop(); _music.loop = true;
-            _music.spatialBlend = 0.6f; _music.minDistance = 8f; _music.maxDistance = 60f; _music.volume = 0.8f; _music.dopplerLevel = 0f;
+            AudioClip vocal = null;
+            try { vocal = Resources.Load<AudioClip>(VocalTrack); } catch { }
+            if (vocal != null) { _music.clip = vocal; _bpm = VocalBpm; _beat0 = VocalFirstBeat; }
+            else _music.clip = Synth.ConcertLoop();
+            _music.loop = true;
+            _music.spatialBlend = 0.6f; _music.minDistance = 8f; _music.maxDistance = 60f; _music.volume = vocal != null ? 0.95f : 0.8f; _music.dopplerLevel = 0f;
             _music.transform.localPosition = Vector3.zero;
             _music.time = (float)(System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % _music.clip.length);
             _music.Play();
@@ -131,8 +140,8 @@ namespace Rago
         void Update()
         {
             if (_music == null || _music.clip == null) return;
-            float beatLen = 60f / Bpm;
-            float bt = _music.time / beatLen;   // beats into the track
+            float beatLen = 60f / _bpm;
+            float bt = Mathf.Max(0f, _music.time - _beat0) / beatLen;   // beats into the track
             int beat = Mathf.FloorToInt(bt);
             float ph = bt - beat;
             float tt = Time.time;
