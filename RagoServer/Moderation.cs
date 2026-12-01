@@ -83,12 +83,17 @@ namespace RagoServer
 
         static void BanOperatorsOnce()
         {
+            // (3.77) OPERATOR bans are on the account and headset only, not the internet address: an IP ban also locked out
+            // everyone else on that wifi / mobile network (HGGF#6530 was refused for sharing an address with Operator-615)
+            int freed = 0;
+            foreach (var b in Bans) if (b.Reason == OperatorBanReason && !string.IsNullOrEmpty(b.Ip)) { b.Ip = ""; freed++; }
+            if (freed > 0) { SaveBans(); Note("OPERATOR bans: took the IP address off " + freed + " ban(s) - other players on those networks can play again"); }
             if (Lines("operator_ban.txt").Any()) return;
             int n = 0;
             foreach (var k in Players.Values)
             {
                 if (!IsOperatorName(k.Name) || Bans.Any(b => b.Key == k.Key)) continue;
-                Bans.Add(new Ban { Key = k.Key, Device = k.Device, Name = k.Name, Until = 0, Reason = OperatorBanReason, By = "server", Ip = k.Ip ?? "" });
+                Bans.Add(new Ban { Key = k.Key, Device = k.Device, Name = k.Name, Until = 0, Reason = OperatorBanReason, By = "server", Ip = "" });   // (no IP: see above)
                 n++;
             }
             if (n > 0) SaveBans();
@@ -172,8 +177,8 @@ namespace RagoServer
             {
                 if (v >= 3077)
                 {
-                    Log(c + " connected as OPERATOR on " + c.Ver + " - banned with IP " + c.Ip);
-                    DoBan(c.Key, c.Device, c.Name, 0, OperatorBanReason, "server", c.Ip);
+                    Log(c + " connected as OPERATOR on " + c.Ver + " - banned (account + headset, not the IP)");
+                    DoBan(c.Key, c.Device, c.Name, 0, OperatorBanReason, "server");
                 }
                 else Send(c, new W(P.Banned).Str("install the latest Rago Extract and pick a callsign to play online").Frame());
                 c.Refused = true;
