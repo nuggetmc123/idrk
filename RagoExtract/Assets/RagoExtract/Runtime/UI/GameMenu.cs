@@ -40,6 +40,15 @@ namespace Rago
         /// <summary>Back from the spawn board: the menu again, where it was.</summary>
         public static void Reopen() { if (I == null) return; I._dirty = true; I.Show(true); }
 
+        /// <summary>(3.77) The moderator's pointer picked a player: the MOD tab opens in front of you with them chosen.</summary>
+        public static void OpenModFor(string name)
+        {
+            if (I == null) return;
+            I._tab = Tab.Mod; I._modTools = false; I._typing = false; Desktop.Typing = false;
+            I._modTarget = name ?? ""; I._modConfirm = false;
+            I.OpenInFront(); I._dirty = true; I.Show(true);
+        }
+
         void Build()
         {
             _panel = UI.Panel(transform, "Menu", Vector3.zero, Quaternion.identity, new Vector2(1.12f, 0.9f), null, true, Skin.Steel);
@@ -487,7 +496,9 @@ namespace Rago
             y -= 0.07f;
             Line("Player:", y);
             Line(string.IsNullOrEmpty(_modTarget) ? "(none picked)" : _modTarget, y, 0.032f, string.IsNullOrEmpty(_modTarget) ? UI.Dim : UI.Accent, -0.3f);
-            Btn("FIND PLAYER", 0.36f, y, 0.26f, () => { _kbMod = true; _typing = true; _typed = ""; _suggest.Clear(); _searched = ""; Desktop.Typing = true; }, Go); y -= 0.08f;
+            Btn("FIND", 0.22f, y, 0.15f, () => { _kbMod = true; _typing = true; _typed = ""; _suggest.Clear(); _searched = ""; Desktop.Typing = true; }, Go);
+            // (3.77) or point at them: a beam from your hand shows the name of the player you aim at; pull the trigger to pick them
+            Btn("POINT AT", 0.41f, y, 0.19f, () => { Show(false); ModPointer.Begin(); }, Go); y -= 0.08f;
             Line("Reason:", y);
             Btn("<", -0.22f, y, 0.07f, () => _modReason = (_modReason + ModReasons.Length - 1) % ModReasons.Length);
             Line(ModReasons[_modReason], y, 0.028f, Color.white, -0.17f);
@@ -725,6 +736,110 @@ namespace Rago
             var p = Profile.Current; if (p == null) return;
             p.gripPitch = Hand.GripPitch; p.smoothTurn = PlayerRig.SmoothTurn; p.turnOff = PlayerRig.TurnOff; p.snapAngle = PlayerRig.SnapAngle; p.volume = Sfx.MasterVolume; p.volEffects = Sfx.Effects; p.volAmbience = Sfx.Ambience; p.volVoice = Sfx.Voices;
             p.Save();
+        }
+    }
+
+    /// <summary>
+    /// (3.77) The moderator's pointer (MOD tab > POINT AT): a beam from your free hand (the middle of the screen on desktop).
+    /// Aim it at another player and their callsign shows over their head; pull the TRIGGER (click) and the MOD tab opens
+    /// with them picked, ready to KICK / BAN / WIPE. GRIP or B/Y (right click) puts it away. The server still checks you're
+    /// a moderator for every action.
+    /// </summary>
+    public class ModPointer : MonoBehaviour
+    {
+        static ModPointer _i;
+        bool _active;
+        float _armT;
+        LineRenderer _beam;
+        Transform _labelRoot; TextMesh _label;
+        RemotePlayer _target;
+
+        public static void Begin()
+        {
+            if (_i == null) { var go = new GameObject("ModPointer"); DontDestroyOnLoad(go); _i = go.AddComponent<ModPointer>(); }
+            _i._active = true; _i._target = null;
+            _i._armT = Time.time + 0.3f;   // the trigger that pressed POINT AT doesn't pick straight away
+            bool anyone = NetGame.Live && NetGame.I != null && NetGame.I.Remotes.Count > 0;
+            RagoGame.I?.Player?.Toast((XRInputs.VR ? "Point at a player and pull the TRIGGER - GRIP or B/Y puts it away" : "Look at a player and CLICK - right click puts it away")
+                + (anyone ? "" : "  (no other players here)"));
+        }
+
+        void End()
+        {
+            _active = false; _target = null;
+            if (_beam != null) _beam.enabled = false;
+            if (_labelRoot != null) _labelRoot.gameObject.SetActive(false);
+        }
+
+        /// <summary>The player nearest the line you're pointing along (it doesn't have to be a pixel-perfect hit).</summary>
+        static RemotePlayer Aimed(Vector3 o, Vector3 dir)
+        {
+            if (!NetGame.Live || NetGame.I == null) return null;
+            RemotePlayer best = null; float bestScore = 1f;
+            foreach (var rp in NetGame.I.Remotes.Values)
+            {
+                if (rp == null || !rp.gameObject.activeInHierarchy) continue;
+                foreach (var pt in new[] { rp.HeadPos, rp.Chest.position })
+                {
+                    Vector3 v = pt - o; float t = Vector3.Dot(v, dir);
+                    if (t < 0.3f || t > 80f) continue;
+                    float off = (v - dir * t).magnitude, room = 0.35f + t * 0.02f;   // further away = a bit more forgiving
+                    float score = off / room;
+                    if (score < bestScore) { bestScore = score; best = rp; }
+                }
+            }
+            return best;
+        }
+
+        void Update()
+        {
+            if (!_active) return;
+            var pl = RagoGame.I != null ? RagoGame.I.Player : null;
+            if (pl == null || pl.Dead) { End(); return; }
+            Hand h = pl.HandR.Held == null ? pl.HandR : pl.HandL.Held == null ? pl.HandL : pl.HandR;
+            Vector3 o, dir;
+            if (XRInputs.VR) { dir = h.transform.rotation * h.AimLocal * Vector3.forward; o = h.Anchor.position + dir * 0.05f; }
+            else { o = pl.Head.position; dir = pl.Head.forward; }
+            if (_beam == null)
+            {
+                _beam = new GameObject("Beam").AddComponent<LineRenderer>();
+                _beam.transform.SetParent(transform, false);
+                _beam.positionCount = 2; _beam.widthMultiplier = 0.006f; _beam.useWorldSpace = true;
+                _beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            if (_labelRoot == null)
+            {
+                _labelRoot = new GameObject("ModPointerLabel").transform;
+                _labelRoot.SetParent(transform, false);
+                _label = UI.Text(_labelRoot, "", Vector3.zero, 0.05f, new Color(1f, 0.85f, 0.3f), TextAnchor.LowerCenter, FontStyle.Bold);
+            }
+            _target = Aimed(o, dir);
+            Vector3 end;
+            if (_target != null) end = _target.Chest.position;
+            else end = Physics.Raycast(o, dir, out var hit, 60f, Ballistics.WallMask, QueryTriggerInteraction.Ignore) ? hit.point : o + dir * 8f;
+            _beam.sharedMaterial = _target != null ? Mats.Unlit("mod_beam_on", new Color(1f, 0.8f, 0.25f, 0.8f), null, Mats.BlendKind.Additive)
+                                                   : Mats.Unlit("mod_beam", new Color(0.4f, 0.7f, 1f, 0.5f), null, Mats.BlendKind.Additive);
+            _beam.enabled = XRInputs.VR; _beam.SetPosition(0, o); _beam.SetPosition(1, end);
+            // the callsign over the player you're aiming at, facing you and big enough to read from far away
+            _labelRoot.gameObject.SetActive(_target != null);
+            if (_target != null)
+            {
+                Vector3 at = _target.HeadPos + Vector3.up * 0.35f;
+                float dist = Vector3.Distance(pl.Head.position, at);
+                _labelRoot.SetPositionAndRotation(at, Quaternion.LookRotation(at - pl.Head.position, Vector3.up));
+                _labelRoot.localScale = Vector3.one * Mathf.Clamp(dist * 0.3f, 0.6f, 15f);
+                _label.text = _target.DisplayName + "\n" + (XRInputs.VR ? "TRIGGER: moderate" : "CLICK: moderate");
+            }
+            var inp = XRInputs.VR ? (h == pl.HandR ? XRInputs.Right : XRInputs.Left) : default;
+            bool pick = Time.time > _armT && (XRInputs.VR ? inp.TriggerDown : Desktop.Click);
+            bool cancel = XRInputs.VR ? inp.GripDown || inp.SecondaryDown : Input.GetMouseButtonDown(1);
+            if (cancel) { End(); GameMenu.Reopen(); return; }
+            if (!pick) return;
+            if (_target == null) { pl.Toast("Point at a player"); Sfx.UI(Synth.UiError(), 0.3f); return; }
+            string name = _target.DisplayName;
+            End();
+            Sfx.UI(Synth.Beep(), 0.4f);
+            GameMenu.OpenModFor(name);
         }
     }
 }
