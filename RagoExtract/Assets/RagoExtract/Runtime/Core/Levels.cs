@@ -8,24 +8,26 @@ namespace Rago
     /// </summary>
     public static class Levels
     {
-        public const int Max = 30;
+        // (3.77) no top level any more (it was 30): you keep levelling up
         public const int KillXp = 60, BossXp = 600, ExtractXp = 250, HeadshotXp = 50;
         /// <summary>This player's id in kill credit (1 offline; their network id + 1 online).</summary>
         public static int MyKillerId => NetGame.Live ? (int)(NetHub.Backend.LocalId % 100000) + 1 : 1;
 
-        /// <summary>Total XP needed to reach a level (level 1 = 0).</summary>
-        public static int XpFor(int level)
+        /// <summary>Total XP needed to reach a level (level 1 = 0): 400, 650, 900 ... per level.</summary>
+        public static long XpFor(int level)
         {
-            level = Mathf.Clamp(level, 1, Max);
-            int xp = 0;
-            for (int l = 1; l < level; l++) xp += 400 + 250 * (l - 1);   // 400, 650, 900 ... per level
-            return xp;
+            long n = System.Math.Max(0, level - 1);
+            return 400L * n + 125L * n * (n - 1);
         }
 
         public static int LevelOf(int xp)
         {
-            int l = 1;
-            while (l < Max && xp >= XpFor(l + 1)) l++;
+            if (xp <= 0) return 1;
+            // solve 125n^2 + 275n = xp for n (levels gained), then step to the exact level
+            int l = 1 + (int)((-275.0 + System.Math.Sqrt(275.0 * 275.0 + 500.0 * xp)) / 250.0);
+            if (l < 1) l = 1;
+            while (l > 1 && XpFor(l) > xp) l--;
+            while (XpFor(l + 1) <= xp) l++;
             return l;
         }
 
@@ -35,7 +37,7 @@ namespace Rago
         public static string Describe(int xp)
         {
             int l = LevelOf(xp);
-            return l >= Max ? "Level " + l + " (max)" : "Level " + l + "  (" + xp.ToString("N0") + " / " + XpFor(l + 1).ToString("N0") + " XP)";
+            return "Level " + l + "  (" + xp.ToString("N0") + " / " + XpFor(l + 1).ToString("N0") + " XP)";
         }
 
         /// <summary>Give XP; announces a level up.</summary>

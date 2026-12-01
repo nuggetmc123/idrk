@@ -40,7 +40,7 @@ namespace Rago
 
         void Update()
         {
-            CheckMoney();
+            // (3.77) money has no limit any more, so a money jump isn't reported (CheckMoney is no longer called)
             if (Time.unscaledTime < _nextT) return;
             _nextT = Time.unscaledTime + 10f;
             try { CheckModified(); CheckSpeed(); CheckHealth(); } catch { }

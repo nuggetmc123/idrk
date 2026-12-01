@@ -223,11 +223,9 @@ namespace Rago
         {
             // (3.76) the 3.72 caps are back: a plain-text save is untrusted (anyone could have typed it), so nothing more than
             // its own raid record could explain is kept
-            long moneyCap = 120000L + 120000L * System.Math.Max(0, extracts) + 30000L * System.Math.Max(0, raids);
-            if (money > moneyCap) { Debug.LogWarning("[Rago] save check: money " + money + " > " + moneyCap); money = (int)System.Math.Min(int.MaxValue, moneyCap); SaveWasTampered = true; }
+            // (3.77) money and XP (level) have no limit any more
             if (money < 0) money = 0;
-            long xpCap = 2000L + 6000L * System.Math.Max(0, raids);   // a huge raid (boss, lots of kills, double XP) is ~5000
-            if (xp > xpCap) { Debug.LogWarning("[Rago] save check: xp " + xp + " too high for " + raids + " raids"); xp = (int)System.Math.Min(int.MaxValue, xpCap); SaveWasTampered = true; }
+            if (xp < 0) xp = 0;
             if (extracts > raids) { extracts = raids; SaveWasTampered = true; }
             // and it never counts as newer than the copy on the server: online, the server's copy wins if there is one
             cloudRev = 0;

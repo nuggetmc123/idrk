@@ -198,10 +198,7 @@ namespace RagoServer
                 // the first save we've seen from them: it's their starting point. Only the impossible is undone - an account
                 // with more than its own raid record could ever explain (the same rule the game uses on old saves).
                 l = NewLedger(c);
-                long moneyCap = 120000L + 120000L * Math.Max(0, Math.Min(extracts, raids)) + 30000L * Math.Max(0, raids);
-                long xpCap = 2000L + 6000L * Math.Max(0, raids);
-                if (money > moneyCap && money > 400000) { fixes.Add("money " + money + " -> " + moneyCap); money = moneyCap; }
-                if (xp > xpCap && xp > 200000) { fixes.Add("xp " + xp + " -> " + xpCap); xp = xpCap; }
+                // (3.77) money and XP (level) have no limit any more - players can have as much as they want
                 if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
                 if (fixes.Count > 0) strike = true;
             }
@@ -232,9 +229,8 @@ namespace RagoServer
                 raids = Spend("raids", l.Raids, raids, ref l.BudRaids, 0, false);
                 if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
                 if (extracts - l.Extracts > raids - l.Raids && extracts > l.Extracts) { fixes.Add("extracts jumped"); extracts = l.Extracts + Math.Max(0, raids - l.Raids); }
-                long credit = l.Credit + MoneyPerExtract * Math.Max(0, extracts - l.Extracts); l.Credit = 0;
-                money = Spend("money", l.Money, money, ref l.BudMoney, credit, l.Frozen);
-                xp = Spend("xp", l.Xp, xp, ref l.BudXp, 0, l.Frozen);
+                // (3.77) money and XP are no longer limited: whatever the save says is kept
+                l.Credit = 0;
                 kills = Spend("kills", l.Kills, kills, ref l.BudKills, 0, false);
                 // items: only flagged (a big haul is possible; the owner decides)
                 long upItems = items - l.Items;
