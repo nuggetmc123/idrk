@@ -40,6 +40,10 @@ namespace Rago
             return "Level " + l + "  (" + xp.ToString("N0") + " / " + XpFor(l + 1).ToString("N0") + " XP)";
         }
 
+        /// <summary>(3.80) XP for selling to a trader or the sell station: 1 per $200 (at least 1 an item), up to 300 a sale.
+        /// Buying something back costs far more than the XP is worth, so it can't be farmed.</summary>
+        public static int SellXp(int dollars, int items) => Mathf.Clamp(dollars / 200, Mathf.Min(items, 300), 300);
+
         /// <summary>Give XP; announces a level up.</summary>
         public static void Award(int amount, string why = null)
         {

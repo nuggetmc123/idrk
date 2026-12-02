@@ -197,6 +197,9 @@ namespace Rago
             return (g.Helmet != null ? g.Helmet.id : "") + "|" + (g.Vest != null ? g.Vest.id : "") + "|" + (pack != null ? pack.def.id : "") + "|" + (g.NvgWorn ? (g.NvgOn ? "2" : "1") : "0") + "|" + g.CamCode.ToString() + "|" + (RelayBackend.Undercover ? "" : Profile.Current != null && Profile.Current.owner ? "own" : RelayBackend.IsMod ? "mod" : Profile.Current != null && Profile.Current.creator ? "cc" : "");   // (3.78) badge: owner > (3.80) moderator > creator; (3.79) none undercover
         }
 
+        /// <summary>(3.80) The server's list of who really has a badge changed: re-check every name tape.</summary>
+        public void BadgesChanged() { foreach (var kv in Remotes) if (kv.Value != null) kv.Value.RecheckBadge(); }
+
         /// <summary>Introduce yourself to everyone (after you stop spectating).</summary>
         public void Announce() { if (Live) SendHello(ulong.MaxValue); }
 

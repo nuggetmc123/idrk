@@ -69,6 +69,7 @@ namespace Rago
             h.Anchor = new GameObject("Anchor").transform;
             h.Anchor.SetParent(go.transform, false);
             h.BuildVisual();
+            h.RememberOwnKids();
             h.BuildLaser();
             return h;
         }
@@ -76,10 +77,21 @@ namespace Rago
         /// <summary>(3.76) Rebuild this hand's model (a new BODY colour picked at the wardrobe).</summary>
         public void RebuildVisual()
         {
+            // (3.80) keep what the rest of the game hung on the hand - the WATCH on the left wrist: it used to be destroyed
+            // with the old hand (the wardrobe's body colour and the undercover disguise rebuild it), and the watch was gone
+            var keep = new List<(Transform t, Vector3 p, Quaternion r, Vector3 s)>();
+            if (_visual != null)
+                foreach (Transform c in _visual) if (!_ownKids.Contains(c)) keep.Add((c, c.localPosition, c.localRotation, c.localScale));
+            foreach (var k in keep) k.t.SetParent(transform, false);
             if (_visual != null) Destroy(_visual.gameObject);
             _fingers.Clear(); _thumb = null;
             BuildVisual();
+            RememberOwnKids();
+            foreach (var k in keep) { k.t.SetParent(_visual, false); k.t.localPosition = k.p; k.t.localRotation = k.r; k.t.localScale = k.s; }
         }
+        readonly HashSet<Transform> _ownKids = new HashSet<Transform>();
+        /// <summary>The parts of the hand itself (anything else on it is something attached, like the watch).</summary>
+        void RememberOwnKids() { _ownKids.Clear(); if (_visual != null) foreach (Transform c in _visual) _ownKids.Add(c); }
 
         void BuildVisual()
         {

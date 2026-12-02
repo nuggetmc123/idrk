@@ -80,6 +80,9 @@ namespace RagoServer
 
         static string GiveItem(string key, string name, string item, string label, string note)
         {
+            // (3.80) the badges this gives are recorded here: only the server's list puts a badge on a name tape now
+            if (item == "badge_owner") SetBadge(key, BadgeOwn, true);
+            if (item == "cc_trophy" || item == "skin_cc") SetBadge(key, BadgeCc, true);
             var on = Clients.Values.FirstOrDefault(x => x.Key == key && !x.Refused);
             if (on != null && !CanTakeGift(on, item)) on = null;   // online on an older game: kept for when they update
             if (on != null) SendGift(on, item, note);

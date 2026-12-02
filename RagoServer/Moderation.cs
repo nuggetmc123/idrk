@@ -606,6 +606,15 @@ namespace RagoServer
                 case "minver": return SetMinVer(G("ver"));
                 case "attest": return SetAttestMode(G("mode"));   // (3.78) store check OFF / WATCH / ENFORCE
                 case "acclear": return AcClear(key);
+                // (3.80) the name-tape badges the server vouches for (giving the Owner badge or CC trophy / skin switches them on too)
+                case "badge":
+                {
+                    var k = K(); if (k == null) return "Unknown player";
+                    bool own = G("what") == "own", on = G("on") == "1";
+                    SetBadge(k.Key, own ? BadgeOwn : BadgeCc, on);
+                    Note(k.Name + (on ? " now has the " : " no longer has the ") + (own ? "owner" : "CC") + " badge");
+                    return k.Name + (on ? " now has the " : " no longer has the ") + (own ? "owner badge" : "CC badge");
+                }
                 case "dev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, true); }
                 case "undev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, false); }
                 case "mod":
@@ -613,6 +622,7 @@ namespace RagoServer
                     var k = K(); if (k == null) return "Unknown player";
                     Mods[k.Key] = k.Name; SaveMods();
                     var on = Clients.Values.FirstOrDefault(x => x.Key == k.Key); if (on != null) Send(on, RoleFrame(k.Key));
+                    BadgesChangedFor(k.Key);   // (3.80) their MOD badge shows for everyone in their raid / Market now
                     Note(k.Name + " is now a moderator");
                     return k.Name + " is now a moderator";
                 }
@@ -621,6 +631,7 @@ namespace RagoServer
                     if (!Mods.TryGetValue(key, out var nm)) return "Not a moderator";
                     Mods.Remove(key); SaveMods();
                     var on = Clients.Values.FirstOrDefault(x => x.Key == key); if (on != null) Send(on, RoleFrame(key));
+                    BadgesChangedFor(key);
                     Note(nm + " is no longer a moderator");
                     return nm + " is no longer a moderator";
                 }
@@ -699,6 +710,12 @@ namespace RagoServer
                 if (on != null && InMarket(on)) sb.Append(Btn(sess, "kick", k.Key, "Kick from Market"));
                 sb.Append(mod ? Btn(sess, "unmod", k.Key, "Remove mod") : Btn(sess, "mod", k.Key, "Make mod"));
                 sb.Append(IsDev(k.Key) ? Btn(sess, "undev", k.Key, "Remove test account") : Btn(sess, "dev", k.Key, "Make test account"));
+                {
+                    byte bb = BadgeBitsOf(k.Key);
+                    bool hasCc = (bb & BadgeCc) != 0, hasOwn = (bb & BadgeOwn) != 0;
+                    sb.Append(Btn(sess, "badge", k.Key, hasCc ? "CC badge: ON" : "CC badge: off", "<input type=hidden name=what value=cc><input type=hidden name=on value=" + (hasCc ? "0" : "1") + ">", hasCc ? "green" : ""));
+                    sb.Append(Btn(sess, "badge", k.Key, hasOwn ? "Owner badge: ON" : "Owner badge: off", "<input type=hidden name=what value=own><input type=hidden name=on value=" + (hasOwn ? "0" : "1") + ">", hasOwn ? "green" : ""));
+                }
                 sb.Append(Btn(sess, "cc", k.Key, "Give CC", "<select name=what><option value=trophy>CC trophy</option><option value=skin>CC skin</option><option value=both>Trophy + skin</option></select> ", "green"));
                 sb.Append(Btn(sess, "betaskin", k.Key, "Give Beta skin", "", "green"));
                 sb.Append(Btn(sess, "gift378", k.Key, "Give", "<select name=what><option value=uwu>UwU skin</option><option value=giraffe>Pet giraffe</option><option value=ownerskin>Owner skin</option><option value=ownerbadge>Owner badge</option><option value=allskins>ALL gun skins</option><option value=seal>Pet seal</option><option value=peanut>Pet peanut</option><option value=elephant>Pet elephant</option><option value=lion>Pet lion</option><option value=snail>Pet snail</option><option value=ferret>Pet ferret</option><option value=axolotl>Pet axolotl</option></select> ", "green"));

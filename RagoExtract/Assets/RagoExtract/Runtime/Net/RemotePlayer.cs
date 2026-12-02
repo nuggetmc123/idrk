@@ -150,10 +150,20 @@ namespace Rago
             var parts = key.Split('|');
             string P(int i) => parts.Length > i ? parts[i] : "";
             ArmorBuilder.Dress(_rig, Db.Get<ArmorDef>(P(0)), Db.Get<ArmorDef>(P(1)), Db.Get<BackpackDef>(P(2)), false, P(3) == "2" ? 2 : P(3) == "1" ? 1 : 0, int.TryParse(P(4), out var camV) && camV >= 0 && camV <= 4 ? camV : 0);   // camera: 1/2 helmet, 3/4 vest (off / recording)
-            bool cc = P(5) == "cc", own = P(5) == "own", mod = P(5) == "mod";   // (3.78) "own": the owner's gold tape with a crown; (3.80) "mod": a moderator's
-            if ((cc != Creator || own != Owner || mod != Mod) && _tape != null) { Destroy(_tape.transform.parent.gameObject); _tape = null; }   // rebuilt with the badge (or back to plain)
-            Creator = cc; Owner = own; Mod = mod;
+            _badgeClaim = P(5);   // (3.78) "own": the owner's gold tape with a crown; (3.80) "mod": a moderator's; "cc": a creator's
+            RecheckBadge();
             _tapeDirty = true;   // the name tape moves onto (or off) the vest - next frame, once the old vest is gone
+        }
+
+        string _badgeClaim = "";
+        /// <summary>(3.80) The badge their game asks for, only if the server says they really have it (RelayBackend.VerifiedBadges).
+        /// A hacked copy claiming MOD / CC / owner gets a plain tape. (A moderator who's undercover claims nothing: no badge.)</summary>
+        public void RecheckBadge()
+        {
+            byte ok = RelayBackend.BadgesOf(NetId);
+            bool own = _badgeClaim == "own" && (ok & 1) != 0, mod = _badgeClaim == "mod" && (ok & 2) != 0, cc = _badgeClaim == "cc" && (ok & 4) != 0;
+            if ((cc != Creator || own != Owner || mod != Mod) && _tape != null) { Destroy(_tape.transform.parent.gameObject); _tape = null; _tapeDirty = true; }   // rebuilt with the badge (or back to plain)
+            Creator = cc; Owner = own; Mod = mod;
         }
 
         void SetHeld(bool left, string key)

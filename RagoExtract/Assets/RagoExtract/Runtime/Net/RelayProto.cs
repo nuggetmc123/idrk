@@ -40,7 +40,10 @@ namespace Rago.Relay
                           Host = 109, Pong = 110, PeerJoin = 111, PeerLeft = 112, Online = 113, FastIn = 114, Bye = 115,
                           Role = 116, Banned = 117, Wipe = 118, Kicked = 119, ModReply = 120, Found = 121,
                           ShopsIn = 122, BuyResult = 123, ShopSold = 124, UnlistResult = 125, EventIn = 126, Gift = 127, Rename = 128, WatchOn = 129, WatchOff = 130, Outdated = 131, CloudData = 132, NameRefused = 133, AttestAsk = 134,
-                          ModInfoIn = 135;
+                          ModInfoIn = 135, Badges = 136;
+        // Badges (3.80): who in your raid / Market REALLY has a name-tape badge - (count, then [u64 player id][u8 bits:
+        // 1 owner, 2 moderator, 4 creator]), the whole room each time. The badge used to be whatever a player's own game
+        // claimed, so a hacked copy could wear the MOD / CC / owner badge; games now only draw one the server backs up.
         // ModInfoIn (3.80): the answer to ModInfo - (callsign, known) and, when known, (money, xp, raids, kills, seconds since
         // that save): the numbers from the player's last save the server's anti-cheat checked
         // AttestAsk (3.78): the STORE CHECK. The server sends a one-time random code (nonce); the game asks the headset

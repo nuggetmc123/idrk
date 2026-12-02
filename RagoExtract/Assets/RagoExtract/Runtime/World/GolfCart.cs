@@ -91,8 +91,9 @@ namespace Rago
                     Vector3 off = Quaternion.Euler(0, a0 + k * 45f, 0) * Vector3.forward * (k % 2 == 0 ? 12f : 17f);
                     Vector3 at = ns.pos + off;
                     if (!Physics.Raycast(at + Vector3.up * 60f, Vector3.down, out var h, 140f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) continue;
-                    if (h.normal.y < 0.9f) continue;   // too steep
+                    if (h.normal.y < 0.94f) continue;   // too steep (3.80: was 0.9 - up to 26 degrees, on the hills it parked on slopes it couldn't sit on)
                     Vector3 p = h.point;
+                    if (!FlatAround(p)) continue;   // (3.80) and flat all round where it stands, not just under its middle
                     if (Physics.CheckBox(p + Vector3.up * 1.1f, new Vector3(0.9f, 0.85f, 1.5f), Quaternion.identity, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) continue;   // something in the way
                     Create(spots.Count, p + Vector3.up * 0.5f, Quaternion.Euler(0, rng.Range(0f, 360f), 0), map.transform, spots.Count % 3 == 1);   // every third one's a sidecar bike
                     spots.Add(ns.pos);
@@ -100,6 +101,20 @@ namespace Rago
                 }
             }
             Debug.Log("[Rago] " + spots.Count + " vehicles parked on " + map.Id);
+        }
+
+        /// <summary>The ground 1.3 m out from p, all the way round, is within 60 cm of the same height (room for a cart to
+        /// sit square on its four wheels, whichever way it faces).</summary>
+        static bool FlatAround(Vector3 p)
+        {
+            float lo = p.y, hi = p.y;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 q = p + Quaternion.Euler(0, k * 45f, 0) * Vector3.forward * 1.3f;
+                if (!Physics.Raycast(q + Vector3.up * 3f, Vector3.down, out var h, 6f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) return false;
+                lo = Mathf.Min(lo, h.point.y); hi = Mathf.Max(hi, h.point.y);
+            }
+            return hi - lo < 0.6f;
         }
 
         public static void Clear()
@@ -328,9 +343,9 @@ namespace Rago
             // drift and turn on its own while you sat there
             bool inside = LocalInside;
             bool input = LocalDriving && (Mathf.Abs(Throttle) > 0.02f || Brake > 0.02f);
-            // (only once it sits level: pushed down on one side before you got in, it used to freeze tilted like that and
-            // then drive along leaning over)
-            bool level = Vector3.Angle(transform.up, Vector3.up) < 4f || Physics.Raycast(transform.position + Vector3.up, Vector3.down, out var gh, 3f, Ballistics.WallMask, QueryTriggerInteraction.Ignore) && Vector3.Angle(transform.up, gh.normal) < 4f;
+            // (only once it sits level with the ground under its wheels: pushed down on one side before you got in, it used to
+            // freeze tilted like that and then drive along leaning over)
+            bool level = Vector3.Angle(transform.up, _groundN) < 5f;
             if (inside && !input && level && rb.Vel().sqrMagnitude < 0.5f * 0.5f && rb.angularVelocity.sqrMagnitude < 0.3f * 0.3f)
             {
                 if (!rb.isKinematic) { rb.SetVel(Vector3.zero); rb.angularVelocity = Vector3.zero; rb.isKinematic = true; }
@@ -346,17 +361,20 @@ namespace Rago
             bool driven = LocalDriving;
             float thr = driven ? Throttle : 0f, st = driven ? Steer : 0f;
             int grounded = 0;
+            Vector3 nSum = Vector3.zero;
             for (int i = 0; i < 4; i++)
             {
+                _wheelHit[i] = false;
                 Vector3 o = transform.TransformPoint(Corners[i]);
                 if (!Physics.Raycast(o, -transform.up, out var h, SuspLen, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) continue;
                 if (h.collider.attachedRigidbody == rb) continue;
-                grounded++;
+                grounded++; nSum += h.normal; _wheelPt[i] = h.point; _wheelHit[i] = true;
                 float comp = Mathf.Clamp01((SuspLen - h.distance) / (SuspLen - Rest + 0.2f));
                 float vUp = Vector3.Dot(rb.GetPointVelocity(o), transform.up);
                 float f = comp * 9000f - vUp * 1100f;
                 if (f > 0f) rb.AddForceAtPosition(transform.up * f, o);
             }
+            if (grounded >= 2) _groundN = PlaneUp(_wheelPt, _wheelHit, grounded, nSum);
             Vector3 v = rb.Vel();
             float fwdSpeed = Vector3.Dot(v, transform.forward);
             float sideSpeed = Vector3.Dot(v, transform.right);
@@ -383,9 +401,11 @@ namespace Rago
                 rb.angularVelocity = transform.TransformDirection(local);
             }
             LateFixed();
-            // keep it from flipping on rough ground: it rights itself (firmly while someone's in it, so it never drives leaning)
-            Vector3 upErr = Vector3.Cross(transform.up, Vector3.up);
+            // keep it from flipping on rough ground: it rights itself (firmly while someone's in it, so it never drives leaning) -
+            // square to the ground under its wheels, not straight up: on a hillside "straight up" fought the slope (3.80)
+            Vector3 upErr = Vector3.Cross(transform.up, grounded >= 2 ? _groundN : Vector3.up);
             rb.AddTorque(upErr * rb.mass * (grounded >= 2 ? (inside ? 40f : 14f) : 5f));   // in the air: only a gentle nudge, so it flies and lands naturally
+            CheckFlipped(dt);
             // multiplayer: the driver's game says where the cart is
             if (driven && NetGame.Live)
             {
@@ -437,24 +457,107 @@ namespace Rago
             }
         }
 
-        /// <summary>Run someone over: damage from how fast the cart hits them (only the driver's game decides).</summary>
-        /// <summary>Getting in: the cart settles flat on its wheels (whatever was pushing one side down - a hand, a body -
-        /// doesn't leave it leaning for the whole drive).</summary>
+        // ---- (3.80) hills: the cart sits along the slope under its wheels. Getting in used to level it dead flat (its
+        // ground check hit the cart's own body, never the ground) and it pulled hard towards straight up while you sat in
+        // it - on a hillside that drove the uphill side into the hill and the physics threw it about: it rocked, spun round
+        // and flipped over with you in it.
+        Vector3 _groundN = Vector3.up;
+        readonly Vector3[] _wheelPt = new Vector3[4];
+        readonly bool[] _wheelHit = new bool[4];
+        static readonly RaycastHit[] _rayHits = new RaycastHit[12];
+
+        /// <summary>The nearest solid thing along a ray that isn't this vehicle.</summary>
+        bool GroundHit(Vector3 from, Vector3 dir, float len, out RaycastHit hit)
+        {
+            hit = default; bool found = false; float best = float.MaxValue;
+            int n = Physics.RaycastNonAlloc(from, dir, _rayHits, len, Ballistics.WallMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = _rayHits[i];
+                if (h.collider == null || (rb != null && h.collider.attachedRigidbody == rb)) continue;
+                if (h.distance < best) { best = h.distance; hit = h; found = true; }
+            }
+            return found;
+        }
+
+        /// <summary>Which way is up for the ground the wheels are on: the plane through where they touch (or the ground's
+        /// own slope when fewer than three touch).</summary>
+        static Vector3 PlaneUp(Vector3[] p, bool[] got, int k, Vector3 nSum)
+        {
+            Vector3 n = Vector3.zero;
+            if (k == 4) n = Vector3.Cross(p[0] - p[3], p[1] - p[2]);
+            else if (k == 3)
+            {
+                int a = -1, b = -1, c = -1;
+                for (int i = 0; i < 4; i++) if (got[i]) { if (a < 0) a = i; else if (b < 0) b = i; else c = i; }
+                n = Vector3.Cross(p[b] - p[a], p[c] - p[a]);
+            }
+            if (n.y < 0f) n = -n;
+            if (n.sqrMagnitude < 1e-6f || n.normalized.y < 0.5f) n = nSum;   // no plane (or a wheel up on a rock): the slope itself
+            return n.sqrMagnitude > 1e-6f ? n.normalized : Vector3.up;
+        }
+
+        /// <summary>The ground under the four wheels, looking straight down from above each one.</summary>
+        bool GroundPlane(out Vector3 normal, out Vector3 point)
+        {
+            normal = Vector3.up; point = transform.position;
+            var p = new Vector3[4]; var got = new bool[4]; int k = 0; Vector3 nSum = Vector3.zero, pSum = Vector3.zero;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 c = transform.TransformPoint(new Vector3(Corners[i].x, 0f, Corners[i].z));
+                if (!GroundHit(c + Vector3.up * 1.6f, Vector3.down, 3.4f, out var h) || h.normal.y < 0.5f) continue;
+                p[i] = h.point; got[i] = true; k++; nSum += h.normal; pSum += h.point;
+            }
+            if (k == 0) return false;
+            point = pSum / k;
+            normal = PlaneUp(p, got, k, nSum);
+            return true;
+        }
+
+        /// <summary>Getting in: the cart settles flat on its wheels, along the ground under it (whatever was pushing one side
+        /// down - a hand, a body - doesn't leave it leaning for the whole drive, and a hillside keeps its slope).</summary>
         public void Settle()
         {
             if (rb == null || RemoteDriver != 0) return;
-            Vector3 f = transform.forward; f.y = 0; if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
-            var up = Quaternion.LookRotation(f.normalized, Vector3.up);
-            if (Vector3.Angle(transform.up, Vector3.up) > 25f) return;   // on a real slope / tipped right over: leave that to physics
+            if (!GroundPlane(out var n, out var gp)) return;
+            if (Vector3.Angle(n, Vector3.up) > 32f || Vector3.Angle(transform.up, n) > 25f) return;   // a cliff / tipped right over: leave that to physics
             bool kin = rb.isKinematic;
             rb.isKinematic = false;
             rb.angularVelocity = Vector3.zero;
-            // match the ground under it (a hill keeps its slope), else dead level
-            Quaternion want = up;
-            if (Physics.Raycast(transform.position + Vector3.up, Vector3.down, out var h, 3f, Ballistics.WallMask, QueryTriggerInteraction.Ignore) && h.collider.attachedRigidbody != rb && h.normal.y > 0.85f)
-                want = Quaternion.FromToRotation(Vector3.up, h.normal) * up;
-            rb.rotation = want; transform.rotation = want;
+            if (rb.Vel().sqrMagnitude < 1f) rb.SetVel(Vector3.zero);
+            _groundN = n;
+            if (Vector3.Angle(transform.up, n) > 2f)
+            {
+                Vector3 f = Vector3.ProjectOnPlane(transform.forward, n);
+                if (f.sqrMagnitude < 0.01f) f = Vector3.ProjectOnPlane(Vector3.forward, n);
+                var want = Quaternion.LookRotation(f.normalized, n);
+                // keep its height off the ground the same (turning it about its middle used to push one side into the hill)
+                Vector3 rel = transform.position - gp; float hgt = Vector3.Dot(rel, n);
+                Vector3 pos = gp + (rel - n * hgt) + n * Mathf.Clamp(hgt, 0.05f, 0.3f);
+                rb.position = pos; rb.rotation = want; transform.SetPositionAndRotation(pos, want);
+            }
             rb.isKinematic = kin;
+        }
+
+        float _flipT;
+        /// <summary>(3.80) On its side or upside down and not going anywhere for a couple of seconds: it rolls back onto its
+        /// wheels (a flipped cart used to stay stuck like that for the rest of the raid).</summary>
+        void CheckFlipped(float dt)
+        {
+            bool over = Vector3.Angle(transform.up, Vector3.up) > 70f && rb.Vel().sqrMagnitude < 1.5f * 1.5f && rb.angularVelocity.sqrMagnitude < 1f;
+            _flipT = over ? _flipT + dt : 0f;
+            if (_flipT < 2.5f) return;
+            _flipT = 0f;
+            Vector3 f = transform.forward; f.y = 0f;
+            if (f.sqrMagnitude < 0.01f) { f = -transform.up; f.y = 0f; }   // standing on its nose or tail
+            if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
+            Vector3 pos = rb.position + Vector3.up * 1.2f;
+            if (GroundHit(rb.position + Vector3.up * 3f, Vector3.down, 8f, out var h)) pos = h.point + Vector3.up * 0.6f;
+            var rot = Quaternion.LookRotation(f.normalized, Vector3.up);
+            rb.position = pos; rb.rotation = rot; transform.SetPositionAndRotation(pos, rot);
+            rb.SetVel(Vector3.zero); rb.angularVelocity = Vector3.zero;
+            _groundN = Vector3.up;
+            if (LocalInside) RagoGame.I.Player.Toast("Back on its wheels");
         }
 
         void OnCollisionEnter(Collision c)

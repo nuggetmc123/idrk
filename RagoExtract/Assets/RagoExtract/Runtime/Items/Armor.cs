@@ -235,7 +235,9 @@ namespace Rago
         /// <param name="cam">creator cam on the helmet: 0 none, 1 on, 2 recording (red light)</param>
         public static void Dress(HumanRig rig, ArmorDef helmet, ArmorDef vest, BackpackDef pack, bool local, int nvg, int cam)
         {
-            foreach (var g in rig.gearVisuals) if (g != null) { rig.headRenderers.Remove(g.GetComponent<Renderer>()); Compat.Kill(g); }
+            // (3.80) switched off at once (it's only destroyed at the end of the frame): the name tape placed this frame
+            // measured the old vest too and could sit out where it was, or behind the new one
+            foreach (var g in rig.gearVisuals) if (g != null) { rig.headRenderers.Remove(g.GetComponent<Renderer>()); g.SetActive(false); Compat.Kill(g); }
             rig.headRenderers.RemoveAll(r => r == null);
             rig.gearVisuals.Clear();
             if (helmet != null)

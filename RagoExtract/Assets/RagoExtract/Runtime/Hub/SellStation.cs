@@ -132,12 +132,14 @@ namespace Rago
             foreach (var s in _bin.slots)
                 if (s.item != null) { total += Offer(s.item, out _); n++; var it = s.item; var sd = it.def; s.Release(it); Item.Discard(it); TraderQuests.Report(TraderQuests.Obj.Sell, null, sd); }
             if (n == 0) return;
+            int xp = Levels.SellXp(total, n);   // (3.80) selling gives XP too (from the price before any double-cash event)
             total *= LiveEvent.Mult(LiveEvent.DoubleCash);   // live event
             _last = n + " item(s)  $" + total.ToString("N0");
             Profile.Current.money += total;
-            Profile.Current.Save();
             Sfx.UI(Synth.Cash(), 0.7f);
-            RagoGame.I?.Player?.Toast("Sold " + n + " item(s) for $" + total.ToString("N0"));
+            RagoGame.I?.Player?.Toast("Sold " + n + " item(s) for $" + total.ToString("N0") + "  +" + xp * LiveEvent.Mult(LiveEvent.DoubleXp) + " XP");
+            Levels.Award(xp);   // after the toast, so a LEVEL UP shows over it
+            Profile.Current.Save();
             Refresh();
         }
 

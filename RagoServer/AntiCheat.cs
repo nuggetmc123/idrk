@@ -350,6 +350,59 @@ namespace RagoServer
 
         static bool Trusted(Client c) => !string.IsNullOrEmpty(c.Key) && (Mods.ContainsKey(c.Key) || IsDev(c.Key));
 
+        // ---- (3.80) VERIFIED BADGES. The name-tape badge (owner crown, MOD, CC) used to be whatever a player's own game
+        // claimed - a hacked copy just wore one. Now the server keeps who really has each badge and tells everyone in a raid /
+        // the Market (P.Badges); games only draw a badge the server backs up. Moderators come from mods.tsv; owner / CC badges
+        // are recorded in badges.tsv when the owner panel gives them (and switched on / off there).
+        const byte BadgeOwn = 1, BadgeMod = 2, BadgeCc = 4;
+        static readonly Dictionary<string, byte> BadgeKeys = new Dictionary<string, byte>();
+        static bool _badgesLoaded;
+        static void LoadBadges()
+        {
+            if (_badgesLoaded) return; _badgesLoaded = true;
+            foreach (var f in Lines("badges.tsv")) if (f.Length >= 2 && byte.TryParse(f[1], out var b)) BadgeKeys[f[0]] = b;
+        }
+        static byte BadgeBitsOf(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return 0;
+            LoadBadges();
+            byte b = BadgeKeys.TryGetValue(key, out var v) ? (byte)(v & (BadgeOwn | BadgeCc)) : (byte)0;
+            if (Mods.ContainsKey(key)) b |= BadgeMod;
+            return b;
+        }
+        static void SetBadge(string key, byte bit, bool on)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            LoadBadges();
+            byte b = BadgeKeys.TryGetValue(key, out var v) ? v : (byte)0;
+            byte nb = on ? (byte)(b | bit) : (byte)(b & ~bit);
+            if (nb == b) return;
+            if (nb == 0) BadgeKeys.Remove(key); else BadgeKeys[key] = nb;
+            Save("badges.tsv", BadgeKeys.Select(kv => Clean(kv.Key) + "\t" + kv.Value + "\t" + Clean(Players.TryGetValue(kv.Key, out var k) ? k.Name : "")));
+            BadgesChangedFor(key);
+        }
+        /// <summary>Someone's badges changed: everyone in their room gets the new list.</summary>
+        static void BadgesChangedFor(string key) { foreach (var c in Clients.Values.ToList()) if (c.Key == key && c.Room != null) SendBadges(c.Room); }
+        /// <summary>The room's list of who really has a badge: count, then [u64 id][u8 bits] (sent when anyone joins).</summary>
+        static void SendBadges(Room room)
+        {
+            if (room == null) return;
+            var list = room.Members.Select(m => (m.Id, b: BadgeBitsOf(m.Key))).Where(x => x.b != 0).ToList();
+            var w = new W(P.Badges).U16(list.Count);
+            foreach (var (id, b) in list) w.U64(id).U8(b);
+            var f = w.Frame();
+            foreach (var o in room.Members) Send(o, f);
+        }
+
+        // ---- (3.80) INVISIBLE PLAYERS. A hacked copy can switch on the editor-only spectator mode: it stops sending its
+        // body (nobody sees it) but keeps sending everything else - shooting, hitting, looting. Every real player in a raid /
+        // the Market sends its pose many times a second (alive or dead), so: in the room 20 s+ and no body for 10 s, their
+        // shots, hits and looting are thrown away, it's noted on the panel, and if it keeps up they're kicked from the raid.
+        // (Moderators and test accounts can still spectate.) No strike: it can never freeze anyone's money.
+        const byte MsgFire = 3, MsgHitPlayer = 4, MsgItemTaken = 6, MsgNpcHit = 9, MsgBlast = 16, MsgCrateOpen = 23, MsgLockBroken = 27;
+        static bool NeedsBody(byte type) => type == MsgFire || type == MsgHitPlayer || type == MsgItemTaken || type == MsgNpcHit || type == MsgBlast || type == MsgCrateOpen || type == MsgLockBroken;
+        static bool Bodiless(Client c, long now) => now - c.RoomSinceMs > 20000 && now - Math.Max(c.LastPoseMs, c.RoomSinceMs) > 10000;
+
         /// <summary>The data with any forbidden messages taken out (the same array if nothing was), or null if nothing's left.</summary>
         static byte[] AcFilterRelay(Client c, byte[] data)
         {
@@ -364,9 +417,19 @@ namespace RagoServer
                 int at = i; i += 2 + len; n++;
                 byte type = data[at + 2];
                 string bad = null;
+                if (!trusted && NeedsBody(type) && Bodiless(c, Environment.TickCount64))
+                {
+                    // (3.80) an invisible player: drop it, note it now and then, kick from the raid if it carries on
+                    if (keep == null) { keep = new List<(int, int)>(); ScanKeep(data, at, keep); }
+                    long nowMs = Environment.TickCount64;
+                    if (nowMs - c.GhostNoteMs > 5000) { c.GhostNoteMs = nowMs; AcCaught(c, "acting while invisible (sending no body - spectator hack)", false); }
+                    if (c.Room == null) return null;   // just kicked
+                    continue;
+                }
                 switch (type)
                 {
                     case MsgPose:
+                        c.LastPoseMs = Environment.TickCount64;   // (3.80) they have a body
                         if (!trusted) AcCheckMove(c, data, at, len);   // (3.77) speed / fly hacks (only noted and kicked - the pose still goes out)
                         break;
                     case MsgNpcSpawnAsk:

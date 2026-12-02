@@ -1381,7 +1381,8 @@ namespace Rago
             // (3.78) the OWNER's is black with gold letters and a gold crown beside it
             // (3.80) a MODERATOR's is navy with white letters and a silver-rimmed blue MOD shield beside it
             Color navy = new Color(0.08f, 0.14f, 0.38f);
-            Color tapeCol = owner ? new Color(0.06f, 0.05f, 0.04f) : mod ? navy : creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.2f, 0.22f, 0.16f);
+            // (3.80) the plain tape is a light khaki now (was a dark olive): the black letters read from further away
+            Color tapeCol = owner ? new Color(0.06f, 0.05f, 0.04f) : mod ? navy : creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.46f, 0.42f, 0.31f);
             var tmb = new MB().Box(Vector3.zero, new Vector3(0.15f, 0.034f, 0.006f), tapeCol, 0.002f);
             if (mod)
             {
@@ -1446,21 +1447,32 @@ namespace Rago
             // It used to assume a fixed chest depth (0.104) unless a vest was on: bulky outfits swallowed it, and a raider's
             // vest went on AFTER its tape was placed, so the tape (and its letters) were stuck inside the body.
             // The torso ("Mesh") and the vest ("Vest") are both built in chest space, so their vertices can be compared directly.
+            // (3.80) every TRIANGLE that overlaps the tape's patch counts, not just corners that happen to fall inside it: a
+            // big flat face (a chest rig's panel, a plate) has its corners outside the patch, so it was missed and the tape
+            // could end up under it - other players saw no name. Everything on the chest counts (body + clothes, the vest,
+            // anything else), except the tape itself, the backpack (behind) and anything switched off.
             float zBot = -1f, zMid = -1f, zTop = -1f;
             for (int i = 0; i < r.chest.childCount; i++)
             {
                 var c = r.chest.GetChild(i);
-                if (c.gameObject.name != "Mesh" && c.gameObject.name != "Vest") continue;
+                if (c == root || c.gameObject.name == "Pack" || c.gameObject.name == "NameTape" || !c.gameObject.activeSelf) continue;
                 var mf = c.GetComponent<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null || !c.gameObject.activeSelf) continue;
-                var m = Matrix4x4.TRS(c.localPosition, c.localRotation, c.localScale);   // (both are normally at the chest's origin)
-                foreach (var lv in mf.sharedMesh.vertices)
+                if (mf == null || mf.sharedMesh == null) continue;
+                var m = Matrix4x4.TRS(c.localPosition, c.localRotation, c.localScale);   // (normally at the chest's origin)
+                var vs = mf.sharedMesh.vertices; var tri = mf.sharedMesh.triangles;
+                var w = new Vector3[vs.Length];
+                for (int k = 0; k < vs.Length; k++) w[k] = m.MultiplyPoint3x4(vs[k]);
+                for (int k = 0; k + 2 < tri.Length; k += 3)
                 {
-                    var v = m.MultiplyPoint3x4(lv);
-                    if (Mathf.Abs(v.x) > 0.08f || v.z < 0f) continue;   // only the strip the tape covers (not the arms / sides)
-                    if (v.y > 0.118f && v.y < 0.14f && v.z > zBot) zBot = v.z;
-                    if (v.y >= 0.14f && v.y <= 0.16f && v.z > zMid) zMid = v.z;
-                    if (v.y > 0.16f && v.y < 0.182f && v.z > zTop) zTop = v.z;
+                    Vector3 a = w[tri[k]], b = w[tri[k + 1]], d = w[tri[k + 2]];
+                    float zMax = Mathf.Max(a.z, Mathf.Max(b.z, d.z));
+                    if (zMax < 0.02f) continue;   // the back
+                    float x0 = Mathf.Min(a.x, Mathf.Min(b.x, d.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, d.x));
+                    if (x1 < -0.08f || x0 > 0.08f) continue;   // only the strip the tape covers (not the arms / sides)
+                    float y0 = Mathf.Min(a.y, Mathf.Min(b.y, d.y)), y1 = Mathf.Max(a.y, Mathf.Max(b.y, d.y));
+                    if (y1 > 0.118f && y0 < 0.14f && zMax > zBot) zBot = zMax;
+                    if (y1 >= 0.14f && y0 <= 0.16f && zMax > zMid) zMid = zMax;
+                    if (y1 > 0.16f && y0 < 0.182f && zMax > zTop) zTop = zMax;
                 }
             }
             float z = 0.104f, tilt = -18f;   // nothing found: the old spot on the chest shell

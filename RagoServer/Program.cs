@@ -35,6 +35,8 @@ namespace RagoServer
             public readonly List<long> SpeedHits = new List<long>();
             // (3.78) the store check (Attest.cs): 0 not asked, 1 asked, 2 passed, 3 checking with Meta, 4 couldn't be checked, 5 failed
             public int AttestState; public string AttestNonce = ""; public long AttestAskT;
+            // (3.80) invisible-player check (AntiCheat.cs): when they joined their room, their last pose, last panel note (ms ticks)
+            public long RoomSinceMs, LastPoseMs, GhostNoteMs;
             public override string ToString() => Name + " (#" + Id + ")";
         }
 
@@ -302,12 +304,14 @@ namespace RagoServer
                     else if (room.Members.Count >= room.Max) { Send(c, new W(P.JoinFail).Str(name).Str("full").Frame()); break; }
                     var others = room.Members.ToList();
                     room.Members.Add(c); c.Room = room;
+                    c.RoomSinceMs = Environment.TickCount64; c.LastPoseMs = 0;   // (3.80) invisible-player check starts fresh
                     if (room.Host == null) room.Host = c;
                     var w = new W(P.Joined).Str(name).U64(room.Host.Id).Dict(room.Props).U16(others.Count);
                     foreach (var o in others) w.U64(o.Id).Str(o.Name);
                     Send(c, w.Frame());
                     var pj = new W(P.PeerJoin).U64(c.Id).Str(c.Name).Frame();
                     foreach (var o in others) Send(o, pj);
+                    SendBadges(room);   // (3.80) who here really has a badge
                     break;
                 }
                 case P.Leave: LeaveRoom(c); break;

@@ -115,15 +115,18 @@ namespace Rago
         public void GoNow()
         {
             if (!PlayerInside() && !PlayerInCab()) { RagoGame.I?.Player?.Toast("Step into the lift first"); return; }
-            if (_state == State.Open || _state == State.Opening) { _needExit = false; Close(); }
-            else if (_state == State.Closed && !RagoGame.Travelling) { _state = State.Departing; _t = 0; }
+            if (RagoGame.Travelling) { RagoGame.I?.Player?.Toast("Already on the way..."); return; }
+            _needExit = false;
+            if (_state == State.Open || _state == State.Opening) Close();
+            else if (_state == State.Closed) { _state = State.Departing; _t = 0; }
         }
 
         /// <summary>The player just rode here: start inside with the doors shut, then ding and open.</summary>
         public void Arrive()
         {
-            _state = State.Arriving; _t = 0; _door = 0; _needExit = true; SetDoors(0);
+            _state = State.Arriving; _t = 0; _door = 0; _needExit = true; _hinted = false; SetDoors(0);
         }
+        bool _hinted;
 
         void Open()
         {
@@ -138,29 +141,30 @@ namespace Rago
             Sfx.Play(Synth.SlideForward(), transform.position + transform.up * 1.2f, 0.35f, 0.45f, 0.8f, 10f);
         }
 
-        bool PlayerInside()
+        // (3.80) where you are counts by your body OR your head (leaning in, a step off the middle of your play space)
+        bool Where(System.Func<Vector3, bool> test)
         {
             var p = RagoGame.I != null ? RagoGame.I.Player : null;
             if (p == null || p.Dead) return false;
-            var l = transform.InverseTransformPoint(p.transform.position);
-            return Mathf.Abs(l.x) < HalfW && l.z > Inside && l.z < Depth + 0.3f && Mathf.Abs(l.y) < 1.5f;
+            if (test(transform.InverseTransformPoint(p.transform.position))) return true;
+            if (p.Head == null) return false;
+            var h = transform.InverseTransformPoint(p.Head.position); h.y = transform.InverseTransformPoint(p.transform.position).y;
+            return test(h);
         }
+
+        bool PlayerInside() => Where(l => Mathf.Abs(l.x) < HalfW && l.z > Inside && l.z < Depth + 0.3f && Mathf.Abs(l.y) < 1.5f);
 
         /// <summary>Anywhere in the cab, generously (the back corners, crouched, leaning): never shut someone in.</summary>
-        bool PlayerInCab()
-        {
-            var p = RagoGame.I != null ? RagoGame.I.Player : null;
-            if (p == null || p.Dead) return false;
-            var l = transform.InverseTransformPoint(p.transform.position);
-            return Mathf.Abs(l.x) < HalfW + 0.35f && l.z > Inside - 0.1f && l.z < Depth + 0.8f && l.y > -1f && l.y < 2.5f;
-        }
+        bool PlayerInCab() => Where(l => Mathf.Abs(l.x) < HalfW + 0.35f && l.z > Inside - 0.1f && l.z < Depth + 0.8f && l.y > -1f && l.y < 2.5f);
 
+        /// <summary>Standing in the doorway (the doors mustn't shut on you). (3.80) It stops at the threshold now - it used
+        /// to reach 0.45 m into the car, so standing just inside the doors kept them open for ever, even pressing GO.</summary>
         bool PlayerInDoorway()
         {
             var p = RagoGame.I != null ? RagoGame.I.Player : null;
-            if (p == null) return false;
+            if (p == null || p.Dead) return false;
             var l = transform.InverseTransformPoint(p.transform.position);
-            return Mathf.Abs(l.x) < 1.0f && l.z > -0.6f && l.z <= Inside && Mathf.Abs(l.y) < 1.5f;
+            return Mathf.Abs(l.x) < 1.0f && l.z > -0.6f && l.z <= Inside - 0.17f && Mathf.Abs(l.y) < 1.5f && !PlayerInCab();
         }
 
         void Update()
@@ -176,6 +180,8 @@ namespace Rago
                     break;
                 case State.Open:
                     _openFor += dt;
+                    // (3.80) just arrived and still standing in the car: say how to go straight back
+                    if (inside && _needExit && _openFor > 5f && !_hinted) { _hinted = true; RagoGame.I?.Player?.Toast("Step out - or press GO to ride straight back"); }
                     // you walked in: the doors close behind you
                     if (inside && !_needExit && _openFor > 0.8f && !PlayerInDoorway()) Close();
                     // nobody came: close again after a while
@@ -193,7 +199,13 @@ namespace Rago
                 case State.Departing:
                     _t += dt;
                     if (!inside && !PlayerInCab()) { _state = State.Closed; break; }
-                    if (_t > 0.6f) { _state = State.Closed; _sentAt = Time.unscaledTime; RagoGame.I.ElevatorArrival = true; _go?.Invoke(); }
+                    if (_t > 0.6f)
+                    {
+                        _state = State.Closed; _sentAt = Time.unscaledTime;
+                        if (RagoGame.Travelling) break;   // already loading somewhere: the doors open again in a moment (below)
+                        RagoGame.I.ElevatorArrival = true; _go?.Invoke();
+                        if (!RagoGame.Travelling) { RagoGame.I.ElevatorArrival = false; _sentAt = -99f; Debug.LogWarning("[Rago] the lift's trip didn't start"); }   // refused (e.g. offline lock): open up straight away
+                    }
                     break;
                 case State.Closed:
                     // never a trap: someone shut in here and not on the way anywhere (the trip didn't start) gets the

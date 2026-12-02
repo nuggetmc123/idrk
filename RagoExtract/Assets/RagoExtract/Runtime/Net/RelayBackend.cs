@@ -163,6 +163,10 @@ namespace Rago
         /// from the last save its anti-cheat checked. known = false: nothing saved on the server for them yet.</summary>
         public class ModInfoData { public bool known; public int money, xp, raids, kills, age; public float at; }
         public static readonly Dictionary<string, ModInfoData> ModInfos = new Dictionary<string, ModInfoData>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>(3.80) Badges the server says each player in your raid / Market really has (bits: 1 owner, 2 moderator,
+        /// 4 creator). A badge a player's game claims is only drawn if it's here - a hacked copy can't give itself one.</summary>
+        public static readonly Dictionary<ulong, byte> VerifiedBadges = new Dictionary<ulong, byte>();
+        public static byte BadgesOf(ulong id) => VerifiedBadges.TryGetValue(id, out var b) ? b : (byte)0;
         readonly Dictionary<string, float> _modInfoAsked = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Ask the server about a player (moderators only - it doesn't answer anyone else). At most every 5 s each.</summary>
         public void AskModInfo(string name)
@@ -572,6 +576,14 @@ namespace Rago
                     break;
                 }
                 case P.ModReply: LastModReply = r.Str(); RagoGame.I?.Player?.Toast(LastModReply); break;
+                case P.Badges:   // (3.80) who here really has a badge (only those are drawn on name tapes)
+                {
+                    int n = r.U16();
+                    VerifiedBadges.Clear();
+                    for (int i = 0; i < n; i++) { ulong id = r.U64(); VerifiedBadges[id] = r.U8(); }
+                    NetGame.I?.BadgesChanged();
+                    break;
+                }
                 case P.ModInfoIn:   // (3.80) a player's level and money, for the moderator's pointer
                 {
                     string n = r.Str(); var d = new ModInfoData { known = r.Bool(), at = Time.unscaledTime };
