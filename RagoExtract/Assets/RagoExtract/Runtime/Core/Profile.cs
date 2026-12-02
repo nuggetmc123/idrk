@@ -17,7 +17,7 @@ namespace Rago
         /// <summary>The current season (1 = the first real one; everything before it was the test period). Raise it to wipe
         /// every account (money, level, stash, gear, bunker) the next time each player opens the game - paid DLC, callsign,
         /// friends and settings are kept. Saves from the test period have season 0.</summary>
-        public const int Season = 3;   // 2: full wipe in 3.06; 3: full wipe + skins (except the beta skin) in 3.22
+        public const int Season = 4;   // 2: full wipe in 3.06; 3: full wipe + skins (except the beta skin) in 3.22; 4: loot, level and money in 3.81 (skins, DLC, pets and badges kept)
         public int season;
         public int dlcPaidCheck;   // 1 = packs claimed for free in the test period were taken back (bought ones come back from the store)
         public static bool SeasonWiped;   // this launch wiped the account: say so once you're in
@@ -252,7 +252,9 @@ namespace Rago
             cloud.Fix();
             Current = cloud;
             CloudDirty = false;
-            try { cloud.SaveLocalOnly(); } catch { }   // keep the offline cache in step (without bumping the rev)
+            // (3.81) the server's copy is from an older season: wipe it here (that saves with a newer rev and marks it to upload)
+            if (!NewSeason(cloud))
+                try { cloud.SaveLocalOnly(); } catch { }   // keep the offline cache in step (without bumping the rev)
             var g = RagoGame.I;
             if (g != null && !RagoGame.Travelling && (g.Area == Area.Bunker || g.Area == Area.Market || g.Area == Area.Welcome))
             {
@@ -278,6 +280,50 @@ namespace Rago
                 return p != null && p.stash != null ? p : null;
             }
             catch (System.Exception e) { Debug.LogWarning("[Rago] couldn't read " + path + ": " + e.Message); return null; }
+        }
+
+        /// <summary>A save from an older season: wipe it (once) and save. Used on the local save at start-up AND on a copy
+        /// that comes from the cloud (a reinstall or another headset), so the server's old copy can't bring the progress back.
+        /// Returns true if it wiped.</summary>
+        public static bool NewSeason(Profile p)
+        {
+            if (p == null || p.season >= Season) return false;
+            // a new season: everyone starts over with the starter kit (money, level, stash, gear). Each step on its own: one
+            // going wrong never stops the game
+            try { p.Wipe(); SeasonWiped = true; }
+            catch (System.Exception e) { Debug.LogError("[Rago] season wipe: " + e); }
+            if (p.season < 3)
+            {
+                // season 3 (3.22) also took the gun skins (Skin Wheel wins, DLC / South Pole unlocks) - except the BETA TESTER
+                // and creator skins. Packs bought with real money come straight back from the store (Dlc.Restore).
+                // Season 4 keeps every skin, pack, pet and badge.
+                try
+                {
+                    if (p.skins != null) p.skins.RemoveAll(sk => sk != "beta" && sk != "creator");
+                    if (p.dlc != null) p.dlc.RemoveAll(d => d != "beta" && d != "cc");
+                }
+                catch (System.Exception e) { Debug.LogError("[Rago] season wipe: " + e); }
+            }
+            // (3.81) bundles bought with real money keep their money and levels: given again on top of the fresh start
+            try
+            {
+                if (p.dlc != null)
+                    foreach (var pk in Dlc.Packs)
+                    {
+                        if (pk.cash > 0 || !p.dlc.Contains(pk.id)) continue;
+                        if (pk.money > 0) p.money += pk.money;
+                        if (pk.levels > 0)
+                        {
+                            int l = Levels.LevelOf(p.xp);
+                            long add = Levels.XpFor(l + pk.levels) - Levels.XpFor(l);
+                            p.xp = (int)System.Math.Min(int.MaxValue, p.xp + add);
+                        }
+                    }
+            }
+            catch (System.Exception e) { Debug.LogError("[Rago] season wipe (bundles): " + e); }
+            p.season = Season;
+            try { p.Save(); } catch { }
+            return true;
         }
 
         /// <summary>Moderation / season WIPE: progress back to a fresh start (money, stash, gear, level, bunker). Your callsign,
@@ -338,22 +384,7 @@ namespace Rago
             {
                 p.Fix(); Current = p;
                 // each one-time fix is marked done even if it goes wrong, so it can never block start-up again
-                if (p.season < Season)
-                {
-                    // a new season: everyone starts over with the starter kit. Season 3 also takes the gun skins (Skin Wheel
-                    // wins, DLC / South Pole unlocks) - except the BETA TESTER skin. Packs bought with real money come straight
-                    // back from the store at start-up (Dlc.Restore). Each step on its own: one going wrong never stops the game
-                    try { p.Wipe(); SeasonWiped = true; }
-                    catch (System.Exception e) { Debug.LogError("[Rago] season wipe: " + e); }
-                    try
-                    {
-                        if (p.skins != null) p.skins.RemoveAll(sk => sk != "beta" && sk != "creator");
-                        if (p.dlc != null) p.dlc.RemoveAll(d => d != "beta" && d != "cc");
-                    }
-                    catch (System.Exception e) { Debug.LogError("[Rago] season wipe: " + e); }
-                    p.season = Season;
-                    try { p.Save(); } catch { }
-                }
+                NewSeason(p);
                 if (p.dlcPaidCheck < 1)
                 {
                     // the packs were free during the test period: those claims go. Packs really bought come straight back from

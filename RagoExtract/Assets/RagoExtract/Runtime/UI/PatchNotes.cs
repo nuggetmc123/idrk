@@ -5,6 +5,11 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
+            ("3.81", "Season 4 wipe and Peanut8 is back", new[] {
+                "SEASON 4 - A FRESH START: everyone's loot, money and level are reset. You start again with $6,000 and the starter kit (your stash, gear, bunker upgrades, trader jobs and raid stats start over too). The player market is cleared.",
+                "YOU KEEP: your callsign, clothes, gun skins, DLC packs, pets, badges, friends and settings. Bought the Cutie Bundle? Its $250,000 and 15 levels are given back to you on top of the fresh start.",
+                "PEANUT8 IS BACK: the Peanut8 streamer figurine - a glossy cartoon peanut in a gaming headset with a controller - can turn up in the STREAMER BOX again.",
+            }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {
                 "PICK YOUR BUNKER PET: menu > SETTINGS > MORE > MORE. Choose who's out in your bunker - Manda as a pug, Manda as a capybara (once you've earned it), the giraffe or the axolotl. A new pet comes straight out when you get it.",
                 "SIX NEW ANIMALS (gifts from the owner) - and they're ALL out in your bunker at once, every one you've got: a SEAL that galumphs about, barks and claps its flippers; a PEANUT that rolls everywhere and bounces off the walls; a really, really silly ELEPHANT with googly eyes and a floppy trunk; a LION on disturbingly long legs that folds up like a spider to get through doorways and slowly lowers itself to stare you in the face; a SNAIL with a two-metre neck and a slime trail; and a ferret that is VERY long. Plus a big pink AXOLOTL in the Cutie Bundle. Stroke them - they all like it.",
