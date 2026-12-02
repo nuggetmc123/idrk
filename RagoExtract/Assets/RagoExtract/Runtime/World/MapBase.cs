@@ -2027,7 +2027,31 @@ namespace Rago
             v._shelf = ItemContainer.Grid(go.transform, new Vector3(0, 0.96f, 2.5f), Quaternion.identity, 2, 3, new Vector2(4.4f, 0.45f), 0.3f);
             foreach (var s in v._rack.slots) s.enabled = false;
             foreach (var s in v._shelf.slots) s.enabled = false;
+            v._hw = hw; v._height = height; v._z0 = attached ? 0.13f : thick * 0.5f; v._face = face;
             return v;
+        }
+
+        float _hw = 3f, _height = 2.9f, _z0, _face; float _checkT;
+        /// <summary>(3.80) Nobody gets into a vault that hasn't been opened: glitched in (getting out of a cart parked
+        /// against its wall, squeezing through a gap...) and you're put back outside, in front of its door.</summary>
+        void KeepOutWhileLocked()
+        {
+            if ((_checkT -= Time.deltaTime) > 0f) return;
+            _checkT = 0.25f;
+            var pl = RagoGame.I != null ? RagoGame.I.Player : null;
+            if (pl == null || pl.Dead) return;
+            // feet on the vault's floor (not up on its roof or a floor above), or your head poked in through a wall
+            bool In(Vector3 w, float yLo, float yHi)
+            {
+                var l = transform.InverseTransformPoint(w);
+                return Mathf.Abs(l.x) < _hw - 0.1f && l.z > _z0 + 0.15f && l.z < 4.95f && l.y > yLo && l.y < yHi;
+            }
+            if (!In(pl.transform.position, -0.5f, _height - 0.6f) && !In(pl.Head.position, 0.3f, _height - 0.05f)) return;
+            if (pl.Driving != null) pl.LeaveCart();
+            Vector3 outside = transform.TransformPoint(new Vector3(0f, 0.05f, _face - 1.6f));
+            if (Physics.Raycast(outside + Vector3.up * 1.5f, Vector3.down, out var h, 4f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) outside = h.point + Vector3.up * 0.05f;
+            pl.Teleport(outside, transform.eulerAngles.y + 180f);   // facing the door
+            pl.Toast(Present ? "The present is locked - you need the North Pole Keycard" : "The vault is locked - you need a Vault Keycard to get in");
         }
 
         /// <summary>The card that opens it: the Vault Keycard, or the North Pole Keycard for the giant present.</summary>
@@ -2116,6 +2140,7 @@ namespace Rago
             }
             if (_alarm != null && _alarmT > 0) { _alarmT -= Time.deltaTime; if (_alarmT <= 0) _alarm.Stop(); }
             if (!IsOpen && HackProgress > 0) _status.text = "HACKING  " + Mathf.FloorToInt(HackProgress * 100) + "%";
+            if (!IsOpen) KeepOutWhileLocked();
         }
 
         public void Alarm()

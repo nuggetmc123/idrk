@@ -542,8 +542,42 @@ namespace Rago
             else Toast(XRInputs.VR ? "Hold the wheel and turn it. Right trigger = gas, left trigger = brake / reverse. A / X to get out" : "Driving: W gas, S brake / reverse, A D steer. F or Space to get out");
         }
 
-        public void LeaveCart()
+        /// <summary>(3.80) Somewhere to step out of the vehicle that isn't through a wall: your own side, the other side,
+        /// behind it, then in front. Parked against a wall, getting out used to drop you on the far side of it - into
+        /// locked vaults and sealed rooms.</summary>
+        bool ExitSpot(GolfCart c, bool passenger, out Vector3 spot)
         {
+            Vector3 from = (passenger ? c.PassSeat : c.Seat).position + Vector3.up * 0.5f;
+            float side = c.ExitSide(passenger);
+            var tries = new[] { c.transform.right * side, -c.transform.right * side, -c.transform.forward * 2.1f, c.transform.forward * 2.3f };
+            foreach (var off in tries)
+            {
+                Vector3 at = c.transform.position + off + Vector3.up * 0.4f;
+                Vector3 to = at + Vector3.up * 0.6f;   // chest height out there
+                // nothing solid between the seat and there (other than the vehicle itself), and room to stand
+                bool blocked = false;
+                foreach (var h in Physics.SphereCastAll(from, 0.15f, (to - from).normalized, (to - from).magnitude, Ballistics.WallMask, QueryTriggerInteraction.Ignore))
+                    if (h.collider != null && h.collider.attachedRigidbody != c.rb) { blocked = true; break; }
+                if (blocked) continue;
+                if (Physics.Raycast(at + Vector3.up * 1.2f, Vector3.down, out var g, 4f, Ballistics.WallMask, QueryTriggerInteraction.Ignore) && g.collider.attachedRigidbody != c.rb) at = g.point + Vector3.up * 0.05f;
+                if (Physics.CheckCapsule(at + Vector3.up * 0.35f, at + Vector3.up * 1.5f, 0.2f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) continue;
+                spot = at; return true;
+            }
+            spot = Vector3.zero; return false;
+        }
+
+        /// <param name="byChoice">you pressed get out (A / X, F / Space): refused when there's nowhere to stand. Every other
+        /// exit (the vehicle's gone, you died, the raid's over) always goes through.</param>
+        public void LeaveCart(bool byChoice = false)
+        {
+            var c0 = Driving;
+            Vector3 exitAt = Vector3.zero; bool haveExit = false;
+            if (c0 != null && !Dead)
+            {
+                haveExit = ExitSpot(c0, Passenger, out exitAt);
+                // boxed in on every side: stay put instead of going through a wall
+                if (!haveExit && byChoice) { Toast("No room to get out here - drive somewhere clearer"); return; }
+            }
             var c = Driving; bool wasPassenger = Passenger;
             Driving = null; Passenger = false;
             WheelHandsOff();
@@ -557,9 +591,10 @@ namespace Rago
                     c.Throttle = 0; c.Steer = 0; c.Brake = 0;
                     if (NetGame.Live) NetGame.I.CartState(c.Id, c.transform.position, c.transform.rotation, false);
                 }
-                // step out on your side, on the ground
+                // step out on your side, on the ground - or wherever there's room without going through a wall (3.80)
                 Vector3 at = c.transform.position + c.transform.right * c.ExitSide(wasPassenger) + Vector3.up * 0.4f;
-                if (Physics.Raycast(at + Vector3.up * 2f, Vector3.down, out var h, 6f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) at = h.point + Vector3.up * 0.05f;
+                if (haveExit) at = exitAt;
+                else if (Physics.Raycast(at + Vector3.up * 2f, Vector3.down, out var h, 6f, Ballistics.WallMask, QueryTriggerInteraction.Ignore)) at = h.point + Vector3.up * 0.05f;
                 transform.position = at;
             }
             if (Cc != null && !Dead) Cc.enabled = true;
@@ -680,7 +715,7 @@ namespace Rago
                 if (Mathf.Abs(turn.x) < 0.3f) _snapCooldown = 0;
             }
             bool exit = XRInputs.VR ? XRInputs.Right.PrimaryDown || XRInputs.Left.PrimaryDown : (Desktop.Interact || Desktop.Jump);
-            if (exit) LeaveCart();
+            if (exit) LeaveCart(true);
         }
 
         // ---- vaulting through windows
