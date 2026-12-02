@@ -191,8 +191,11 @@ namespace Rago
         public void ShopPut(List<ShopEntry> mine)
         {
             if (!MarketReady) return;
-            var w = new W(P.ShopPut).U16(Mathf.Min(mine.Count, 40));
-            for (int i = 0; i < mine.Count && i < 40; i++) { var e = mine[i]; w.I32(e.id).Str(JsonUtility.ToJson(e.item)).I32(e.price).Str(e.want ?? ""); }
+            // (3.80) a listing too big to send (a stack of full rolled-up bags from before 3.80) is left off the shop
+            var ok = new List<(ShopEntry e, string j)>();
+            foreach (var e in mine) { if (ok.Count >= 40) break; string j = JsonUtility.ToJson(e.item); if (j.Length <= 60000) ok.Add((e, j)); }
+            var w = new W(P.ShopPut).U16(ok.Count);
+            foreach (var (e, j) in ok) w.I32(e.id).Str(j).I32(e.price).Str(e.want ?? "");
             _link.Send(w.Frame());
         }
         public void ShopGet(Action<List<ServerShop>> cb) { if (!MarketReady) return; _shopsCb = cb; _link.Send(new W(P.ShopGet).I32(++_shopsId).Frame()); }

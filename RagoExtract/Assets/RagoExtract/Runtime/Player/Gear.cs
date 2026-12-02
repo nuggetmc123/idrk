@@ -747,13 +747,33 @@ namespace Rago
             }
         }
 
+        /// <summary>(3.80) Anything in the bag or on its side straps.</summary>
+        public bool HasAnything
+        {
+            get
+            {
+                foreach (var s in _stored) if (s.it != null) return true;
+                foreach (var s in Sides) if (s != null && s.item != null) return true;
+                return false;
+            }
+        }
+
         public override void HeldUpdate(Hand h, HandInput input)
         {
             if (!FoldPressed(input)) return;
+            // (3.80) only an EMPTY bag rolls up. Rolled bags full of loot went inside each other, each one's contents
+            // saved as text inside the next one's: every level doubled it, and dropping a stack of them in a raid or the
+            // Market sent megabytes at once and crashed the game.
+            if (!Folded && HasAnything)
+            {
+                Sfx.UI(Synth.UiError(), 0.3f); h.Haptic(0.15f, 0.05f);
+                RagoGame.I?.Player?.Toast(def.name + " has things in it - empty it (and its straps) to roll it up");
+                return;
+            }
             SetFolded(!Folded, true);
             Sfx.Play(Synth.Zipper(), transform.position, 0.5f, Folded ? 1.25f : 0.85f, 0.5f, 6f);
             h.Haptic(0.3f, 0.05f);
-            RagoGame.I?.Player?.Toast(Folded ? def.name + " folded - everything stays inside. It fits in another bag now (trigger again to unfold)" : def.name + " unfolded");
+            RagoGame.I?.Player?.Toast(Folded ? def.name + " rolled up - it fits in another bag now (trigger again to unroll)" : def.name + " unrolled");
         }
 
         static void AddCol(GameObject go, Vector3 c, Vector3 s) { var b = go.AddComponent<BoxCollider>(); b.center = c; b.size = s; }
@@ -897,6 +917,9 @@ namespace Rago
         bool AddAt(Item it, Vector3? worldPos, bool sound)
         {
             if (it == null || it == this || !CanGoInside(it)) return false;
+            // (3.80) a rolled bag from before 3.80 that still has things in it can't go into another bag (no deeper stacks);
+            // one already saved inside a bag still loads back into it, so nobody loses anything
+            if (!_filling && it is Backpack full && full.HasAnything) return false;
             // long guns go on the side straps first
             if (it is Gun g && g.g.TwoHanded) foreach (var s in Sides) if (s.Accepts(it)) { s.Store(it, sound); return true; }
             // (3.78) a helmet saved on a side strap goes back on it (one put in by hand is placed where it's let go)
@@ -1068,6 +1091,11 @@ namespace Rago
                 if (d < bd) { bd = d; best = b; }
             }
             if (best == null) return false;
+            if (it is Backpack full && full.HasAnything)
+            {
+                RagoGame.I?.Player?.Toast("That bag has things in it - empty it before it goes in another bag");
+                return false;
+            }
             if (best.AddAt(it, c, true)) return true;
             RagoGame.I?.Player?.Toast(it is Gun gg && gg.g.TwoHanded && !best.SideFree(it) ? "Too long - and both rifle straps are full" : "Doesn't fit there - find a green spot");
             return false;

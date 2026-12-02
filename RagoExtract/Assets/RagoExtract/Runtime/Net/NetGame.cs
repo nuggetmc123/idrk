@@ -463,7 +463,9 @@ namespace Rago
             V3(w, pos);
             w.Write(items.Count);
             int baseId = 50000000 + (int)(NetHub.Backend.LocalId % 1000) * 1000 + (++_deaths % 10) * 100;
-            for (int i = 0; i < items.Count; i++) { w.Write(baseId + i); w.Write(JsonUtility.ToJson(items[i])); }
+            // (3.80) anything too big to send (a stack of full rolled-up bags from before 3.80) goes as an empty placeholder
+            // id instead of the whole lot - the message stays small enough to send (the count and ids stay the same)
+            for (int i = 0; i < items.Count; i++) { string j = JsonUtility.ToJson(items[i]); w.Write(baseId + i); w.Write(j.Length > MaxShared ? JsonUtility.ToJson(new ItemData(items[i].id)) : j); }
             Send(true);
             NetHub.Backend?.FlushNow();   // shots / hits / deaths go out this frame, not with the next batch
         }
@@ -530,11 +532,13 @@ namespace Rago
             // distance-grab pull cut short, the safety net dropping a thing stuck in mid-air). Everyone already has it -
             // announcing it as a new drop gave every other player a second copy. Just tell them where it ends up.
             if (it.netId != 0) { if (!_flying.Exists(f => f.it == it)) _flying.Add((it, Time.time)); return; }
+            string json = JsonUtility.ToJson(it.Save());
+            if (TooBig(json, it)) return;   // (3.80) it stays here, just not shared (sending it crashed the game)
             it.netId = NewDropId();
             _mine.Add(it.netId); _everMine.Add(it.netId);
             Items[it.netId] = it;
             var w = W(Msg.ItemSpawned);
-            w.Write(it.netId); w.Write(JsonUtility.ToJson(it.Save())); V3(w, it.transform.position); Q(w, it.transform.rotation);
+            w.Write(it.netId); w.Write(json); V3(w, it.transform.position); Q(w, it.transform.rotation);
             // how it was thrown: everyone sees it fly the same way, and its resting spot is sent when it stops
             V3(w, it.rb != null ? it.rb.Vel() : Vector3.zero); V3(w, it.rb != null ? it.rb.angularVelocity : Vector3.zero);
             Send(true);
@@ -545,7 +549,20 @@ namespace Rago
         public void BagChanged(Backpack b)
         {
             if (!Live || !ShareItems || b == null || b.netId == 0) return;
-            var w = W(Msg.BagContents); w.Write(b.netId); w.Write(Backpack.Pack(b.SaveContents())); Send(true);
+            string packed = Backpack.Pack(b.SaveContents());
+            if (TooBig(packed, b)) return;
+            var w = W(Msg.BagContents); w.Write(b.netId); w.Write(packed); Send(true);
+        }
+
+        /// <summary>(3.80) The most one shared item (with everything inside it) may be: 256 KB of text. Rolled-up bags full
+        /// of loot stacked inside each other (before 3.80) grew to megabytes - every level doubled it - and sending one
+        /// crashed the game (and the server cuts off anything over 1 MB). Bigger than this, it isn't shared.</summary>
+        public const int MaxShared = 256 * 1024;
+        static bool TooBig(string json, Item it)
+        {
+            if (json == null || json.Length <= MaxShared) return false;
+            Debug.LogWarning("[Rago] not shared - too big to send (" + (json.Length / 1024) + " KB): " + (it != null && it.def != null ? it.def.id : "?"));
+            return true;
         }
 
         readonly HashSet<int> _taken = new HashSet<int>();

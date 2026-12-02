@@ -59,7 +59,14 @@ namespace Rago.Relay
             t.Start();
         }
 
-        public void Send(byte[] frame) { if (!_closing) _out.Add(frame); }
+        /// <summary>(3.80) Frames too big for the server (over P.MaxFrame) are never sent - the server would cut us off.</summary>
+        public int TooBigDropped;
+        public void Send(byte[] frame)
+        {
+            if (_closing || frame == null) return;
+            if (frame.Length - 4 > P.MaxFrame) { TooBigDropped++; return; }
+            _out.Add(frame);
+        }
 
         /// <summary>Fast lane: UDP when it works, else over TCP. Broadcast to the room.</summary>
         public void SendFast(byte[] data, int len)
