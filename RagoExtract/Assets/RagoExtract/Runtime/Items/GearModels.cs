@@ -19,7 +19,7 @@ namespace Rago
 
         // ================================================================================================ HELMETS
         /// <summary>Head-bone space: the shell is centred at (0, 0.105, 0), the face towards +z.</summary>
-        public static MB Helmet(ArmorDef d) => d.tier > 0 ? HelmetTier(d) : HelmetClassic(d);
+        public static MB Helmet(ArmorDef d) => d.tier > 0 ? HelmetTier(d) : BossHelmet(d) ?? HelmetClassic(d);   // (3.80) each boss's own
 
         /// <summary>The original helmet models - the boss helmets keep these.</summary>
         static MB HelmetClassic(ArmorDef d)
@@ -155,7 +155,7 @@ namespace Rago
 
         // ================================================================================================ VESTS
         /// <summary>Chest-bone space, the front towards +z. Panels front and back at z = ±0.12.</summary>
-        public static MB Vest(ArmorDef d) => d.tier > 0 ? VestTier(d) : VestClassic(d);
+        public static MB Vest(ArmorDef d) => d.tier > 0 ? VestTier(d) : BossVest(d) ?? VestClassic(d);   // (3.80) each boss's own
 
         /// <summary>The original vest models - the boss vests keep these.</summary>
         static MB VestClassic(ArmorDef d)
@@ -535,6 +535,645 @@ namespace Rago
             for (int i = 0; i < 8; i++) { float x = -0.14f + i * 0.04f; mb.Sub(1).Sphere(new Vector3(x, 0.19f, 0.195f), Vector3.one * 0.005f, 6, t); mb.Sub(1).Sphere(new Vector3(x, 0.008f, 0.195f), Vector3.one * 0.005f, 6, t); }
             mb.Sub(0).Box(new Vector3(0, 0.05f, -fz - 0.045f), new Vector3(0.3f, 0.3f, 0.025f), c, 0.025f, 3);   // back shell
             mb.Sub(1).Box(new Vector3(0, 0.05f, -fz - 0.06f), new Vector3(0.02f, 0.26f, 0.012f), t, 0.004f);   // spine ridge
+            return mb;
+        }
+
+        // ================================================================================================ BOSS ARMOUR (3.80)
+        // Every boss's helmet and vest is its own design now - they used to be the old generic models in the boss's colours,
+        // plainer than the tier armour you find in raids. Same bone spaces and about the same size as the others, so they
+        // sit on the body and fit the same. Submeshes as everywhere: 0 shell / plates, 1 metal, 2 cloth / rubber, 3 glass.
+
+        static readonly Color BrassC = new Color(0.8f, 0.62f, 0.3f), ChromeC = new Color(0.78f, 0.79f, 0.82f), LeatherC = new Color(0.36f, 0.22f, 0.12f);
+
+        static MB BossHelmet(ArmorDef d)
+        {
+            switch (d.id)
+            {
+                case "boss_helm_courier": return CourierHelmet(d);
+                case "boss_helm_kessler": return KesslerHelmet(d);
+                case "boss_helm_harbor": return HarborHelmet(d);
+                case "boss_helm_warden": return WardenHelmet(d);
+                case "boss_helm_banker": return BankerHelmet(d);
+            }
+            return null;
+        }
+        static MB BossVest(ArmorDef d)
+        {
+            switch (d.id)
+            {
+                case "boss_vest_courier": return CourierVest(d);
+                case "boss_vest_kessler": return KesslerVest(d);
+                case "boss_vest_harbor": return HarborVest(d);
+                case "boss_vest_warden": return WardenVest(d);
+                case "boss_vest_banker": return BankerVest(d);
+            }
+            return null;
+        }
+
+        /// <summary>A point on a helmet shell (ellipsoid o, radii r): yaw th degrees from the front (towards +x), elevation el
+        /// degrees above the shell's middle, lifted out along the surface. rot faces out (z) with y up the shell.</summary>
+        static Vector3 OnShell(Vector3 o, Vector3 r, float th, float el, float lift, out Quaternion rot)
+        {
+            float t = th * Mathf.Deg2Rad, e = el * Mathf.Deg2Rad;
+            var dv = new Vector3(Mathf.Sin(t) * Mathf.Cos(e), Mathf.Sin(e), Mathf.Cos(t) * Mathf.Cos(e));
+            var n = new Vector3(dv.x / r.x, dv.y / r.y, dv.z / r.z).normalized;
+            var upT = Vector3.up - n * Vector3.Dot(Vector3.up, n);
+            if (upT.sqrMagnitude < 1e-6f) upT = Vector3.forward;
+            rot = Quaternion.LookRotation(n, upT.normalized);
+            return o + Vector3.Scale(dv, r) + n * lift;
+        }
+        /// <summary>A flat strap (webbing, leather) from a to b, w wide and t thick, its face towards 'outward'.</summary>
+        static void Strap(MB mb, int sub, Vector3 a, Vector3 b, float w, float t, Vector3 outward, Color col)
+        {
+            var dir = b - a; float len = dir.magnitude; if (len < 1e-5f) return; dir /= len;
+            var f = (outward - dir * Vector3.Dot(outward, dir)).normalized;
+            mb.Sub(sub).Box((a + b) * 0.5f, new Vector3(w, len, t), col, Mathf.Min(0.002f, t * 0.4f), 1, Quaternion.LookRotation(f, dir));
+        }
+        static void Chain(MB mb, int sub, IList<Vector3> pts, float r, Color col, int seg = 6) { for (int i = 0; i + 1 < pts.Count; i++) mb.Sub(sub).Capsule(pts[i], pts[i + 1], r, seg, col); }
+        /// <summary>A curve from a to b, pulled towards c, as n+1 points.</summary>
+        static List<Vector3> Curve(Vector3 a, Vector3 c, Vector3 b, int n)
+        {
+            var l = new List<Vector3>();
+            for (int i = 0; i <= n; i++) { float t = i / (float)n; l.Add(a * ((1 - t) * (1 - t)) + c * (2 * (1 - t) * t) + b * (t * t)); }
+            return l;
+        }
+        /// <summary>A leaf (ghillie, foliage) standing off a surface at p (rot: z out of the surface), len long.</summary>
+        static void Leaf(MB mb, Vector3 p, Quaternion rot, float len, float tilt, float spin, Color col)
+        {
+            mb.Sub(2).Push(p, rot * Quaternion.Euler(0, 0, spin) * Quaternion.Euler(-tilt, 0, 0));
+            mb.Sub(2).Sphere(new Vector3(0, len * 0.5f, 0), new Vector3(len * 0.42f, len * 0.5f, 0.0018f), 8, col);
+            mb.Pop();
+        }
+        /// <summary>The common carrier under every boss vest: front and back panels, cummerbund, shoulder straps, drag
+        /// handle. Returns the front face z.</summary>
+        static float BossCarrier(MB mb, Color c2, Color seam, float thick)
+        {
+            float fz = 0.12f + thick * 0.5f;
+            mb.Sub(2).Box(new Vector3(0, 0.04f, 0.12f), new Vector3(0.3f, 0.32f, thick), c2, 0.02f, 2);
+            mb.Sub(2).Box(new Vector3(0, 0.04f, -0.12f), new Vector3(0.3f, 0.32f, thick * 0.9f), c2, 0.02f, 2);
+            foreach (float x in new[] { -1f, 1f })
+            {
+                mb.Sub(2).Box(new Vector3(x * 0.165f, 0.0f, 0), new Vector3(0.04f, 0.15f, 0.2f), c2, 0.012f, 2);
+                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, 0.1f), new Vector3(0.03f, 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * 40f, 0));
+                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, -0.1f), new Vector3(0.03f, 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * -40f, 0));
+                mb.Sub(2).Box(new Vector3(x * 0.1f, 0.19f, 0), new Vector3(0.06f, 0.03f, 0.25f), c2, 0.012f, 2);
+                for (int i = 0; i < 3; i++) mb.Sub(2).Box(new Vector3(x * 0.1865f, -0.045f + i * 0.045f, 0), new Vector3(0.002f, 0.006f, 0.18f), seam, 0f);
+            }
+            mb.Sub(2).Capsule(new Vector3(-0.04f, 0.2f, -fz - 0.004f), new Vector3(0.04f, 0.2f, -fz - 0.004f), 0.01f, 8, Webbing);
+            return fz;
+        }
+        /// <summary>Layered shoulder guards (pauldrons), two plates each side, edged with 'edge'.</summary>
+        static void Pauldrons(MB mb, Color c, Color c2, Color edge, float size)
+        {
+            foreach (float x in new[] { -1f, 1f })
+            {
+                mb.Sub(0).Sphere(new Vector3(x * 0.2f, 0.165f, 0), new Vector3(0.09f, 0.065f, 0.115f) * size, 18, c, 0f, 0.56f);
+                mb.Sub(0).Sphere(new Vector3(x * 0.218f, 0.125f, 0), new Vector3(0.085f, 0.05f, 0.105f) * size, 16, c2, 0f, 0.56f);
+                foreach (var (y, rr) in new[] { (0.16f, 0.09f), (0.122f, 0.085f) })
+                {
+                    mb.Sub(1).Push(new Vector3(x * (y > 0.14f ? 0.2f : 0.218f), y, 0), Quaternion.identity, new Vector3(1f, 1f, 1.25f));
+                    mb.Sub(1).Tube(new Vector3(0, -0.004f, 0), new Vector3(0, 0.001f, 0), rr * size + 0.002f, rr * size - 0.006f, 22, edge);
+                    mb.Pop();
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ THE COURIER: an airborne steel pot and a drop rig
+        static MB CourierHelmet(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), red = Lin(d.trim), shade = Mul(c, 0.72f), brass = Lin(BrassC), chrome = Lin(ChromeC), lea = Lin(LeatherC);
+            Vector3 o = new Vector3(0, 0.105f, -0.002f), r = new Vector3(0.126f, 0.122f, 0.138f);
+            // the pot: deep and round, a flared brim all the way round
+            mb.Sub(0).Sphere(o, r, 28, c, 0f, 0.53f);
+            mb.Sub(0).Push(o + Vector3.down * 0.011f, Quaternion.identity, new Vector3(1f, 1f, r.z / r.x));
+            mb.Sub(0).Lathe(Vector3.zero, Quaternion.identity, new List<Vector2> { new Vector2(r.x * 0.995f, 0.012f), new Vector2(r.x * 1.04f, -0.004f), new Vector2(r.x * 1.1f, -0.014f), new Vector2(r.x * 1.106f, -0.02f), new Vector2(r.x * 1.08f, -0.024f), new Vector2(r.x * 0.97f, -0.014f) }, 30, shade);
+            mb.Sub(2).Tube(new Vector3(0, 0.014f, 0), new Vector3(0, 0.04f, 0), r.x * 0.99f + 0.004f, r.x * 0.955f, 32, red);   // his red hat band
+            mb.Pop();
+            mb.Sub(2).Sphere(o + Vector3.down * 0.004f, r * 0.9f, 16, Webbing, 0f, 0.5f);   // liner
+            ChinStrap(mb, 1.03f);
+            foreach (float x in new[] { -1f, 1f }) mb.Sub(1).Cyl(new Vector3(x * 0.122f, 0.088f, 0.0f), new Vector3(x * 0.131f, 0.088f, 0.0f), 0.007f, 0.006f, 10, chrome);   // strap bales
+            // the airborne badge: a red diamond with silver wings
+            var ip = OnShell(o, r, 0f, 30f, 0.001f, out var iq);
+            mb.Sub(1).Push(ip, iq);
+            mb.Sub(1).Box(Vector3.zero, new Vector3(0.024f, 0.024f, 0.004f), red, 0.002f, 1, Quaternion.Euler(0, 0, 45f));
+            mb.Sub(1).Box(new Vector3(0, 0, 0.002f), new Vector3(0.01f, 0.01f, 0.003f), chrome, 0.001f, 1, Quaternion.Euler(0, 0, 45f));
+            foreach (float x in new[] { -1f, 1f })
+                for (int k = 0; k < 3; k++)
+                    mb.Sub(1).Box(new Vector3(x * (0.027f + k * 0.009f), 0.005f - k * 0.0045f, 0.0005f), new Vector3(0.024f - k * 0.004f, 0.0055f, 0.003f), chrome, 0.001f, 1, Quaternion.Euler(0, 0, x * (14f + k * 11f)));
+            mb.Pop();
+            // old flying goggles on the band: brass cups, amber glass, a leather bridge
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var gp = OnShell(o, r, s * 21f, 6f, 0.008f, out var gq);
+                mb.Sub(1).Push(gp, gq);
+                mb.Sub(2).Cyl(new Vector3(0, 0, -0.008f), new Vector3(0, 0, 0.002f), 0.023f, 0.022f, 18, lea);   // leather cup
+                mb.Sub(1).Cyl(new Vector3(0, 0, 0.002f), new Vector3(0, 0, 0.012f), 0.021f, 0.02f, 18, brass);
+                mb.Sub(1).Tube(new Vector3(0, 0, 0.011f), new Vector3(0, 0, 0.015f), 0.022f, 0.0165f, 18, brass);
+                mb.Sub(3).Cyl(new Vector3(0, 0, 0.0115f), new Vector3(0, 0, 0.013f), 0.0168f, 0.0168f, 18, Lin(new Color(0.75f, 0.5f, 0.15f)));
+                mb.Pop();
+            }
+            var bp = OnShell(o, r, 0f, 6f, 0.012f, out var bq);
+            mb.Sub(2).Box(bp, new Vector3(0.022f, 0.01f, 0.008f), lea, 0.003f, 1, bq);
+            // a red stripe down the back (his unit's mark)
+            var sp = OnShell(o, r, 180f, 32f, 0.001f, out var sq);
+            mb.Sub(1).Box(sp, new Vector3(0.012f, 0.055f, 0.002f), red, 0.001f, 1, sq);
+            return mb;
+        }
+
+        static MB CourierVest(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), c2 = Mul(c, 0.85f), red = Lin(d.trim), seam = Mul(c, 0.6f), stripe = Mul(c, 2.3f), web = Lin(new Color(0.11f, 0.11f, 0.11f)), lea = Lin(LeatherC), chrome = Lin(ChromeC);
+            float fz = BossCarrier(mb, c2, seam, 0.07f);
+            // the plates, front and back, pinstriped like his suit
+            mb.Sub(0).Box(new Vector3(0, 0.05f, fz + 0.004f), new Vector3(0.26f, 0.29f, 0.01f), c, 0.014f, 2);
+            mb.Sub(0).Box(new Vector3(0, 0.05f, -fz - 0.002f), new Vector3(0.26f, 0.29f, 0.01f), c, 0.014f, 2);
+            for (int i = 0; i < 11; i++)
+            {
+                float x = -0.115f + i * 0.023f;
+                mb.Sub(0).Box(new Vector3(x, 0.05f, fz + 0.0095f), new Vector3(0.0016f, 0.27f, 0.001f), stripe, 0f);
+                mb.Sub(0).Box(new Vector3(x, 0.05f, -fz - 0.0075f), new Vector3(0.0016f, 0.27f, 0.001f), stripe, 0f);
+            }
+            Pauldrons(mb, c, c2, red, 0.85f);
+            // the parachute harness: straps over each shoulder, down the front to a quick-release box, leg straps below it
+            foreach (float x in new[] { -1f, 1f })
+            {
+                Strap(mb, 2, new Vector3(x * 0.09f, 0.215f, fz + 0.012f), new Vector3(x * 0.03f, -0.01f, fz + 0.03f), 0.04f, 0.007f, Vector3.forward, web);
+                Strap(mb, 2, new Vector3(x * 0.09f, 0.222f, fz + 0.01f), new Vector3(x * 0.09f, 0.222f, -fz - 0.012f), 0.04f, 0.008f, Vector3.up, web);
+                Strap(mb, 2, new Vector3(x * 0.03f, -0.04f, fz + 0.03f), new Vector3(x * 0.075f, -0.2f, fz + 0.022f), 0.035f, 0.007f, Vector3.forward, web);
+                mb.Sub(1).Box(new Vector3(x * 0.072f, -0.185f, fz + 0.028f), new Vector3(0.045f, 0.02f, 0.008f), chrome, 0.003f);
+            }
+            mb.Sub(2).Box(new Vector3(0, 0.11f, fz + 0.025f), new Vector3(0.16f, 0.03f, 0.007f), web, 0.002f);   // chest strap
+            mb.Sub(1).Box(new Vector3(0, 0.11f, fz + 0.031f), new Vector3(0.04f, 0.036f, 0.008f), chrome, 0.003f);
+            Vector3 qr = new Vector3(0, -0.03f, fz + 0.03f);
+            mb.Sub(1).Cyl(qr, qr + Vector3.forward * 0.012f, 0.032f, 0.03f, 22, chrome);   // quick-release box
+            mb.Sub(1).Cyl(qr + Vector3.forward * 0.012f, qr + Vector3.forward * 0.016f, 0.018f, 0.016f, 18, red);
+            for (int i = 0; i < 4; i++) { var q = Quaternion.Euler(0, 0, i * 90f + 45f); mb.Sub(1).Box(qr + Vector3.forward * 0.014f + q * new Vector3(0.025f, 0, 0), new Vector3(0.008f, 0.004f, 0.003f), Black, 0f, 1, q); }
+            // the red ripcord handle on the left strap, its cable running up over the shoulder to the pack
+            Vector3 rc = new Vector3(-0.07f, 0.13f, fz + 0.032f);
+            mb.Sub(1).Box(rc, new Vector3(0.045f, 0.011f, 0.011f), red, 0.003f);
+            mb.Sub(1).Box(rc + new Vector3(0, -0.022f, 0), new Vector3(0.045f, 0.008f, 0.008f), red, 0.003f);
+            foreach (float x in new[] { -1f, 1f }) mb.Sub(1).Box(rc + new Vector3(x * 0.019f, -0.011f, 0), new Vector3(0.008f, 0.026f, 0.008f), red, 0.002f);
+            Chain(mb, 1, Curve(rc + new Vector3(-0.01f, 0.008f, -0.004f), new Vector3(-0.1f, 0.27f, 0.02f), new Vector3(-0.06f, 0.17f, -fz - 0.08f), 10), 0.0035f, chrome);
+            // a red carnation on the right strap, like the one in his lapel
+            Vector3 cn = new Vector3(0.074f, 0.155f, fz + 0.03f);
+            mb.Sub(2).Sphere(cn, new Vector3(0.011f, 0.011f, 0.009f), 10, red);
+            for (int i = 0; i < 7; i++) { float a = i / 7f * Mathf.PI * 2f; mb.Sub(2).Sphere(cn + new Vector3(Mathf.Cos(a), Mathf.Sin(a), -0.3f) * 0.009f, new Vector3(0.008f, 0.008f, 0.006f), 8, Mul(red, 1.2f)); }
+            mb.Sub(2).Capsule(cn + new Vector3(0, -0.01f, -0.003f), cn + new Vector3(0.006f, -0.032f, -0.005f), 0.0018f, 5, Lin(new Color(0.15f, 0.35f, 0.12f)));
+            // a leather drum pouch for his Thompson's 100-round drum, and two stick-mag pouches
+            Vector3 dp = new Vector3(-0.088f, -0.095f, fz + 0.012f);
+            mb.Sub(2).Cyl(dp, dp + Vector3.forward * 0.042f, 0.05f, 0.048f, 24, lea);
+            mb.Sub(2).Box(dp + new Vector3(0, 0.03f, 0.04f), new Vector3(0.08f, 0.04f, 0.008f), Mul(lea, 0.85f), 0.004f, 1, Quaternion.Euler(-12f, 0, 0));   // flap
+            mb.Sub(1).Box(dp + new Vector3(0, 0.012f, 0.046f), new Vector3(0.016f, 0.012f, 0.004f), Lin(BrassC), 0.001f);   // buckle
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 mp = new Vector3(0.06f + i * 0.045f, -0.095f, fz + 0.03f);
+                mb.Sub(2).Box(mp, new Vector3(0.036f, 0.1f, 0.03f), lea, 0.008f, 2);
+                mb.Sub(2).Box(mp + new Vector3(0, 0.045f, 0.004f), new Vector3(0.04f, 0.02f, 0.032f), Mul(lea, 0.85f), 0.006f, 1, Quaternion.Euler(-8f, 0, 0));
+                mb.Sub(1).Sphere(mp + new Vector3(0, 0.038f, 0.021f), Vector3.one * 0.004f, 6, Lin(BrassC));   // snap
+            }
+            // the parachute pack on his back, ripcord pins along it
+            mb.Sub(2).Box(new Vector3(0, 0.04f, -fz - 0.05f), new Vector3(0.25f, 0.27f, 0.075f), c2, 0.03f, 3);
+            mb.Sub(2).Box(new Vector3(0, 0.04f, -fz - 0.088f), new Vector3(0.2f, 0.22f, 0.006f), Mul(c2, 0.85f), 0.004f, 1);
+            for (int i = 0; i < 3; i++) mb.Sub(1).Cyl(new Vector3(-0.04f + i * 0.04f, 0.06f, -fz - 0.09f), new Vector3(-0.04f + i * 0.04f, 0.06f, -fz - 0.098f), 0.006f, 0.004f, 8, chrome);
+            mb.Sub(1).Box(new Vector3(0.08f, 0.15f, -fz - 0.09f), new Vector3(0.035f, 0.02f, 0.004f), red, 0.001f);   // tag
+            return mb;
+        }
+
+        // ------------------------------------------------------------------ DOCTOR KESSLER: a hazmat visor and lab armour
+        static MB KesslerHelmet(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), red = Lin(d.trim), shade = Mul(c, 0.84f), yel = Lin(new Color(0.95f, 0.75f, 0.1f)), chrome = Lin(ChromeC), white = Lin(new Color(0.95f, 0.95f, 0.93f));
+            Vector3 o = new Vector3(0, 0.105f, -0.002f), r = new Vector3(0.128f, 0.124f, 0.136f);
+            TierShell(mb, o, r, 0.56f, c, false);
+            // a sealed hood over the back and sides of the head and neck
+            Band(mb, 2, 72f, 288f, -0.045f, 0.095f, y => 0.116f + 0.012f * Mathf.Clamp01((0.095f - y) / 0.14f), 0.0f, 26, 6, shade);
+            // the face shield: a big visor wrapping round the front down to the chin, in a black rubber seal
+            System.Func<float, float> vr = y => Mathf.Sqrt(Mathf.Max(0f, 0.158f * 0.158f - (y - 0.075f) * (y - 0.075f))) - 0.003f;
+            Band(mb, 3, -72f, 72f, -0.02f, 0.158f, vr, -0.012f, 26, 10, Lin(new Color(0.5f, 0.75f, 0.8f)));
+            Band(mb, 2, -76f, 76f, 0.154f, 0.17f, y => vr(0.158f) + 0.004f, -0.012f, 26, 1, Rubber);
+            Band(mb, 2, -76f, 76f, -0.03f, -0.016f, y => vr(-0.02f) + 0.004f, -0.012f, 26, 1, Rubber);
+            foreach (float s in new[] { -1f, 1f }) Band(mb, 2, s < 0 ? -77f : 71f, s < 0 ? -71f : 77f, -0.03f, 0.17f, y => vr(y) + 0.004f, -0.012f, 2, 10, Rubber);
+            // respirator filters on the cheeks: white canisters with a hazard band and a black grille face
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 b0 = new Vector3(s * 0.118f, 0.012f, 0.098f), dir = new Vector3(s * 0.8f, -0.25f, 0.55f).normalized;
+                mb.Sub(2).Cyl(b0 - dir * 0.01f, b0 + dir * 0.012f, 0.015f, 0.017f, 14, Rubber);
+                mb.Sub(0).Cyl(b0 + dir * 0.012f, b0 + dir * 0.05f, 0.026f, 0.026f, 20, white);
+                mb.Sub(1).Cyl(b0 + dir * 0.024f, b0 + dir * 0.033f, 0.0268f, 0.0268f, 20, yel);
+                mb.Sub(1).Cyl(b0 + dir * 0.05f, b0 + dir * 0.054f, 0.023f, 0.021f, 20, Black);
+                mb.Sub(1).Tube(b0 + dir * 0.051f, b0 + dir * 0.055f, 0.0265f, 0.022f, 20, chrome);
+            }
+            // red crosses on the forehead and both sides, each on a white disc
+            foreach (float th in new[] { 0f, -88f, 88f })
+            {
+                var cp = OnShell(o, r, th, th == 0f ? 46f : 34f, 0.001f, out var cq);
+                mb.Sub(1).Push(cp, cq);
+                mb.Sub(1).Cyl(new Vector3(0, 0, -0.001f), new Vector3(0, 0, 0.0015f), 0.024f, 0.024f, 22, white);
+                mb.Sub(1).Box(new Vector3(0, 0, 0.002f), new Vector3(0.011f, 0.034f, 0.002f), red, 0.0008f);
+                mb.Sub(1).Box(new Vector3(0, 0, 0.002f), new Vector3(0.034f, 0.011f, 0.002f), red, 0.0008f);
+                mb.Pop();
+            }
+            // a surgeon's headlamp on top, pointing ahead
+            var lp = OnShell(o, r, 0f, 64f, 0.006f, out var lq);
+            Vector3 lf = new Vector3(0, -0.25f, 1f).normalized;
+            mb.Sub(1).Box(lp, new Vector3(0.03f, 0.012f, 0.03f), Dark, 0.003f, 1, lq);
+            mb.Sub(1).Cyl(lp + Vector3.up * 0.014f - lf * 0.012f, lp + Vector3.up * 0.014f + lf * 0.026f, 0.015f, 0.017f, 18, chrome);
+            mb.Sub(3).Cyl(lp + Vector3.up * 0.014f + lf * 0.026f, lp + Vector3.up * 0.014f + lf * 0.0275f, 0.0145f, 0.0145f, 18, Lin(new Color(0.95f, 0.95f, 0.85f)));
+            // a ribbed air hose from the left filter round to a connector at the back
+            var hose = Curve(new Vector3(-0.15f, -0.002f, 0.085f), new Vector3(-0.2f, -0.03f, -0.06f), new Vector3(-0.07f, 0.0f, -0.135f), 16);
+            for (int i = 0; i + 1 < hose.Count; i++) mb.Sub(2).Capsule(hose[i], hose[i + 1], i % 2 == 0 ? 0.0105f : 0.0125f, 8, i % 2 == 0 ? Rubber : Mul(Rubber, 1.5f));
+            mb.Sub(1).Cyl(new Vector3(-0.07f, 0.0f, -0.13f), new Vector3(-0.055f, 0.008f, -0.118f), 0.016f, 0.016f, 14, chrome);
+            return mb;
+        }
+
+        static MB KesslerVest(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), c2 = Mul(c, 0.86f), red = Lin(d.trim), seam = Mul(c, 0.62f), yel = Lin(new Color(0.95f, 0.75f, 0.1f)), white = Lin(new Color(0.95f, 0.95f, 0.93f)), chrome = Lin(ChromeC);
+            float fz = BossCarrier(mb, c2, seam, 0.068f);
+            // a smooth chest plate and a segmented belly, like body armour from a lab
+            mb.Sub(0).Box(new Vector3(0, 0.1f, fz + 0.01f), new Vector3(0.28f, 0.2f, 0.026f), c, 0.025f, 3);
+            for (int k = 0; k < 3; k++) mb.Sub(0).Box(new Vector3(0, -0.035f - k * 0.04f, fz + 0.008f - k * 0.004f), new Vector3(0.25f - k * 0.025f, 0.036f, 0.022f), k % 2 == 0 ? c2 : c, 0.012f, 2);
+            mb.Sub(0).Box(new Vector3(0, 0.05f, -fz - 0.01f), new Vector3(0.28f, 0.3f, 0.022f), c, 0.025f, 3);
+            Pauldrons(mb, c, c2, red, 0.9f);
+            mb.Sub(0).Tube(new Vector3(0, 0.2f, -0.012f), new Vector3(0, 0.232f, -0.012f), 0.125f, 0.09f, 24, c2);   // collar
+            mb.Sub(1).Tube(new Vector3(0, 0.231f, -0.012f), new Vector3(0, 0.236f, -0.012f), 0.127f, 0.1f, 24, red);
+            // the red cross on a white disc
+            Vector3 cc = new Vector3(-0.07f, 0.12f, fz + 0.023f);
+            mb.Sub(1).Cyl(cc, cc + Vector3.forward * 0.003f, 0.036f, 0.036f, 26, white);
+            mb.Sub(1).Box(cc + new Vector3(0, 0, 0.004f), new Vector3(0.016f, 0.05f, 0.003f), red, 0.001f);
+            mb.Sub(1).Box(cc + new Vector3(0, 0, 0.004f), new Vector3(0.05f, 0.016f, 0.003f), red, 0.001f);
+            // a name badge on a clip, like his lab coat's
+            mb.Sub(1).Box(new Vector3(0.075f, 0.13f, fz + 0.025f), new Vector3(0.06f, 0.035f, 0.003f), white, 0.001f);
+            mb.Sub(1).Box(new Vector3(0.075f, 0.141f, fz + 0.027f), new Vector3(0.06f, 0.008f, 0.002f), red, 0f);
+            mb.Sub(1).Box(new Vector3(0.075f, 0.15f, fz + 0.026f), new Vector3(0.012f, 0.012f, 0.003f), chrome, 0.001f);
+            // hazard tape along the bottom of the chest plate
+            mb.Sub(1).Box(new Vector3(0, 0.006f, fz + 0.0235f), new Vector3(0.26f, 0.016f, 0.002f), yel, 0f);
+            for (int i = 0; i < 12; i++) mb.Sub(1).Box(new Vector3(-0.118f + i * 0.0215f, 0.006f, fz + 0.025f), new Vector3(0.006f, 0.014f, 0.002f), Black, 0f, 1, Quaternion.Euler(0, 0, 35f));
+            // a band of syringes across the belly
+            Color[] liquid = { Lin(new Color(0.3f, 0.95f, 0.4f)), Lin(new Color(0.95f, 0.2f, 0.15f)), Lin(new Color(0.25f, 0.6f, 1f)) };
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 b = new Vector3(-0.09f + i * 0.036f, -0.075f, fz + 0.036f);
+                mb.Sub(1).Cyl(b + new Vector3(0, -0.032f, 0), b + new Vector3(0, 0.022f, 0), 0.0065f, 0.0065f, 10, liquid[i % 3]);
+                mb.Sub(1).Cyl(b + new Vector3(0, 0.022f, 0), b + new Vector3(0, 0.027f, 0), 0.0085f, 0.0085f, 10, white);
+                mb.Sub(1).Cyl(b + new Vector3(0, 0.027f, 0), b + new Vector3(0, 0.046f, 0), 0.0022f, 0.0022f, 6, white);
+                mb.Sub(1).Cyl(b + new Vector3(0, 0.046f, 0), b + new Vector3(0, 0.05f, 0), 0.0068f, 0.0068f, 10, white);
+                mb.Sub(1).Cyl(b + new Vector3(0, -0.032f, 0), b + new Vector3(0, -0.05f, 0), 0.0012f, 0.0006f, 5, Steel);
+            }
+            mb.Sub(2).Box(new Vector3(0, -0.075f, fz + 0.043f), new Vector3(0.23f, 0.022f, 0.004f), Lin(new Color(0.3f, 0.3f, 0.32f)), 0.001f);   // the elastic band
+            // a white medic pouch with a red cross on the right hip
+            mb.Sub(2).Box(new Vector3(0.195f, -0.03f, 0.03f), new Vector3(0.035f, 0.1f, 0.07f), c, 0.01f, 2);
+            mb.Sub(1).Box(new Vector3(0.214f, -0.02f, 0.03f), new Vector3(0.002f, 0.03f, 0.009f), red, 0f);
+            mb.Sub(1).Box(new Vector3(0.214f, -0.02f, 0.03f), new Vector3(0.002f, 0.009f, 0.03f), red, 0f);
+            // an air tank on his back, a hose from it over the right shoulder
+            Vector3 tb = new Vector3(0.06f, -0.09f, -fz - 0.055f);
+            mb.Sub(0).Capsule(tb, tb + Vector3.up * 0.24f, 0.034f, 16, white);
+            mb.Sub(1).Cyl(tb + Vector3.up * 0.26f, tb + Vector3.up * 0.285f, 0.012f, 0.012f, 12, chrome);
+            mb.Sub(1).Cyl(tb + Vector3.up * 0.285f, tb + Vector3.up * 0.295f, 0.016f, 0.016f, 12, red);
+            foreach (float y in new[] { 0.04f, 0.18f }) mb.Sub(2).Tube(tb + Vector3.up * (y - 0.008f), tb + Vector3.up * (y + 0.008f), 0.036f, 0.03f, 16, Lin(new Color(0.3f, 0.3f, 0.32f)));
+            var hose = Curve(tb + Vector3.up * 0.28f + Vector3.right * 0.01f, new Vector3(0.13f, 0.3f, 0.0f), new Vector3(0.085f, 0.16f, fz + 0.03f), 16);
+            for (int i = 0; i + 1 < hose.Count; i++) mb.Sub(2).Capsule(hose[i], hose[i + 1], i % 2 == 0 ? 0.008f : 0.0095f, 8, i % 2 == 0 ? Rubber : Mul(Rubber, 1.5f));
+            return mb;
+        }
+
+        // ------------------------------------------------------------------ THE HARBORMASTER: a brass diving helmet and deck armour
+        static MB HarborHelmet(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), brass = Lin(d.trim), shade = Mul(c, 0.7f), glass = Lin(new Color(0.45f, 0.65f, 0.7f));
+            Vector3 o = new Vector3(0, 0.09f, 0.004f), r = new Vector3(0.15f, 0.155f, 0.155f);
+            // the bonnet: one big round shell over the whole head, with a bit of rust on it
+            mb.Sub(0).Sphere(o, r, 30, c, 0f, 0.72f);
+            var rnd = new System.Random(11);
+            for (int i = 0; i < 26; i++)
+            {
+                float th = (float)rnd.NextDouble() * 360f, el = -25f + (float)rnd.NextDouble() * 95f;
+                if (Mathf.Abs(Mathf.DeltaAngle(th, 0f)) < 40f && el < 35f) continue;   // keep the faceplate clean
+                var p = OnShell(o, r, th, el, 0.0005f, out var q);
+                float w = 0.012f + (float)rnd.NextDouble() * 0.02f;
+                mb.Sub(0).Push(p, q * Quaternion.Euler(0, 0, (float)rnd.NextDouble() * 180f));
+                mb.Sub(0).Sphere(Vector3.zero, new Vector3(w, w * 0.6f, 0.0008f), 10, i % 3 == 0 ? Mul(c, 1.25f) : Mul(c, 0.62f));
+                mb.Pop();
+            }
+            // brass bands round it and a lifting eye on top
+            foreach (float el in new[] { -16f, 22f })
+            {
+                float y = o.y + Mathf.Sin(el * Mathf.Deg2Rad) * r.y, rr = r.x * Mathf.Cos(el * Mathf.Deg2Rad);
+                mb.Sub(1).Push(new Vector3(0, y, o.z), Quaternion.identity, new Vector3(1f, 1f, r.z / r.x));
+                mb.Sub(1).Tube(new Vector3(0, -0.006f, 0), new Vector3(0, 0.006f, 0), rr + 0.004f, rr - 0.004f, 34, brass);
+                mb.Pop();
+            }
+            mb.Sub(1).Tube(new Vector3(-0.004f, o.y + r.y + 0.018f, o.z), new Vector3(0.004f, o.y + r.y + 0.018f, o.z), 0.02f, 0.012f, 16, brass);   // ring: axis along x
+            mb.Sub(1).Cyl(new Vector3(0, o.y + r.y - 0.004f, o.z), new Vector3(0, o.y + r.y + 0.006f, o.z), 0.014f, 0.012f, 12, brass);
+            // the collar it bolts to, flaring out over the shoulders, wing nuts all round
+            mb.Sub(1).Push(new Vector3(0, 0, o.z), Quaternion.identity);
+            mb.Sub(1).Lathe(Vector3.zero, Quaternion.identity, new List<Vector2> { new Vector2(0.112f, -0.002f), new Vector2(0.125f, -0.018f), new Vector2(0.158f, -0.034f), new Vector2(0.172f, -0.044f), new Vector2(0.168f, -0.052f), new Vector2(0.11f, -0.042f) }, 32, brass);
+            for (int i = 0; i < 12; i++) { float a = i / 12f * Mathf.PI * 2f; mb.Sub(1).Sphere(new Vector3(Mathf.Sin(a) * 0.15f, -0.03f, Mathf.Cos(a) * 0.15f), new Vector3(0.008f, 0.006f, 0.008f), 8, Mul(brass, 0.85f)); }
+            mb.Pop();
+            // the windows: a big round faceplate with a cross grille, two side windows with bars, a small one on top
+            void Port(float th, float el, float rad, int bars)
+            {
+                var p = OnShell(o, r, th, el, -0.004f, out var q);
+                mb.Push(p, q);
+                mb.Sub(1).Tube(Vector3.zero, new Vector3(0, 0, 0.022f), rad + 0.012f, rad, 26, brass);
+                mb.Sub(1).Tube(new Vector3(0, 0, 0.018f), new Vector3(0, 0, 0.027f), rad + 0.017f, rad + 0.003f, 26, Mul(brass, 0.9f));
+                mb.Sub(3).Cyl(new Vector3(0, 0, 0.008f), new Vector3(0, 0, 0.0095f), rad, rad, 26, glass);
+                for (int k = 0; k < 8; k++) { float a = k / 8f * Mathf.PI * 2f; mb.Sub(1).Sphere(new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * (rad + 0.01f) + new Vector3(0, 0, 0.028f), Vector3.one * 0.0035f, 6, Mul(brass, 0.8f)); }
+                if (bars == 1) { mb.Sub(1).Cyl(new Vector3(-rad, 0, 0.021f), new Vector3(rad, 0, 0.021f), 0.0032f, 0.0032f, 8, brass); mb.Sub(1).Cyl(new Vector3(0, -rad, 0.021f), new Vector3(0, rad, 0.021f), 0.0032f, 0.0032f, 8, brass); }
+                if (bars == 3) for (int k = -1; k <= 1; k++) { float x = k * rad * 0.5f, h = Mathf.Sqrt(rad * rad - x * x); mb.Sub(1).Cyl(new Vector3(x, -h, 0.021f), new Vector3(x, h, 0.021f), 0.003f, 0.003f, 8, brass); }
+                mb.Pop();
+            }
+            Port(0f, -3f, 0.052f, 1);
+            Port(-88f, -2f, 0.036f, 3);
+            Port(88f, -2f, 0.036f, 3);
+            Port(0f, 50f, 0.024f, 0);
+            // the air inlet gooseneck at the back and the exhaust valve on the right
+            var ap = OnShell(o, r, 200f, 28f, 0f, out var aq);
+            var neck = Curve(ap, ap + aq * new Vector3(0, 0.0f, 0.05f), ap + aq * new Vector3(0, 0.05f, 0.04f), 8);
+            Chain(mb, 1, neck, 0.012f, brass, 12);
+            mb.Sub(1).Cyl(neck[neck.Count - 1], neck[neck.Count - 1] + aq * new Vector3(0, 0.014f, 0.008f), 0.016f, 0.016f, 14, Mul(brass, 0.85f));
+            var vp = OnShell(o, r, 62f, 2f, 0f, out var vq);
+            mb.Sub(1).Push(vp, vq);
+            mb.Sub(1).Cyl(Vector3.zero, new Vector3(0, 0, 0.03f), 0.016f, 0.014f, 14, brass);
+            mb.Sub(1).Cyl(new Vector3(0, 0, 0.03f), new Vector3(0, 0, 0.036f), 0.022f, 0.022f, 16, Mul(brass, 0.85f));
+            for (int k = 0; k < 4; k++) mb.Sub(1).Box(new Vector3(0, 0, 0.04f), new Vector3(0.006f, 0.034f, 0.006f), brass, 0.001f, 1, Quaternion.Euler(0, 0, k * 45f));
+            mb.Pop();
+            return mb;
+        }
+
+        static MB HarborVest(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), c2 = Mul(c, 0.82f), dark = Lin(d.trim), seam = Mul(c, 0.6f), refl = Lin(new Color(0.95f, 0.88f, 0.2f)), silver = Lin(new Color(0.78f, 0.79f, 0.78f));
+            Color brass = Lin(BrassC), rope = Lin(new Color(0.66f, 0.55f, 0.36f)), life = Lin(new Color(0.95f, 0.38f, 0.08f));
+            float fz = BossCarrier(mb, c2, seam, 0.072f);
+            // heavy plates front and back, with the hi-vis bands of his foul-weather coat (yellow, silver, yellow)
+            mb.Sub(0).Box(new Vector3(0, 0.055f, fz + 0.012f), new Vector3(0.3f, 0.3f, 0.03f), c, 0.025f, 3);
+            mb.Sub(0).Box(new Vector3(0, 0.05f, -fz - 0.012f), new Vector3(0.3f, 0.3f, 0.03f), c, 0.025f, 3);
+            foreach (float y in new[] { 0.14f, -0.05f })
+                foreach (float zz in new[] { fz + 0.0275f, -fz - 0.0275f })
+                {
+                    mb.Sub(2).Box(new Vector3(0, y, zz), new Vector3(0.302f, 0.026f, 0.003f), silver, 0.001f);
+                    mb.Sub(2).Box(new Vector3(0, y + 0.018f, zz), new Vector3(0.302f, 0.01f, 0.003f), refl, 0.001f);
+                    mb.Sub(2).Box(new Vector3(0, y - 0.018f, zz), new Vector3(0.302f, 0.01f, 0.003f), refl, 0.001f);
+                }
+            // a brass anchor on the chest
+            Vector3 ac = new Vector3(0, 0.05f, fz + 0.03f);
+            mb.Sub(1).Box(ac, new Vector3(0.007f, 0.07f, 0.004f), brass, 0.001f);
+            mb.Sub(1).Box(ac + new Vector3(0, 0.022f, 0), new Vector3(0.04f, 0.006f, 0.004f), brass, 0.001f);
+            mb.Sub(1).Tube(ac + new Vector3(0, 0.041f, -0.002f), ac + new Vector3(0, 0.041f, 0.002f), 0.008f, 0.005f, 12, brass);
+            var arc = new List<Vector3>();
+            for (int i = 0; i <= 10; i++) { float a = Mathf.Lerp(-72f, 72f, i / 10f) * Mathf.Deg2Rad; arc.Add(ac + new Vector3(Mathf.Sin(a) * 0.028f, -0.008f - Mathf.Cos(a) * 0.028f, 0)); }
+            Chain(mb, 1, arc, 0.0035f, brass);
+            foreach (int e in new[] { 0, 10 }) mb.Sub(1).Box(arc[e] + new Vector3(0, 0.004f, 0), new Vector3(0.011f, 0.011f, 0.004f), brass, 0.001f, 1, Quaternion.Euler(0, 0, 45f));
+            // big layered shoulder guards edged in black, and an inflatable life collar round the neck
+            Pauldrons(mb, c, c2, dark, 1.05f);
+            var ring = new List<Vector3>();
+            for (int i = 0; i <= 22; i++) { float a = i / 22f * Mathf.PI * 2f; ring.Add(new Vector3(Mathf.Sin(a) * 0.12f, 0.232f + Mathf.Cos(a) * 0.012f, -0.015f + Mathf.Cos(a) * 0.11f)); }
+            Chain(mb, 2, ring, 0.03f, life, 12);
+            mb.Sub(2).Box(new Vector3(0, 0.25f, 0.105f), new Vector3(0.06f, 0.014f, 0.006f), silver, 0.001f, 1, Quaternion.Euler(-20f, 0, 0));
+            mb.Sub(1).Capsule(new Vector3(0.05f, 0.215f, 0.11f), new Vector3(0.055f, 0.175f, fz + 0.035f), 0.0015f, 5, Black);   // whistle lanyard
+            mb.Sub(1).Capsule(new Vector3(0.055f, 0.172f, fz + 0.036f), new Vector3(0.055f, 0.15f, fz + 0.036f), 0.005f, 8, Lin(ChromeC));   // whistle
+            // a coil of rope on the right hip and a red flare on the left
+            for (int k = 0; k < 3; k++)
+            {
+                var coil = new List<Vector3>();
+                for (int i = 0; i <= 18; i++) { float a = i / 18f * Mathf.PI * 2f; coil.Add(new Vector3(0.19f + k * 0.009f, -0.06f + Mathf.Sin(a) * 0.05f, 0.03f + Mathf.Cos(a) * 0.05f)); }
+                Chain(mb, 2, coil, 0.0065f, k % 2 == 0 ? rope : Mul(rope, 0.85f));
+            }
+            foreach (float yy in new[] { -0.02f, -0.1f }) mb.Sub(2).Box(new Vector3(0.2f, yy, 0.03f), new Vector3(0.04f, 0.012f, 0.03f), Mul(rope, 0.7f), 0.004f);
+            mb.Sub(0).Cyl(new Vector3(-0.19f, -0.1f, 0.03f), new Vector3(-0.19f, 0.01f, 0.03f), 0.018f, 0.018f, 14, Lin(new Color(0.8f, 0.1f, 0.08f)));
+            mb.Sub(1).Cyl(new Vector3(-0.19f, 0.01f, 0.03f), new Vector3(-0.19f, 0.03f, 0.03f), 0.02f, 0.016f, 14, Black);
+            // a belt with a brass buckle along the bottom
+            mb.Sub(2).Box(new Vector3(0, -0.125f, fz + 0.006f), new Vector3(0.3f, 0.03f, 0.012f), dark, 0.003f);
+            mb.Sub(1).Box(new Vector3(0, -0.125f, fz + 0.014f), new Vector3(0.045f, 0.036f, 0.006f), brass, 0.003f);
+            return mb;
+        }
+
+        // ------------------------------------------------------------------ THE WARDEN: ghillie-covered ranger gear
+        static MB WardenHelmet(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), t = Lin(d.trim), net = Lin(new Color(0.16f, 0.17f, 0.12f));
+            Vector3 o = new Vector3(0, 0.105f, -0.002f), r = new Vector3(0.122f, 0.118f, 0.132f);
+            TierShell(mb, o, r, 0.52f, c, true);
+            ChinStrap(mb, 1f);
+            Ears(mb, 1f, true);
+            Rails(mb, o, 1f, 0.03f, Dark);
+            // a scrim net over the shell: rings and lines a little off the surface
+            foreach (float el in new[] { 15f, 38f, 60f })
+            {
+                var ringPts = new List<Vector3>();
+                for (int i = 0; i <= 24; i++) ringPts.Add(OnShell(o, r, i * 15f, el, 0.004f, out _));
+                Chain(mb, 2, ringPts, 0.0016f, net, 4);
+            }
+            for (int k = 0; k < 10; k++)
+            {
+                var line = new List<Vector3>();
+                for (int i = 0; i <= 6; i++) line.Add(OnShell(o, r, k * 36f, 5f + i * 13f, 0.004f, out _));
+                Chain(mb, 2, line, 0.0016f, net, 4);
+            }
+            // leaves and grass tucked into it, and burlap strips hanging off the back
+            var rnd = new System.Random(5);
+            Color[] leaf = { Lin(new Color(0.24f, 0.32f, 0.14f)), Lin(new Color(0.33f, 0.38f, 0.17f)), Lin(new Color(0.42f, 0.33f, 0.18f)), Lin(new Color(0.17f, 0.24f, 0.11f)) };
+            for (int i = 0; i < 120; i++)
+            {
+                float th = (float)rnd.NextDouble() * 360f, el = 6f + (float)rnd.NextDouble() * 80f;
+                if (Mathf.Abs(Mathf.DeltaAngle(th, 0f)) < 28f && el < 26f) continue;   // the brow stays clear so he can see
+                var p = OnShell(o, r, th, el, 0.003f, out var q);
+                Leaf(mb, p, q, 0.034f + (float)rnd.NextDouble() * 0.03f, 35f + (float)rnd.NextDouble() * 35f, (float)rnd.NextDouble() * 360f, leaf[i % 4]);
+            }
+            Color[] burlap = { Lin(new Color(0.5f, 0.42f, 0.28f)), Lin(new Color(0.36f, 0.3f, 0.2f)), Lin(new Color(0.3f, 0.34f, 0.2f)) };
+            for (int i = 0; i < 14; i++)
+            {
+                float th = 125f + i * 8.5f + (float)rnd.NextDouble() * 4f;
+                var top = OnShell(o, r, th, 2f + (float)rnd.NextDouble() * 10f, 0.004f, out var q);
+                Vector3 outv = q * Vector3.forward, end = top + Vector3.down * (0.06f + (float)rnd.NextDouble() * 0.06f) + outv * 0.012f + Vector3.right * ((float)rnd.NextDouble() - 0.5f) * 0.02f;
+                Chain(mb, 2, Curve(top, (top + end) * 0.5f + outv * 0.01f, end, 3), 0.0028f, burlap[i % 3], 5);
+            }
+            // a flip-down monocular on the left rail
+            mb.Sub(1).Box(new Vector3(-0.13f, 0.11f, 0.05f), new Vector3(0.012f, 0.02f, 0.04f), Dark, 0.003f);
+            mb.Sub(1).Cyl(new Vector3(-0.138f, 0.092f, 0.04f), new Vector3(-0.138f, 0.092f, 0.12f), 0.012f, 0.013f, 14, Black);
+            mb.Sub(3).Cyl(new Vector3(-0.138f, 0.092f, 0.12f), new Vector3(-0.138f, 0.092f, 0.1215f), 0.011f, 0.011f, 14, Lin(new Color(0.2f, 0.55f, 0.3f)));
+            return mb;
+        }
+
+        static MB WardenVest(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), c2 = Mul(c, 0.82f), t = Lin(d.trim), seam = Mul(c, 0.6f), lea = Lin(LeatherC), brass = Lin(BrassC), copper = Lin(new Color(0.72f, 0.42f, 0.22f));
+            float fz = BossCarrier(mb, c2, seam, 0.06f);
+            mb.Sub(0).Box(new Vector3(0, 0.05f, fz + 0.003f), new Vector3(0.25f, 0.28f, 0.008f), c2, 0.012f, 2);
+            mb.Sub(0).Box(new Vector3(0, 0.05f, -fz - 0.001f), new Vector3(0.25f, 0.28f, 0.008f), c2, 0.012f, 2);
+            for (int row = 0; row < 3; row++) for (int k = 0; k < 6; k++) mb.Sub(1).Box(new Vector3(-0.088f + k * 0.035f, -0.02f + row * 0.03f, fz + 0.0075f), new Vector3(0.022f, 0.005f, 0.002f), Black, 0f);
+            // two mag pouches low on the left (a marksman doesn't carry many)
+            for (int i = 0; i < 2; i++)
+            {
+                float x = -0.1f + i * 0.05f;
+                mb.Sub(2).Box(new Vector3(x, -0.08f, fz + 0.02f), new Vector3(0.042f, 0.1f, 0.032f), c2, 0.01f, 2);
+                mb.Sub(2).Box(new Vector3(x, -0.03f, fz + 0.022f), new Vector3(0.046f, 0.018f, 0.036f), Mul(c2, 0.9f), 0.006f, 1, Quaternion.Euler(-8f, 0, 0));
+            }
+            // a leather bandolier over the left shoulder to the right hip with ten .338 rounds in its loops
+            Vector3 a = new Vector3(-0.1f, 0.205f, fz + 0.02f), b = new Vector3(0.14f, -0.125f, fz + 0.02f);
+            Strap(mb, 2, a, b, 0.045f, 0.008f, Vector3.forward, lea);
+            Vector3 dir = (b - a).normalized, perp = Vector3.Cross(Vector3.forward, dir).normalized;
+            float len = (b - a).magnitude;
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 p = a + dir * (len * (0.14f + i * 0.075f)) + Vector3.forward * 0.009f;
+                mb.Sub(1).Cyl(p - perp * 0.016f, p + perp * 0.018f, 0.0055f, 0.0055f, 10, brass);
+                mb.Sub(1).Cyl(p + perp * 0.018f, p + perp * 0.025f, 0.0055f, 0.0034f, 10, brass);
+                mb.Sub(1).Cyl(p + perp * 0.025f, p + perp * 0.038f, 0.0034f, 0.0008f, 10, copper);
+                mb.Sub(2).Box(p - perp * 0.002f + Vector3.forward * 0.001f, new Vector3(0.007f, 0.016f, 0.004f), Mul(lea, 0.8f), 0.001f, 1, Quaternion.LookRotation(Vector3.forward, dir));   // the loop
+            }
+            // a canteen on the right hip, a brass compass on a cord on the left chest
+            mb.Sub(2).Cyl(new Vector3(0.195f, -0.115f, 0.02f), new Vector3(0.195f, 0.0f, 0.02f), 0.034f, 0.034f, 18, Mul(c2, 0.9f));
+            mb.Sub(1).Cyl(new Vector3(0.195f, 0.0f, 0.02f), new Vector3(0.195f, 0.018f, 0.02f), 0.012f, 0.012f, 12, Black);
+            mb.Sub(2).Box(new Vector3(0.23f, -0.06f, 0.02f), new Vector3(0.002f, 0.08f, 0.02f), Mul(c2, 0.7f), 0f);
+            Vector3 cp = new Vector3(-0.055f, 0.13f, fz + 0.012f);
+            mb.Sub(1).Cyl(cp, cp + Vector3.forward * 0.008f, 0.018f, 0.018f, 18, brass);
+            mb.Sub(3).Cyl(cp + Vector3.forward * 0.008f, cp + Vector3.forward * 0.009f, 0.015f, 0.015f, 18, Lin(new Color(0.9f, 0.9f, 0.85f)));
+            Chain(mb, 2, Curve(cp + Vector3.up * 0.018f, new Vector3(-0.07f, 0.19f, fz + 0.01f), new Vector3(-0.1f, 0.2f, fz + 0.005f), 5), 0.0016f, Black, 4);
+            // ghillie: leaves and grass on the shoulders, burlap strips hanging from the bottom edge
+            var rnd = new System.Random(9);
+            Color[] leaf = { Lin(new Color(0.24f, 0.32f, 0.14f)), Lin(new Color(0.33f, 0.38f, 0.17f)), Lin(new Color(0.42f, 0.33f, 0.18f)), Lin(new Color(0.17f, 0.24f, 0.11f)) };
+            foreach (float x in new[] { -1f, 1f })
+                for (int i = 0; i < 26; i++)
+                {
+                    var p = new Vector3(x * (0.075f + (float)rnd.NextDouble() * 0.055f), 0.208f, -0.12f + (float)rnd.NextDouble() * 0.24f);
+                    Leaf(mb, p, Quaternion.LookRotation(Vector3.up, Vector3.forward), 0.034f + (float)rnd.NextDouble() * 0.03f, 45f + (float)rnd.NextDouble() * 35f, (float)rnd.NextDouble() * 360f, leaf[i % 4]);
+                }
+            // and a few along the top edge of the front and back panels
+            for (int i = 0; i < 16; i++)
+            {
+                bool front = i % 2 == 0; float x = -0.13f + (i / 2) * 0.037f;
+                Leaf(mb, new Vector3(x, 0.198f, front ? fz : -fz), Quaternion.LookRotation(front ? Vector3.forward : Vector3.back, Vector3.up), 0.03f + (float)rnd.NextDouble() * 0.025f, 20f + (float)rnd.NextDouble() * 30f, -30f + (float)rnd.NextDouble() * 60f, leaf[i % 4]);
+            }
+            Color[] burlap = { Lin(new Color(0.5f, 0.42f, 0.28f)), Lin(new Color(0.36f, 0.3f, 0.2f)), Lin(new Color(0.3f, 0.34f, 0.2f)) };
+            for (int i = 0; i < 24; i++)
+            {
+                bool front = i < 12; float x = -0.13f + (i % 12) * 0.0236f;
+                Vector3 top = new Vector3(x, -0.115f, front ? fz + 0.002f : -fz - 0.002f), end = top + new Vector3(((float)rnd.NextDouble() - 0.5f) * 0.02f, -(0.05f + (float)rnd.NextDouble() * 0.05f), front ? 0.008f : -0.008f);
+                Chain(mb, 2, Curve(top, (top + end) * 0.5f + Vector3.forward * (front ? 0.006f : -0.006f), end, 3), 0.0028f, burlap[i % 3], 5);
+            }
+            return mb;
+        }
+
+        // ------------------------------------------------------------------ THE BANKER: gilded, engraved and set with an emerald
+        /// <summary>A gold scroll (engraving) as a spiral of small capsules, drawn by 'at' from (u, v) offsets.</summary>
+        static void Scroll(MB mb, System.Func<float, float, Vector3> at, float size, float turns, bool flip, Color col)
+        {
+            var pts = new List<Vector3>();
+            int n = 26;
+            for (int i = 0; i <= n; i++)
+            {
+                float t = i / (float)n, a = t * turns * Mathf.PI * 2f, rr = size * (0.15f + 0.85f * t);
+                pts.Add(at(Mathf.Cos(a) * rr * (flip ? -1f : 1f), Mathf.Sin(a) * rr));
+            }
+            Chain(mb, 1, pts, 0.0016f, col, 4);
+        }
+
+        static MB BankerHelmet(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color c = Lin(d.color), gold = Lin(d.trim), em = Lin(new Color(0.1f, 0.72f, 0.38f));
+            Vector3 o = new Vector3(0, 0.105f, -0.002f), r = new Vector3(0.122f, 0.118f, 0.132f);
+            TierShell(mb, o, r, 0.47f, c, true);
+            ChinStrap(mb, 1f);
+            Ears(mb, 1f, true);
+            Rails(mb, o, 1f, 0.03f, gold);
+            Shroud(mb, 1f, gold);
+            foreach (float x in new[] { -1f, 1f }) mb.Sub(1).Cyl(new Vector3(x * 0.144f, 0.07f, 0.0f), new Vector3(x * 0.148f, 0.07f, 0.0f), 0.021f, 0.019f, 16, gold);   // gold ear caps
+            // a gold line round the rim and gold scrollwork engraved on both sides and the back
+            float rimY = o.y + Mathf.Cos(0.47f * Mathf.PI) * r.y, rimR = r.x * Mathf.Sin(0.47f * Mathf.PI);
+            mb.Sub(1).Push(new Vector3(0, rimY + 0.008f, o.z), Quaternion.identity, new Vector3(1f, 1f, r.z / r.x));
+            mb.Sub(1).Tube(new Vector3(0, -0.002f, 0), new Vector3(0, 0.002f, 0), rimR + 0.0025f, rimR - 0.001f, 32, gold);
+            mb.Pop();
+            // on each side: a big scroll with a vine running back from it, curling at its end
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Scroll(mb, (u, v) => OnShell(o, r, s * 68f + u, 40f + v, 0.0012f, out _), 10f, 1.6f, s > 0, gold);
+                var vine = new List<Vector3>();
+                for (int i = 0; i <= 14; i++) { float t = i / 14f; vine.Add(OnShell(o, r, s * Mathf.Lerp(72f, 128f, t), 30f - 6f * Mathf.Sin(t * Mathf.PI), 0.0012f, out _)); }
+                Chain(mb, 1, vine, 0.0016f, gold, 4);
+                Scroll(mb, (u, v) => OnShell(o, r, s * 132f + u, 30f + v, 0.0012f, out _), 5f, 1.3f, s < 0, gold);
+            }
+            // round the back: a wavy vine border with small curls above and below it
+            var border = new List<Vector3>();
+            for (int i = 0; i <= 40; i++) { float t = i / 40f; border.Add(OnShell(o, r, Mathf.Lerp(140f, 220f, t), 20f + 3f * Mathf.Sin(t * Mathf.PI * 6f), 0.0012f, out _)); }
+            Chain(mb, 1, border, 0.0016f, gold, 4);
+            for (int k = 0; k < 6; k++)
+            {
+                float th = Mathf.Lerp(140f, 220f, (k + 0.25f) / 6f), up = k % 2 == 0 ? 1f : -1f;
+                Scroll(mb, (u, v) => OnShell(o, r, th + u, 20f + up * 7f + v, 0.0012f, out _), 3.2f, 1.2f, k % 2 == 0, gold);
+            }
+            // a gold-mirrored visor, flipped up on the brow, on hinges
+            System.Func<float, float> shellR = y => r.x * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow((y - o.y) / r.y, 2f)));
+            Band(mb, 1, -60f, 60f, 0.158f, 0.206f, y => shellR(y) + 0.01f, 0.0f, 22, 5, gold);
+            Band(mb, 1, -62f, 62f, 0.154f, 0.16f, y => shellR(y) + 0.012f, 0.0f, 22, 1, Mul(gold, 0.7f));
+            foreach (float x in new[] { -1f, 1f })
+            {
+                mb.Sub(1).Cyl(new Vector3(x * 0.112f, 0.155f, 0.05f), new Vector3(x * 0.126f, 0.155f, 0.05f), 0.012f, 0.011f, 14, gold);
+                mb.Sub(1).Cyl(new Vector3(x * 0.125f, 0.155f, 0.05f), new Vector3(x * 0.129f, 0.155f, 0.05f), 0.005f, 0.005f, 8, Steel);
+            }
+            // the crest on the visor: a gold medallion set with an emerald
+            var mp = OnShell(o, r, 0f, 39f, 0.014f, out var mq);
+            mb.Sub(1).Push(mp, mq);
+            mb.Sub(1).Cyl(new Vector3(0, 0, -0.002f), new Vector3(0, 0, 0.004f), 0.017f, 0.016f, 20, gold);
+            mb.Sub(1).Tube(new Vector3(0, 0, 0.003f), new Vector3(0, 0, 0.006f), 0.017f, 0.012f, 20, Mul(gold, 0.8f));
+            mb.Sub(1).Sphere(new Vector3(0, 0, 0.006f), new Vector3(0.0105f, 0.0105f, 0.007f), 6, em);
+            mb.Pop();
+            return mb;
+        }
+
+        static MB BankerVest(ArmorDef d)
+        {
+            var mb = new MB(4);
+            Color gold = Lin(d.color), g2 = Mul(gold, 0.8f), blk = Lin(d.trim), seam = Mul(blk, 1.8f), em = Lin(new Color(0.1f, 0.72f, 0.38f)), engrave = Mul(gold, 0.62f);
+            float fz = BossCarrier(mb, blk, seam, 0.07f);
+            // the gold breastplate, a segmented belly, edged in black; gold back plate with a black spine
+            mb.Sub(1).Box(new Vector3(0, 0.1f, fz + 0.012f), new Vector3(0.29f, 0.21f, 0.028f), gold, 0.025f, 3);
+            for (int k = 0; k < 3; k++) mb.Sub(1).Box(new Vector3(0, -0.035f - k * 0.04f, fz + 0.009f - k * 0.004f), new Vector3(0.26f - k * 0.025f, 0.036f, 0.022f), k % 2 == 0 ? g2 : gold, 0.012f, 2);
+            foreach (float y in new[] { 0.204f, -0.004f }) mb.Sub(2).Box(new Vector3(0, y, fz + 0.026f), new Vector3(0.28f, 0.008f, 0.006f), blk, 0.002f);
+            mb.Sub(1).Box(new Vector3(0, 0.05f, -fz - 0.012f), new Vector3(0.29f, 0.3f, 0.026f), gold, 0.025f, 3);
+            mb.Sub(2).Box(new Vector3(0, 0.05f, -fz - 0.027f), new Vector3(0.022f, 0.26f, 0.008f), blk, 0.003f);
+            // engraved scrollwork on the breastplate
+            float pz = fz + 0.0265f;
+            foreach (var (x, y, fl) in new[] { (-0.085f, 0.14f, false), (0.085f, 0.14f, true), (-0.085f, 0.055f, true), (0.085f, 0.055f, false) })
+            {
+                Scroll(mb, (u, v) => new Vector3(x + u, y + v, pz), 0.025f, 1.5f, fl, engrave);
+                Chain(mb, 1, Curve(new Vector3(x, y - 0.025f, pz), new Vector3(x * 0.6f, y - 0.04f, pz), new Vector3(x * 0.25f, y - 0.012f, pz), 6), 0.0016f, engrave, 4);
+            }
+            // the medallion in the middle, set with an emerald
+            Vector3 mc = new Vector3(0, 0.11f, fz + 0.027f);
+            mb.Sub(1).Cyl(mc, mc + Vector3.forward * 0.008f, 0.032f, 0.03f, 26, gold);
+            mb.Sub(1).Tube(mc + Vector3.forward * 0.006f, mc + Vector3.forward * 0.01f, 0.032f, 0.024f, 26, blk);
+            for (int i = 0; i < 12; i++) { float a = i / 12f * Mathf.PI * 2f; mb.Sub(1).Sphere(mc + new Vector3(Mathf.Cos(a) * 0.028f, Mathf.Sin(a) * 0.028f, 0.011f), Vector3.one * 0.0028f, 6, gold); }
+            mb.Sub(1).Sphere(mc + Vector3.forward * 0.012f, new Vector3(0.017f, 0.017f, 0.01f), 6, em);
+            // a gold watch chain across the belly to a pocket watch, like on his waistcoat
+            var chain = Curve(new Vector3(-0.095f, -0.01f, fz + 0.032f), new Vector3(0f, -0.07f, fz + 0.034f), new Vector3(0.085f, -0.012f, fz + 0.032f), 26);
+            foreach (var p in chain) mb.Sub(1).Sphere(p, Vector3.one * 0.0042f, 6, gold);
+            mb.Sub(1).Sphere(new Vector3(-0.095f, -0.01f, fz + 0.032f), Vector3.one * 0.007f, 8, gold);   // the button it hangs from
+            Vector3 wc = new Vector3(0.1f, -0.03f, fz + 0.03f);
+            mb.Sub(1).Cyl(wc, wc + Vector3.forward * 0.01f, 0.019f, 0.019f, 20, gold);
+            mb.Sub(1).Cyl(wc + Vector3.forward * 0.01f, wc + Vector3.forward * 0.011f, 0.015f, 0.015f, 20, Lin(new Color(0.95f, 0.94f, 0.9f)));
+            mb.Sub(1).Box(wc + new Vector3(0, 0.003f, 0.012f), new Vector3(0.0015f, 0.011f, 0.001f), Black, 0f);
+            mb.Sub(1).Box(wc + new Vector3(0.003f, 0, 0.012f), new Vector3(0.008f, 0.0015f, 0.001f), Black, 0f, 1, Quaternion.Euler(0, 0, 30f));
+            mb.Sub(1).Tube(wc + new Vector3(0, 0.022f, -0.002f), wc + new Vector3(0, 0.022f, 0.002f), 0.006f, 0.0035f, 10, gold);
+            // gold pauldrons edged in black, a gold gorget, a black belt with a big gold buckle
+            Pauldrons(mb, gold, g2, blk, 1f);
+            mb.Sub(1).Tube(new Vector3(0, 0.2f, -0.012f), new Vector3(0, 0.236f, -0.012f), 0.128f, 0.088f, 24, g2);
+            mb.Sub(2).Tube(new Vector3(0, 0.235f, -0.012f), new Vector3(0, 0.24f, -0.012f), 0.13f, 0.1f, 24, blk);
+            mb.Sub(2).Box(new Vector3(0, -0.128f, fz + 0.006f), new Vector3(0.3f, 0.03f, 0.012f), blk, 0.003f);
+            mb.Sub(1).Box(new Vector3(0, -0.128f, fz + 0.014f), new Vector3(0.055f, 0.04f, 0.006f), gold, 0.004f);
+            mb.Sub(1).Box(new Vector3(0, -0.128f, fz + 0.018f), new Vector3(0.035f, 0.022f, 0.003f), blk, 0.002f);
+            // a black pouch on the left hip with two gold bars showing
+            mb.Sub(2).Box(new Vector3(-0.195f, -0.05f, 0.03f), new Vector3(0.035f, 0.09f, 0.07f), blk, 0.01f, 2);
+            foreach (float zz in new[] { 0.015f, 0.045f }) mb.Sub(1).Box(new Vector3(-0.195f, 0.0f, zz), new Vector3(0.022f, 0.016f, 0.026f), gold, 0.003f);
             return mb;
         }
 

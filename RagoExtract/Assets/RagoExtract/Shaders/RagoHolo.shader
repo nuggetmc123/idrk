@@ -14,7 +14,7 @@ Shader "Rago/HoloReticle"
     SubShader
     {
         Tags { "Queue"="Transparent+10" "RenderType"="Transparent" "IgnoreProjector"="True" }
-        Blend One OneMinusSrcAlpha
+        Blend One OneMinusSrcAlpha   // premultiplied: the reticle and glass add their light, alpha dims what's behind
         ZWrite Off
         Cull Off
         Pass
@@ -70,8 +70,15 @@ Shader "Rago/HoloReticle"
                 int style = (int)(_Style + 0.5);
                 float dotR = t * 1.15;
                 float dDot = length(p) - dotR;
-                if (style == 0)      dist = min(abs(length(p) - s) - t * 0.5, dDot);
-                else if (style == 1) dist = length(p) - t * 1.6;
+                if (style == 0)
+                {
+                    // ring and dot, (3.80) with four short ticks pointing in at 12, 3, 6 and 9 o'clock like a real holo's ring
+                    dist = min(abs(length(p) - s) - t * 0.5, dDot);
+                    float tk = min(min(seg(p, float2(0, s), float2(0, s * 0.8)), seg(p, float2(0, -s), float2(0, -s * 0.8))),
+                                   min(seg(p, float2(s, 0), float2(s * 0.8, 0)), seg(p, float2(-s, 0), float2(-s * 0.8, 0))));
+                    dist = min(dist, tk - t * 0.45);
+                }
+                else if (style == 1) dist = length(p) - t * 1.9;   // (3.80) a little bigger: it no longer has a glow to fatten it
                 else if (style == 2) dist = min(seg(p, float2(-s*0.55, -s*0.55), float2(0,0)), seg(p, float2(s*0.55, -s*0.55), float2(0,0))) - t * 0.5;
                 else if (style == 3)
                 {
@@ -88,16 +95,27 @@ Shader "Rago/HoloReticle"
                 }
                 float aa = max(px * 0.75, 1e-6);   // (3.76) soften by a pixel's width (fwidth(dist) jumped about at the line ends)
                 float r = 1 - smoothstep(-aa, aa, dist);
-                float glow = exp(-max(dist, 0) / (t * 1.8)) * 0.25;
                 // fade reticle when looking through the glass at a steep angle (realistic window clipping)
                 float facing = saturate((d.z - 0.96) * 30);
-                half4 col = _ReticleColor * (r + glow) * facing;
-                // subtle coated glass tint + edge reflection
+                // (3.80) a crisp reticle, not a glowing one. Its colour was "4x bright" (an HDR value) with a wide halo worth a
+                // full brightness at the line's edge: on the headset (no HDR) that clamped to a flat, blown-out blob with a fuzzy
+                // red fringe. Now: the colour's own hue at a normal brightness, a slightly hotter core along the middle of the
+                // lines (like a real projected reticle), and only a whisper of halation right at the edge.
+                half m = max(max(_ReticleColor.r, _ReticleColor.g), max(_ReticleColor.b, 1e-3));
+                half3 hue = _ReticleColor.rgb / m;
+                float core = 1 - smoothstep(-aa, aa, dist + t * 0.3);
+                float halo = exp(-max(dist, 0) / (t * 0.6)) * 0.06 * (1 - r);
+                half3 ret = (hue * (r * 0.92 + halo) + core * 0.18) * facing;
+                // the glass: clear, with a faint coated tint that only shows at a glancing angle, a slight darkening (real
+                // glass lets ~95% through) and a soft reflection that slides across as your head moves - no blue haze
                 float2 e = abs(i.uv - 0.5) * 2;
-                float edge = pow(saturate(max(e.x, e.y)), 6);
-                half3 glass = _GlassTint.rgb * (_GlassTint.a + edge * 0.35);
-                half a = saturate(col.a * (r + glow) + _GlassTint.a + edge * 0.2);
-                return half4(col.rgb + glass, a * 0.5);
+                float edge = pow(saturate(max(e.x, e.y)), 8);
+                float fres = pow(1 - saturate(abs(d.z)), 2);
+                float2 hp = (i.uv - 0.5) * 2 - float2(-0.45, 0.5) + d.xy * 4;
+                float sheen = exp(-dot(hp, hp) * 9) * 0.018;
+                half3 glass = _GlassTint.rgb * (0.05 + fres * 0.6 + edge * 0.1) + sheen;
+                half a = saturate((r * 0.85 + halo) * facing + 0.05 + edge * 0.05);
+                return half4(ret + glass, a);
             }
             ENDCG
         }

@@ -228,7 +228,7 @@ namespace Rago
             m.SetColor("_ReticleColor", reticle);
             m.SetFloat("_Style", style);
             m.SetFloat("_Size", size * 1.35f);       // big enough to read in a headset
-            m.SetFloat("_Thickness", 0.0019f);
+            m.SetFloat("_Thickness", 0.0016f);       // (3.80) a touch finer (the shader keeps lines at least ~1.3 pixels wide)
             return m;
         }
 

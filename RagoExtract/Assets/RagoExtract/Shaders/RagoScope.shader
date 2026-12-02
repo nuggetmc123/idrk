@@ -90,9 +90,18 @@ Shader "Rago/ScopeLens"
                 // (3.76) the tube's edge: a soft dark ring with a faint blue fringe, like real glass, instead of a hard cut
                 float edge = smoothstep(0.72, 0.97, r);
                 img *= lerp(half3(1, 1, 1), half3(0.82, 0.88, 1.0), edge);
+                // (3.80) the illuminated dot / chevron in its own colour at a normal brightness, crisp-edged. It was added on
+                // top as a "4x bright" (HDR) colour with a soft 4%-wide edge: on the headset it clamped to a big glowing blob.
+                half dm = max(max(_DotColor.r, _DotColor.g), _DotColor.b);
+                half3 hue = dm > 0.001 ? _DotColor.rgb / dm : half3(0, 0, 0);
+                bool lit = dm > 0.001;
                 half3 col = lerp(img, half3(0, 0, 0), k);
-                col += _DotColor.rgb * (1 - smoothstep(0.025, 0.04, r)) * (_Style > 1.5 ? 0 : 1);
-                col += _DotColor.rgb * k * (_Style > 1.5 ? 1 : 0);
+                if (lit && _Style < 1.5)
+                {
+                    float dotM = 1 - smoothstep(0.011, 0.017, r);
+                    col = lerp(col, hue, dotM * 0.95) + hue * exp(-r / 0.012) * 0.05;
+                }
+                if (lit && _Style > 1.5) col = lerp(col, hue * 0.95, k);
                 col *= vis;
                 // (3.76) coated glass when you're not looking through it: deep blue-violet anti-glare coating, brighter at a
                 // glancing angle, with a soft reflection that slides across the lens as you move your head
