@@ -140,6 +140,7 @@ namespace Rago
             UI.Text(_detail, UI.Wrap(Maps.Blurb(id), 36), new Vector3(x, y, -0.026f), 0.04f, new Color(0.88f, 0.9f, 0.92f), TextAnchor.UpperLeft); y -= 0.17f;
             void Stat(string k, string v) { UI.Text(_detail, k, new Vector3(x, y, -0.026f), 0.04f, UI.Dim, TextAnchor.MiddleLeft, FontStyle.Bold); UI.Text(_detail, v, new Vector3(x + 0.5f, y, -0.026f), 0.04f, new Color(1f, 0.78f, 0.3f), TextAnchor.MiddleLeft, FontStyle.Bold); y -= 0.062f; }
             Stat("PLAYERS", QueueRules.MinFor(id) + " - " + QueueRules.MaxFor(id));
+            if (_activity != null) { _activity.TryGetValue(id, out int now); Stat("RAIDING NOW", now + (now == 1 ? " player" : " players") + (id == _hot ? "  -  HOT MAP" : "")); }
             UI.Text(_detail, "BOSS", new Vector3(x, y, -0.026f), 0.04f, UI.Dim, TextAnchor.MiddleLeft, FontStyle.Bold);
             UI.Text(_detail, BossOf(id), new Vector3(x + 0.5f, y, -0.026f), 0.04f, new Color(1f, 0.35f, 0.25f), TextAnchor.MiddleLeft, FontStyle.Bold); y -= 0.062f;
             Stat("SQUADS", "up to " + QueueRules.PartyMaxFor(id));
@@ -165,8 +166,46 @@ namespace Rago
             Sfx.UI(Synth.Beep(), 0.2f);
         }
 
+        // ---------------------------------------------------------------------------------------------- (3.81) HOT MAP
+        // The map with the most players queueing or raiding right now gets a glowing HOT MAP tag over its name (and the
+        // count under it), checked with the server every 20 s while the board is out. Nobody raiding = no tag.
+        readonly Dictionary<string, Vector3> _labelAt = new Dictionary<string, Vector3>();
+        Dictionary<string, int> _activity; string _hot; float _hotCheckT; Transform _hotTag; TextMesh _hotCount;
+
+        void CheckHot()
+        {
+            _hotCheckT = 20f;
+            var srv = RelayBackend.Instance;
+            if (srv == null || !RelayBackend.TryingOnline) return;
+            srv.MapActivity(OnActivity);
+        }
+
+        void OnActivity(Dictionary<string, int> counts)
+        {
+            if (this == null || _chart == null) return;
+            _activity = counts;
+            string best = null; int most = 0;
+            foreach (var kv in counts) if (kv.Value > most && _labelAt.ContainsKey(kv.Key)) { most = kv.Value; best = kv.Key; }
+            _hot = best;
+            if (best == null) { if (_hotTag != null) _hotTag.gameObject.SetActive(false); return; }
+            if (_hotTag == null)
+            {
+                _hotTag = new GameObject("HotMap").transform; _hotTag.SetParent(_chart, false);
+                new MB().Box(new Vector3(0, 0, 0), new Vector3(0.2f, 0.05f, 0.002f), Color.white, 0f)
+                    .Build("HotBg", _hotTag, Mats.Lit("board_hot", new Color(0.9f, 0.22f, 0.06f), 0f, 0.3f, null, null, 0, 0, false, 0.9f, new Color(1f, 0.35f, 0.05f)));
+                UI.Text(_hotTag, "HOT MAP", new Vector3(0, 0, -0.003f), 0.03f, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                _hotCount = UI.Text(_hotTag, "", new Vector3(0.12f, 0, -0.003f), 0.022f, new Color(1f, 0.75f, 0.35f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            }
+            _hotTag.gameObject.SetActive(true);
+            _hotTag.localPosition = _labelAt[best] + new Vector3(0, 0.075f, -0.02f);
+            _hotCount.text = most + " RAIDING";
+        }
+
         void Update()
         {
+            // (3.81) HOT MAP: ask again every 20 s; the tag pulses gently
+            if ((_hotCheckT -= Time.deltaTime) <= 0f) CheckHot();
+            if (_hotTag != null && _hotTag.gameObject.activeSelf) _hotTag.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(Time.time * 4f));
             // the DEPLOY button turns into CANCEL while you're queued
             if (_deploy != null && Kiosk.Current != null && Kiosk.Current.Queued != _deployQueued)
             {
@@ -223,7 +262,7 @@ namespace Rago
 
         void Location(Transform p, string id, Vector3 c, float labelY)
         {
-            _where[id] = c;
+            _where[id] = c; _labelAt[id] = c + new Vector3(0, labelY, 0);
             var btn = UI.Button(p, Maps.Name(id).ToUpper(), c + new Vector3(0, labelY, -0.012f), new Vector2(0.4f, 0.085f), () => { Kiosk.Current?.SelectMap(id); OpenDetail(id, c); }, new Color(0.12f, 0.12f, 0.12f), BtnStyle.Tag);
             // the difficulty, under the name: NORMAL in green, EXTREME in red
             bool ex = Maps.Extreme(id);

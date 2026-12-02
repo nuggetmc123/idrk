@@ -8,6 +8,7 @@ namespace Rago
             ("3.81", "Season 4 wipe and Peanut8 is back", new[] {
                 "SEASON 4 - A FRESH START: everyone's loot, money and level are reset. You start again with $6,000 and the starter kit (your stash, gear, bunker upgrades, trader jobs and raid stats start over too). The player market is cleared.",
                 "YOU KEEP: your callsign, clothes, gun skins, DLC packs, pets, badges, friends and settings. Bought the Cutie Bundle? Its $250,000 and 15 levels are given back to you on top of the fresh start.",
+                "HOT MAP: the raid board shows which map is being raided the most right now - a glowing HOT MAP tag over its name with how many players are in it. Open any map to see RAIDING NOW. It updates every 20 seconds.",
                 "PEANUT8 IS BACK: the Peanut8 streamer figurine - a glossy cartoon peanut in a gaming headset with a controller - can turn up in the STREAMER BOX again.",
             }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {

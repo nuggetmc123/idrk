@@ -862,6 +862,28 @@ namespace Rago
             return tcs.Task.Result;
         }
 
+        /// <summary>(3.81) HOT MAP: how many players are in each map's raid rooms right now (queueing or raiding, every game
+        /// version), from the server's room list - raid rooms are named "rago_q_" + map + "_..." (see SlotName).
+        /// done gets an empty list when offline.</summary>
+        public static readonly string[] RaidMaps = { "dockyard", "pinewood", "oldtown", "underground", "northpole", "swamp" };
+        public async void MapActivity(Action<Dictionary<string, int>> done)
+        {
+            var counts = new Dictionary<string, int>();
+            try
+            {
+                var rooms = await ListRooms("rago_q_");
+                foreach (var ri in rooms)
+                {
+                    if (ri?.name == null || ri.name.Length <= 7) continue;
+                    string rest = ri.name.Substring(7);
+                    foreach (var m in RaidMaps)
+                        if (rest.StartsWith(m + "_", StringComparison.Ordinal)) { counts.TryGetValue(m, out int n); counts[m] = n + ri.players; break; }
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[Rago] hot map: " + e.Message); }
+            done?.Invoke(counts);
+        }
+
         void SetProps(Dictionary<string, string> d)
         {
             if (!InSession) return;
