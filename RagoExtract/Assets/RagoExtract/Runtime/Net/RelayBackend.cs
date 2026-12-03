@@ -83,6 +83,8 @@ namespace Rago
         public static bool IsMod { get; private set; }
         /// <summary>(3.76) The server says this is one of the owner's test accounts (tester tools). Never saved on the device.</summary>
         public static bool IsDev { get; private set; }
+        /// <summary>(3.81) The owner gave this player the SPAWN menu (owner panel: "Give spawn menu"). Only the server says so.</summary>
+        public static bool CanSpawn { get; private set; }
         /// <summary>(3.79) UNDERCOVER (MOD tab): a moderator who looks like everyone else - no MOD / OWNER / CC badge on the
         /// name tape, a plain dog tag, and live events they start say "by a moderator". The mod tools all still work.
         /// (3.80) And a DISGUISE: a made-up callsign, a random body and random clothes, new each time you go undercover -
@@ -265,6 +267,23 @@ namespace Rago
             if (_acQueue.Count == 0 || _link == null || !_link.Connected) return;
             foreach (var q in _acQueue) _link.Send(new W(P.AcReport).Str(q.what ?? "").Str(q.detail ?? "").Frame());
             _acQueue.Clear();
+        }
+
+        /// <summary>(3.81) Tell the server something was made with the tester tools (an item, ammo, an NPC, a cart...): the
+        /// owner sees every spawn on the owner panel and gets a message in the game. Kept until we're connected.</summary>
+        public static void ReportSpawn(string what)
+        {
+            string where = RagoGame.I == null ? "" : RagoGame.I.Area == Area.Raid && RagoGame.I.Map != null ? (RagoGame.I.Map.DisplayName ?? RagoGame.I.Map.Id ?? "raid") : RagoGame.I.Area.ToString();
+            var me = NetHub.Backend as RelayBackend;
+            if (me != null && me._link != null && me._link.Connected && me._welcomed) me._link.Send(new W(P.SpawnLog).Str(what ?? "").Str(where ?? "").Frame());
+            else if (_spawnQueue.Count < 30) _spawnQueue.Add((what, where));
+        }
+        static readonly List<(string what, string where)> _spawnQueue = new List<(string, string)>();
+        void FlushSpawnReports()
+        {
+            if (_spawnQueue.Count == 0 || _link == null || !_link.Connected) return;
+            foreach (var q in _spawnQueue) _link.Send(new W(P.SpawnLog).Str(q.what ?? "").Str(q.where ?? "").Frame());
+            _spawnQueue.Clear();
         }
 
         public string Status => _status;
@@ -455,6 +474,7 @@ namespace Rago
                     if (Outdated) Outdated = false;   // the server takes this version (again)
                     _cloudSynced = false; _link.Send(new W(P.CloudGet).Frame());   // (3.73) fetch my cloud save
                     FlushCheatReports();   // (3.76) anything the game's cheat checks caught while offline
+                    FlushSpawnReports();   // (3.81) anything spawned with the tester tools while offline
                     Shops.PushToServer();   // our black market shop, as it is now
                     Log("connected to the game server as #" + _link.Id + " (" + _online + " online)");
                     if (_partyCode != null && _room == null) RejoinParty();
@@ -502,6 +522,9 @@ namespace Rago
                     bool wasUc = Undercover;
                     IsMod = r.U8() == 1;
                     IsDev = r.More && r.Bool();   // (3.76) a test account: only the server can say so
+                    bool couldSpawn = CanSpawn;
+                    CanSpawn = r.More && r.Bool();   // (3.81) the owner gave this player the spawn menu
+                    if (CanSpawn && !couldSpawn && !IsDev) RagoGame.I?.Player?.Toast("You've been given the SPAWN menu - it's in your menu");
                     Log(IsMod ? "you're a moderator (MOD tab in the menu)" : "moderator role removed");
                     if (IsMod) RagoGame.I?.Player?.Toast("You're a moderator - the MOD tab is in your menu");
                     if (Undercover != wasUc) ShowDisguise();   // (3.80) the undercover disguise goes on (or off) once the server says who you are

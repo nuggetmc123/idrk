@@ -35,6 +35,7 @@ namespace Rago
         {
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;
             if (pl == null) return;
+            if (!Spectator.CanSpawn) { pl.Toast("You don't have the spawn menu"); return; }   // (3.81) only who the owner gives it to
             if (d == null && npcKind >= 0)
             {
                 if (NpcDirector.I == null || RagoGame.I.Area != Area.Raid) { pl.Toast("NPCs can only be spawned in a raid"); return; }
@@ -51,6 +52,7 @@ namespace Rago
             it.transform.SetParent(RagoGame.I.MapRoot, true);
             if (it.rb != null) { it.rb.isKinematic = false; it.SetCollidersTrigger(false); }
             RagoGame.I.Player.Toast("Spawned " + d.name);
+            RelayBackend.ReportSpawn(d.name);
         }
 
         public static readonly string[] Bosses = { "Doctor Kessler", "The Harbormaster", "The Courier", "Evil Santa", "The Warden", "The Banker" };   // (3.76) Evil Santa is back, (3.77) the Warden and the Banker too (added at the END: the spawner sends these by number)
@@ -68,6 +70,7 @@ namespace Rago
             if (NetGame.Live) NetGame.I.RequestNpc(kind, pos, yaw);
             else NpcDirector.I.SpawnNow(pos, yaw, kind >= 1, boss);
             pl.Toast("Spawned " + (boss ?? (kind == 1 ? "a heavy raider" : "a raider")));
+            RelayBackend.ReportSpawn(boss ?? (kind == 1 ? "a heavy raider" : "a raider"));
         }
 
         public static void SpawnNpc(int kind)
@@ -81,6 +84,7 @@ namespace Rago
             if (NetGame.Live) NetGame.I.RequestNpc(kind, pos, rot.eulerAngles.y + 180f);
             else NpcDirector.I.SpawnNow(pos, rot.eulerAngles.y + 180f, kind >= 1, boss);
             pl.Toast("Spawned " + (boss ?? (kind == 1 ? "a heavy raider" : "a raider")));
+            RelayBackend.ReportSpawn(boss ?? (kind == 1 ? "a heavy raider" : "a raider"));
         }
     }
 
@@ -187,10 +191,11 @@ namespace Rago
                 foreach (var c in it.GetComponentsInChildren<Collider>()) c.enabled = true;
                 it.Drop(Vector3.zero, Vector3.zero);
                 pl.Toast("Spawned " + (it.def != null ? it.def.name : "item"));
+                RelayBackend.ReportSpawn(it.def != null ? it.def.name : "an item");   // (3.81) the owner hears about every spawn
             }
-            else if (_def == Tester.PresentDef) LootCrate.SpawnPresent(_pos, _yaw);
-            else if (_def == Tester.CartDef) GolfCart.SpawnHere(_pos, _yaw + 90f);
-            else if (_def == Tester.BikeDef) GolfCart.SpawnHere(_pos, _yaw + 90f, true);
+            else if (_def == Tester.PresentDef) { LootCrate.SpawnPresent(_pos, _yaw); RelayBackend.ReportSpawn("a Christmas present"); }
+            else if (_def == Tester.CartDef) { GolfCart.SpawnHere(_pos, _yaw + 90f); RelayBackend.ReportSpawn("a golf cart"); }
+            else if (_def == Tester.BikeDef) { GolfCart.SpawnHere(_pos, _yaw + 90f, true); RelayBackend.ReportSpawn("a sidecar bike"); }
             else Tester.SpawnNpcAt(_npc, _pos, _yaw);
             Clear();
         }

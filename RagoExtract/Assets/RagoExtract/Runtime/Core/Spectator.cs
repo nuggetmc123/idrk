@@ -30,6 +30,8 @@ namespace Rago
         /// <summary>The test account (the one that can spectate): it counts as level 9999 everywhere.</summary>
         /// (3.76) Outside the Unity editor the SERVER decides (owner panel: "Make test account") - a callsign is easy to fake.
         public static bool IsTestAccount => Application.isEditor ? Allowed() : RelayBackend.IsDev;
+        /// <summary>(3.81) May use the SPAWN menu: a test account, or a player the owner gave it to.</summary>
+        public static bool CanSpawn => IsTestAccount || RelayBackend.CanSpawn;
         static bool Allowed()
         {
             var p = Profile.Current;

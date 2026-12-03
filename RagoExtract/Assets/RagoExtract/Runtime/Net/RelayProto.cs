@@ -22,7 +22,8 @@ namespace Rago.Relay
         public const byte Hello = 1, Join = 2, Leave = 3, Data = 4, SetProps = 5, List = 6, Whisper = 7, SetHost = 8, Ping = 9, Fast = 10,
                           ModReq = 11, Search = 12,
                           ShopPut = 13, ShopGet = 14, ShopBuy = 15, ShopUnlist = 16, EventReq = 17, WatchFrame = 18,
-                          CloudGet = 19, CloudPut = 20, AcReport = 21, Attest = 22, ModInfo = 23;
+                          CloudGet = 19, CloudPut = 20, AcReport = 21, Attest = 22, ModInfo = 23,
+                          SpawnLog = 24;   // (3.81) the tester spawn tools were used: Str what (e.g. "300 AP 5.56 ammo"), Str where (map / area)
         // ModInfo (3.80): the moderator's pointer asks about a player (callsign) - the server answers ModInfoIn, moderators only.
         // An older server doesn't know it and ignores it.
         // Attest (3.78): the answer to AttestAsk - (Meta attestation token, error text). Token "" = the game couldn't get one

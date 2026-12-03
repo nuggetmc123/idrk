@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -289,7 +290,28 @@ namespace RagoServer
             if (!_devsLoaded) { _devsLoaded = true; foreach (var f in Lines("devs.tsv")) if (f.Length >= 2) Devs[f[0]] = f[1]; }
             return !string.IsNullOrEmpty(key) && Devs.ContainsKey(key);
         }
-        static byte[] RoleFrame(string key) => new W(P.Role).U8((byte)(Mods.ContainsKey(key ?? "") ? 1 : 0)).Bool(IsDev(key)).Frame();
+        // (3.81) then Bool spawn menu: the owner gives the SPAWN menu (items, ammo, raiders) to only the players they pick
+        // (owner panel: "Give spawn menu"). Moderators no longer get spawning; test accounts still have it.
+        static byte[] RoleFrame(string key) => new W(P.Role).U8((byte)(Mods.ContainsKey(key ?? "") ? 1 : 0)).Bool(IsDev(key)).Bool(IsSpawner(key)).Frame();
+
+        static readonly Dictionary<string, string> Spawners = new Dictionary<string, string>();
+        static bool _spawnersLoaded;
+        static bool HasSpawnGrant(string key)
+        {
+            if (!_spawnersLoaded) { _spawnersLoaded = true; foreach (var f in Lines("spawners.tsv")) if (f.Length >= 2) Spawners[f[0]] = f[1]; }
+            return !string.IsNullOrEmpty(key) && Spawners.ContainsKey(key);
+        }
+        /// <summary>May use the spawn menu: given it on the owner panel, or a test account.</summary>
+        static bool IsSpawner(string key) => HasSpawnGrant(key) || IsDev(key);
+        static string SetSpawner(string key, string name, bool on)
+        {
+            HasSpawnGrant(key);
+            if (on) Spawners[key] = name; else if (!Spawners.Remove(key)) return name + " doesn't have the spawn menu";
+            Save("spawners.tsv", Spawners.Select(kv => Clean(kv.Key) + "\t" + Clean(kv.Value)));
+            var c = Clients.Values.FirstOrDefault(x => x.Key == key); if (c != null) Send(c, RoleFrame(key));
+            Note(name + (on ? " was given the spawn menu" : " no longer has the spawn menu"));
+            return name + (on ? " has the spawn menu now" : " no longer has the spawn menu");
+        }
         static string SetDev(string key, string name, bool on)
         {
             IsDev(key);
@@ -348,7 +370,7 @@ namespace RagoServer
         const int ItemsPerMinFlag = 80, ItemsPerMinMax = 160;   // (3.77) was 150 / 300: dropping things you carry is a few dozen a minute at most
         const int AirDropNpcCap = 15;   // 3 per air drop: the random one plus a few radio calls
 
-        static bool Trusted(Client c) => !string.IsNullOrEmpty(c.Key) && (Mods.ContainsKey(c.Key) || IsDev(c.Key));
+        static bool Trusted(Client c) => !string.IsNullOrEmpty(c.Key) && (Mods.ContainsKey(c.Key) || IsSpawner(c.Key));   // (3.81) + the spawn menu
 
         // ---- (3.80) VERIFIED BADGES. The name-tape badge (owner crown, MOD, CC) used to be whatever a player's own game
         // claimed - a hacked copy just wore one. Now the server keeps who really has each badge and tells everyone in a raid /
@@ -394,6 +416,34 @@ namespace RagoServer
             foreach (var o in room.Members) Send(o, f);
         }
 
+        /// <summary>(3.81) Once: CC and owner badges given BEFORE the server kept badges.tsv (3.80) were never recorded, so
+        /// other players' games hid them. Every known player's stored cloud save is opened; one that says creator / owner
+        /// gets that badge on the list. Runs a single time (marker badges_backfill.txt); the owner panel can switch any off.</summary>
+        static void BackfillBadges()
+        {
+            if (Lines("badges_backfill.txt").Any()) return;
+            int cc = 0, own = 0;
+            foreach (var kv in Players.ToList())
+            {
+                try
+                {
+                    var path = CloudPath(kv.Key);
+                    if (!File.Exists(path)) continue;
+                    var all = File.ReadAllBytes(path);
+                    if (all.Length < 5) continue;
+                    var open = Unseal(all.Skip(4).ToArray());
+                    if (open == null) continue;
+                    var root = JsonNode.Parse(open.Value.json);
+                    bool Flag(string f) { try { return root?[f] != null && root[f].GetValue<bool>(); } catch { return false; } }
+                    if (Flag("creator")) { SetBadge(kv.Key, BadgeCc, true); cc++; Log("badge backfill: " + kv.Value.Name + " CC"); }
+                    if (Flag("owner")) { SetBadge(kv.Key, BadgeOwn, true); own++; Log("badge backfill: " + kv.Value.Name + " owner"); }
+                }
+                catch (Exception e) { Log("badge backfill " + kv.Value.Name + ": " + e.Message); }
+            }
+            Save("badges_backfill.txt", new[] { DateTime.UtcNow.ToString("u") + "\t" + cc + " CC\t" + own + " owner" });
+            Log("BADGES: recorded " + cc + " CC and " + own + " owner badge(s) from existing saves");
+        }
+
         // ---- (3.80) INVISIBLE PLAYERS. A hacked copy can switch on the editor-only spectator mode: it stops sending its
         // body (nobody sees it) but keeps sending everything else - shooting, hitting, looting. Every real player in a raid /
         // the Market sends its pose many times a second (alive or dead), so: in the room 20 s+ and no body for 10 s, their
@@ -433,7 +483,7 @@ namespace RagoServer
                         if (!trusted) AcCheckMove(c, data, at, len);   // (3.77) speed / fly hacks (only noted and kicked - the pose still goes out)
                         break;
                     case MsgNpcSpawnAsk:
-                        if (trusted) { if (c.Room != null) c.Room.TrustedAskT = Environment.TickCount64; }
+                        if (trusted && IsSpawner(c.Key)) { if (c.Room != null) c.Room.TrustedAskT = Environment.TickCount64; }   // (3.81) only the spawn menu, not every moderator
                         else bad = "spawned a raider (tester tool)";
                         break;
                     case MsgNpcSpawned:

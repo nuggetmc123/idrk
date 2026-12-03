@@ -69,7 +69,7 @@ namespace Rago
             it.def = d;
             it.Load(data);
             Model(go.transform, it);
-            var col = go.AddComponent<BoxCollider>(); col.center = new Vector3(0, 0.004f, 0); col.size = new Vector3(0.056f, 0.04f, 0.008f);
+            var col = go.AddComponent<BoxCollider>(); col.center = new Vector3(0, 0.004f, 0) * Big; col.size = new Vector3(0.056f, 0.04f, 0.008f) * Big;
             it.localBounds = new Bounds(col.center, col.size);
             go.AddComponent<SurfaceTag>().surface = Synth.Surface.Metal;
             it.SetupPhysics(0.05f);
@@ -149,7 +149,11 @@ namespace Rago
             if (t.style > 0) Stamp(model.transform, StyleName[t.style], new Vector3(0, -0.0095f, 0.0013f), 0.0023f, ink, TextAnchor.MiddleCenter);
             if (t.style == Creator) Stamp(model.transform, "CC", new Vector3(bc.x, bc.y - 0.0022f, 0.0021f), 0.0024f, Color.white, TextAnchor.MiddleCenter);
             if (t.style == Mod) Stamp(model.transform, "MOD", new Vector3(bc.x, bc.y + 0.0008f, 0.0019f), 0.0018f, Color.white, TextAnchor.MiddleCenter);
+            model.transform.localScale = Vector3.one * Big;   // (3.81) bigger: easy to spot on a body and to read in the hand
         }
+
+        /// <summary>(3.81) The tag is drawn this many times real size (about 9 x 5 cm), so it's easy to find and read.</summary>
+        const float Big = 1.8f;
 
         static void Stamp(Transform parent, string s, Vector3 at, float size, Color col, TextAnchor anchor)
         {

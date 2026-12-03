@@ -10,6 +10,9 @@ namespace Rago
                 "YOU KEEP: your callsign, clothes, gun skins, DLC packs, pets, badges, friends and settings. Bought the Cutie Bundle? Its $250,000 and 15 levels are given back to you on top of the fresh start.",
                 "HOT MAP: the raid board shows which map is being raided the most right now - a glowing HOT MAP tag over its name with how many players are in it. Open any map to see RAIDING NOW. It updates every 20 seconds.",
                 "PEANUT8 IS BACK: the Peanut8 streamer figurine - a glossy cartoon peanut in a gaming headset with a controller - can turn up in the STREAMER BOX again.",
+                "BIGGER DOG TAGS: the dog tag a player drops when you kill them is almost twice the size - easy to spot on the body and to read in your hand.",
+                "SPAWN MENU: spawning items, ammo and raiders is now only for players the owner gives the SPAWN menu to (moderators don't get it automatically any more). The owner sees everything that's spawned.",
+                "BADGES FIXED: content creator and owner badges given out before 3.80 weren't showing to other players. The server now knows about them, so everyone sees your CC or owner name tape again.",
             }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {
                 "PICK YOUR BUNKER PET: menu > SETTINGS > MORE > MORE. Choose who's out in your bunker - Manda as a pug, Manda as a capybara (once you've earned it), the giraffe or the axolotl. A new pet comes straight out when you get it.",

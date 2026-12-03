@@ -54,7 +54,7 @@ namespace Rago
             _panel = UI.Panel(transform, "Menu", Vector3.zero, Quaternion.identity, new Vector2(1.12f, 0.9f), null, true, Skin.Steel);
             _header = UI.Text(_panel, "", new Vector3(-0.52f, 0.39f, 0), 0.034f, UI.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
             UI.Button(_panel, "X", new Vector3(0.5f, 0.39f, 0), new Vector2(0.07f, 0.065f), () => Show(false), new Color(0.5f, 0.15f, 0.1f), BtnStyle.Key);
-            string[] names = { "PARTY", "FRIENDS", "RECENT", "SETTINGS", "TESTER", "NOTES", "MOD", "DLC" };
+            string[] names = { "PARTY", "FRIENDS", "RECENT", "SETTINGS", "SPAWN", "NOTES", "MOD", "DLC" };
             for (int i = 0; i < names.Length; i++)
             {
                 var t = (Tab)i;
@@ -245,9 +245,9 @@ namespace Rago
             for (int i = 0; i < _tabBtns.Count; i++) _tabBtns[i].SetColor(i == (int)_tab ? new Color(0.2f, 0.42f, 0.2f) : new Color(0.28f, 0.3f, 0.32f));
             // the MOD tab: only for moderators (the server says who they are)
             _tabBtns[(int)Tab.Mod].gameObject.SetActive(RelayBackend.IsMod);
-            // the TESTER tab (god mode, spawn items...) is the developer's test account only
-            _tabBtns[(int)Tab.Tester].gameObject.SetActive(Spectator.IsTestAccount);
-            if (_tab == Tab.Tester && !Spectator.IsTestAccount) _tab = Tab.Party;
+            // (3.81) the SPAWN tab (spawn items, ammo, raiders): only players the owner gave the spawn menu to, and test accounts
+            _tabBtns[(int)Tab.Tester].gameObject.SetActive(Spectator.CanSpawn);
+            if (_tab == Tab.Tester && !Spectator.CanSpawn) _tab = Tab.Party;
             if (_tab == Tab.Mod && !RelayBackend.IsMod) _tab = Tab.Party;
             if (_typing) { DrawKeyboard(); return; }
             switch (_tab)
@@ -280,14 +280,19 @@ namespace Rago
         void DrawTester()
         {
             var pl = RagoGame.I != null ? RagoGame.I.Player : null;
-            if (pl == null) return;
+            if (pl == null || !Spectator.CanSpawn) return;
             float y = 0.2f;
-            Line("God mode (no damage):", y);
-            Btn(pl.Vitals.God ? "ON" : "OFF", 0.28f, y, 0.16f, () => { pl.Vitals.God = !pl.Vitals.God; if (pl.Vitals.God) pl.Vitals.ResetFull(); }, pl.Vitals.God ? Go : (Color?)null);
-            Btn("HEAL", 0.45f, y, 0.14f, () => pl.Vitals.ResetFull()); y -= 0.08f;
-            Line("Invisible to AI (not players):", y);
-            Btn(Tester.Invisible ? "ON" : "OFF", 0.28f, y, 0.16f, () => Tester.Invisible = !Tester.Invisible, Tester.Invisible ? Go : (Color?)null);
-            y -= 0.08f;
+            if (Spectator.IsTestAccount)
+            {
+                // god mode and invisibility: the owner's test accounts only (the spawn menu alone doesn't include them)
+                Line("God mode (no damage):", y);
+                Btn(pl.Vitals.God ? "ON" : "OFF", 0.28f, y, 0.16f, () => { pl.Vitals.God = !pl.Vitals.God; if (pl.Vitals.God) pl.Vitals.ResetFull(); }, pl.Vitals.God ? Go : (Color?)null);
+                Btn("HEAL", 0.45f, y, 0.14f, () => pl.Vitals.ResetFull()); y -= 0.08f;
+                Line("Invisible to AI (not players):", y);
+                Btn(Tester.Invisible ? "ON" : "OFF", 0.28f, y, 0.16f, () => Tester.Invisible = !Tester.Invisible, Tester.Invisible ? Go : (Color?)null);
+                y -= 0.08f;
+            }
+            else { Line("SPAWN MENU - the owner sees everything you spawn.", y, 0.024f, UI.Dim); y -= 0.08f; }
             // ammo: pick standard / AP / incendiary, then add 300 of it for the gun in your hand
             Line("Ammo type:", y);
             Btn("<", -0.12f, y, 0.08f, () => _ammoKind = (_ammoKind + 2) % 3);
@@ -299,6 +304,7 @@ namespace Rago
                 if (g == null) { pl.Toast("Hold a gun to get ammo for it"); return; }
                 var t = _ammoKind == 1 ? AmmoType.AP : _ammoKind == 2 ? AmmoType.Incendiary : AmmoType.Standard;
                 pl.Gear.AddAmmo(g.g.cal, 300, t);
+                RelayBackend.ReportSpawn("300 " + AmmoKinds[_ammoKind] + " " + g.g.cal + " ammo");   // (3.81) the owner hears about every spawn
             }); y -= 0.1f;
             // spawn any item: a board of little models of everything, pick one and point where it goes
             Btn("SPAWN ITEM...", -0.25f, y, 0.42f, () => { Show(false); SpawnBrowser.Open(transform); }, Go); y -= 0.1f;
@@ -488,7 +494,9 @@ namespace Rago
         void DrawMod()
         {
             // page 2: the spawning tools (items, raiders and bosses, ammo, god mode) - the same as the developer's TESTER tab
-            Btn(_modTools ? "< MOD TOOLS" : "SPAWN TOOLS >", 0.4f, -0.39f, 0.26f, () => { _modTools = !_modTools; _typing = false; });
+            // (3.81) moderators no longer get spawning: only if the owner also gave them the spawn menu
+            if (!Spectator.CanSpawn) _modTools = false;
+            else Btn(_modTools ? "< MOD TOOLS" : "SPAWN TOOLS >", 0.4f, -0.39f, 0.26f, () => { _modTools = !_modTools; _typing = false; });
             if (_modTools) { DrawTester(); return; }
             // (3.79) UNDERCOVER: look like any other player (no MOD / OWNER / CC badge, a plain dog tag); the tools all still work
             // (3.80) plus a disguise: a random callsign, body and clothes (new each time); off = your own back

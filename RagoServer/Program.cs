@@ -85,6 +85,7 @@ namespace RagoServer
             Log("Rago game server listening on TCP+UDP " + port);
             LoadData();
             LoadMarket();
+            BackfillBadges();   // (3.81) once: CC / owner badges given before badges.tsv existed
             StartPanel();
             _ = Task.Run(UdpLoop);
             _ = Task.Run(Housekeeping);
@@ -276,6 +277,7 @@ namespace RagoServer
                 case P.CloudGet: CloudSend(c); break;                                   // (3.73) send this player their saved profile
                 case P.CloudPut: { int rev = r.I32(); var blob = r.Bytes(); CloudStore(c, rev, blob); break; }   // (3.73) store their upload
                 case P.AcReport: OnAcReport(c, r.Str(), r.More ? r.Str() : ""); break;   // (3.76) the game's own cheat checks
+                case P.SpawnLog: OnSpawnReport(c, r.Str(), r.More ? r.Str() : ""); break;   // (3.81) the tester spawn tools were used: tell the owner
                 case P.EventReq:
                 {
                     byte kind = r.U8(); int minutes = r.I32();

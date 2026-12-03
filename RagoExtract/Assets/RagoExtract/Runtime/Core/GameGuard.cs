@@ -70,7 +70,7 @@ namespace Rago
             var b = RagoGame.I != null && RagoGame.I.Player != null ? RagoGame.I.Player.Vitals : null;
             if (b == null) return;
             // the tester tools are only for the server's test accounts and moderators: switched on by anyone else = cheating
-            bool allowed = Spectator.IsTestAccount || RelayBackend.IsMod;
+            bool allowed = Spectator.IsTestAccount;   // (3.81) moderators no longer have god mode / invisibility (the spawn menu is given out separately)
             if (!allowed && (b.God || Tester.Invisible))
             {
                 Report(b.God ? "god mode" : "invisible to AI", "tester tool switched on without being a test account or moderator");

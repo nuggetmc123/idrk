@@ -201,7 +201,7 @@ namespace RagoServer
                 Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "" };
                 _playersDirty = true;
                 if (Mods.ContainsKey(c.Key)) Mods[c.Key] = c.Name;
-                if (Mods.ContainsKey(c.Key) || IsDev(c.Key)) Send(c, RoleFrame(c.Key));
+                if (Mods.ContainsKey(c.Key) || IsSpawner(c.Key)) Send(c, RoleFrame(c.Key));
                 if (Wipes.Remove(c.Key)) { Send(c, new W(P.Wipe).Frame()); SaveWipes(); Note("wiped " + c.Name + " (on connect)"); }
                 DeliverSales(c);   // black market sales made while they were away
                 DeliverGifts(c);   // things the owner gave them while they were away
@@ -617,6 +617,8 @@ namespace RagoServer
                 }
                 case "dev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, true); }
                 case "undev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, false); }
+                case "spawner": { var k = K(); if (k == null) return "Unknown player"; return SetSpawner(k.Key, k.Name, true); }      // (3.81) the spawn menu
+                case "unspawner": { var k = K(); if (k == null) return "Unknown player"; return SetSpawner(k.Key, k.Name, false); }
                 case "mod":
                 {
                     var k = K(); if (k == null) return "Unknown player";
@@ -659,6 +661,8 @@ namespace RagoServer
             if (!string.IsNullOrEmpty(msg)) sb.Append("<p class=ok>").Append(H(msg)).Append("</p>");
             // (3.58) moderators up top
             sb.Append("<h2>Moderators (").Append(Mods.Count).Append(")</h2><p>").Append(Mods.Count == 0 ? "<span class=dim>None yet - press Make mod next to a player.</span>" : string.Join(", ", Mods.Values.Select(H))).Append("</p>");
+            // (3.81) everything spawned with the tester tools, newest first
+            SpawnPanel(sb);
             // requests
             sb.Append("<h2>Waiting for your approval (").Append(Pending.Count).Append(")</h2>");
             if (Pending.Count == 0) sb.Append("<p class=dim>Nothing waiting.</p>");
@@ -710,6 +714,7 @@ namespace RagoServer
                 if (on != null && InMarket(on)) sb.Append(Btn(sess, "kick", k.Key, "Kick from Market"));
                 sb.Append(mod ? Btn(sess, "unmod", k.Key, "Remove mod") : Btn(sess, "mod", k.Key, "Make mod"));
                 sb.Append(IsDev(k.Key) ? Btn(sess, "undev", k.Key, "Remove test account") : Btn(sess, "dev", k.Key, "Make test account"));
+                sb.Append(HasSpawnGrant(k.Key) ? Btn(sess, "unspawner", k.Key, "Spawn menu: ON", "", "green") : Btn(sess, "spawner", k.Key, "Give spawn menu"));   // (3.81)
                 {
                     byte bb = BadgeBitsOf(k.Key);
                     bool hasCc = (bb & BadgeCc) != 0, hasOwn = (bb & BadgeOwn) != 0;
