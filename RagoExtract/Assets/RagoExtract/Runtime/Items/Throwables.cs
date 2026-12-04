@@ -48,6 +48,8 @@ namespace Rago
 
         public override void HeldUpdate(Hand h, HandInput input)
         {
+            // (3.82) the Market is a safe zone: the pin won't come out (no flashbangs or frags there)
+            if (!_armed && input.TriggerDown && Cold()) { Sfx.Play(Synth.DryFire(), transform.position, 0.4f, 1.3f, 0.5f, 6f); RagoGame.I.Player.Toast("Safe zone - no grenades"); return; }
             if (!_armed && input.TriggerDown) { Arm(); h.Haptic(0.5f, 0.05f); return; }
             // desktop: second click throws it where you're looking
             if (_armed && !XRInputs.VR && input.TriggerDown)
@@ -76,6 +78,8 @@ namespace Rago
         }
 
         /// <summary>Armed by something else (a booby-trapped Christmas present): goes off after this many seconds.</summary>
+        static bool Cold() => RagoGame.I != null && RagoGame.I.SafeZone;
+
         public void ArmNow(float fuse) { bool h = _hinted; _hinted = true; Arm(); _hinted = h; _fuse = fuse; }
 
         void Arm()
@@ -109,11 +113,13 @@ namespace Rago
             {
                 _releasedT = Time.time;
                 // an impact grenade thrown (not just let go of) arms itself, pin or not: it'll go off on what it hits
-                if (Impact && !_armed && slot == null && rb != null && rb.Vel().sqrMagnitude > 6f) { bool hh = _hinted; _hinted = true; Arm(); _hinted = hh; }
+                if (Impact && !_armed && !Cold() && slot == null && rb != null && rb.Vel().sqrMagnitude > 6f) { bool hh = _hinted; _hinted = true; Arm(); _hinted = hh; }
             }
             if (_armed && _wasHeld && !held) Sfx.Play(Synth.SpoonFly(), transform.position, 0.6f, 1f + Random.Range(-0.05f, 0.05f), 0.5f, 12f);
             _wasHeld = held;
             if (!_armed) return;
+            // (3.82) a live grenade that ends up in the safe zone is a dud: the pin goes back in
+            if (Cold()) { _armed = false; if (_pin != null) _pin.gameObject.SetActive(true); return; }
             _fuse -= Time.deltaTime;
             if (_fuse > 0) return;
             _armed = false;
@@ -289,6 +295,8 @@ namespace Rago
         /// <param name="hurtMe">(3.76) false: someone else's blast that can't hurt us (a PLAYER's grenade in a PvE raid)</param>
         public static void Detonate(Vector3 p, bool flash, int attacker, bool local, bool hurtMe = true)
         {
+            // (3.82) the Market is a safe zone: a bang from someone on an old version does nothing here (no blinding)
+            if (!local && RagoGame.I != null && RagoGame.I.SafeZone) return;
             // the visuals can never stop the blast itself (a missing effect once made every grenade a dud)
             try { Fx.Explosion(p, flash); } catch (System.Exception e) { Debug.LogWarning("[Rago] blast fx: " + e.Message); }
             try

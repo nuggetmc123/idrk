@@ -19,6 +19,7 @@ namespace Rago
                 "VOICE IN RAIDS: your voice carries 40 m in a raid, and other players hear you all the way to that distance (it was sent 35 m but cut off at 25 m). A slow moment on the server no longer mutes everyone's mic.",
                 "LESS LAG: the server no longer stops every player's shots and movement while it saves someone's progress - the delayed shots and hits that didn't count when lots of people were on.",
                 "GOD MODE / INVISIBLE: only for the owner's test accounts. They switch off the moment the spawn menu or moderator role is taken away.",
+                "NO GRENADES IN THE MARKET: flashbangs and frags won't arm in the safe zone, and nobody gets blinded there.",
             }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {
                 "PICK YOUR BUNKER PET: menu > SETTINGS > MORE > MORE. Choose who's out in your bunker - Manda as a pug, Manda as a capybara (once you've earned it), the giraffe or the axolotl. A new pet comes straight out when you get it.",
