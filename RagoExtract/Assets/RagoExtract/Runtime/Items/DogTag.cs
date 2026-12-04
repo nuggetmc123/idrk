@@ -15,8 +15,9 @@ namespace Rago
     public class DogTagItem : LootItem
     {
         public const string Id = "dogtag";
-        public const int Normal = 0, Creator = 1, Mod = 2, Admin = 3;
-        static readonly string[] StyleName = { "", "CONTENT CREATOR", "MODERATOR", "ADMIN" };
+        // (3.82) 4 OWNER - polished gold, a gold rim and a crown, "OWNER" stamped across it (an older game shows it as ADMIN gold)
+        public const int Normal = 0, Creator = 1, Mod = 2, Admin = 3, Owner = 4;
+        static readonly string[] StyleName = { "", "CONTENT CREATOR", "MODERATOR", "ADMIN", "OWNER" };
 
         public string victim = "", killer = "", weapon = "", map = "";
         public int style;
@@ -25,7 +26,7 @@ namespace Rago
         static string Clean(string s, int max) { s = (s ?? "").Replace("|", "/").Replace("\n", " ").Trim(); return s.Length > max ? s.Substring(0, max) : s; }
 
         public static ItemData Make(string victim, string killer, string weapon, int style, string map) =>
-            new ItemData(Id) { contents = "T1|" + Clean(victim, 24) + "|" + Clean(killer, 24) + "|" + Clean(weapon, 40) + "|" + Mathf.Clamp(style, 0, 3) + "|" + Clean(map, 30) };
+            new ItemData(Id) { contents = "T1|" + Clean(victim, 24) + "|" + Clean(killer, 24) + "|" + Clean(weapon, 40) + "|" + Mathf.Clamp(style, 0, 4) + "|" + Clean(map, 30) };
 
         public override ItemData Save() => Make(victim, killer, weapon, style, map);
         public override void Load(ItemData d)
@@ -33,13 +34,14 @@ namespace Rago
             var f = (d != null ? d.contents ?? "" : "").Split('|');
             string F(int i) => f.Length > i ? f[i] : "";
             victim = Clean(F(1), 24); killer = Clean(F(2), 24); weapon = Clean(F(3), 40); map = Clean(F(5), 30);
-            style = int.TryParse(F(4), out var s) ? Mathf.Clamp(s, 0, 3) : 0;
+            style = int.TryParse(F(4), out var s) ? Mathf.Clamp(s, 0, 4) : 0;
         }
 
         /// <summary>The style for the local player's own tag: admin (test account) > moderator > content creator > normal.</summary>
         public static int MyStyle()
         {
             if (RelayBackend.Undercover) return Normal;   // (3.79) undercover: a plain steel tag like everyone else's
+            if (Profile.Current != null && Profile.Current.owner) return Owner;   // (3.82) the owner's gold tag
             if (RelayBackend.IsDev) return Admin;
             if (RelayBackend.IsMod) return Mod;
             if (Profile.Current != null && Profile.Current.creator) return Creator;
@@ -50,7 +52,7 @@ namespace Rago
 
         public override string Label => (style > 0 ? StyleName[style] + " " : "") + "Dog Tag: " + Short(victim);
         // a special operator's tag is worth more to collectors
-        public override int Value => style == Admin ? 4000 : style == Mod ? 3000 : style == Creator ? 2500 : 900;
+        public override int Value => style == Owner ? 6000 : style == Admin ? 4000 : style == Mod ? 3000 : style == Creator ? 2500 : 900;
 
         public override void OnGrab(Hand h)
         {
@@ -86,6 +88,7 @@ namespace Rago
                 case Creator: plate = new Color(0.78f, 0.08f, 0.07f); rim = new Color(0.95f, 0.8f, 0.25f); ink = Color.white; break;
                 case Mod:     plate = new Color(0.12f, 0.3f, 0.75f); rim = new Color(0.82f, 0.84f, 0.88f); ink = Color.white; break;
                 case Admin:   plate = new Color(1f, 0.78f, 0.25f); rim = new Color(0.75f, 0.55f, 0.12f); ink = new Color(0.12f, 0.08f, 0.02f); break;
+                case Owner:   plate = new Color(1f, 0.8f, 0.22f); rim = new Color(1f, 0.9f, 0.45f); ink = new Color(0.1f, 0.06f, 0.01f); break;   // (3.82) bright polished gold
                 default:      plate = new Color(0.72f, 0.73f, 0.76f); rim = new Color(0.6f, 0.61f, 0.64f); ink = new Color(0.08f, 0.08f, 0.09f); break;
             }
             var mb = new MB(2);
@@ -125,7 +128,7 @@ namespace Rago
                 mb.Sub(1).Box(bc + new Vector3(0, 0.0012f, 0.0005f), new Vector3(0.0085f, 0.0055f, 0.0012f), new Color(0.1f, 0.22f, 0.6f), 0.0006f);
                 mb.Sub(1).Box(bc + new Vector3(0, -0.0024f, 0.0005f), new Vector3(0.0058f, 0.0058f, 0.0012f), new Color(0.1f, 0.22f, 0.6f), 0.0005f, 1, Quaternion.Euler(0, 0, 45f));
             }
-            else if (t.style == Admin)
+            else if (t.style == Admin || t.style == Owner)
             {
                 // a crown: a band with three points and little balls
                 var dark = new Color(0.55f, 0.38f, 0.06f);

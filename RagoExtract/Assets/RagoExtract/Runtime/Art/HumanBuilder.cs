@@ -1383,7 +1383,12 @@ namespace Rago
             Color navy = new Color(0.08f, 0.14f, 0.38f);
             // (3.80) the plain tape is a light khaki now (was a dark olive): the black letters read from further away
             Color tapeCol = owner ? new Color(0.06f, 0.05f, 0.04f) : mod ? navy : creator ? new Color(0.78f, 0.08f, 0.07f) : new Color(0.46f, 0.42f, 0.31f);
-            var tmb = new MB().Box(Vector3.zero, new Vector3(0.15f, 0.034f, 0.006f), tapeCol, 0.002f);
+            // (3.82) the owner's tape is taller, with a gold border and a second line that says OWNER in gold letters as
+            // big as a name - it used to be just a small crown, easy to miss
+            var tmb = owner
+                ? new MB().Box(new Vector3(0, -0.006f, -0.0008f), new Vector3(0.158f, 0.056f, 0.0055f), new Color(1f, 0.78f, 0.25f), 0.003f)
+                          .Box(new Vector3(0, -0.006f, 0f), new Vector3(0.15f, 0.048f, 0.006f), tapeCol, 0.002f)
+                : new MB().Box(Vector3.zero, new Vector3(0.15f, 0.034f, 0.006f), tapeCol, 0.002f);
             if (mod)
             {
                 var bc = new Vector3(0.112f, 0f, 0.0005f); var silver = new Color(0.82f, 0.84f, 0.88f);
@@ -1395,15 +1400,17 @@ namespace Rago
             }
             if (owner)
             {
+                // (3.82) a bigger crown badge (it was the same size as a CC or MOD badge)
                 var gold = new Color(1f, 0.78f, 0.25f);
-                var bc = new Vector3(0.112f, 0f, 0.0005f);
-                tmb.Cyl(bc + new Vector3(0, 0, -0.003f), bc + new Vector3(0, 0, 0.003f), 0.024f, 0.024f, 20, gold);                       // gold rim
-                tmb.Cyl(bc + new Vector3(0, 0, -0.0035f), bc + new Vector3(0, 0, 0.0036f), 0.02f, 0.02f, 20, new Color(0.06f, 0.05f, 0.04f));   // black patch
-                tmb.Box(bc + new Vector3(0, -0.006f, 0.0042f), new Vector3(0.022f, 0.006f, 0.002f), gold, 0.001f);                          // crown band
+                var bc = new Vector3(0.12f, -0.006f, 0.0005f);
+                const float s = 1.35f;
+                tmb.Cyl(bc + new Vector3(0, 0, -0.003f), bc + new Vector3(0, 0, 0.003f), 0.024f * s, 0.024f * s, 24, gold);                       // gold rim
+                tmb.Cyl(bc + new Vector3(0, 0, -0.0035f), bc + new Vector3(0, 0, 0.0036f), 0.02f * s, 0.02f * s, 24, new Color(0.06f, 0.05f, 0.04f));   // black patch
+                tmb.Box(bc + new Vector3(0, -0.006f * s, 0.0042f), new Vector3(0.022f * s, 0.006f * s, 0.002f), gold, 0.001f);                          // crown band
                 for (int k = -1; k <= 1; k++)
                 {
-                    tmb.Box(bc + new Vector3(k * 0.0085f, 0.002f, 0.0042f), new Vector3(0.005f, 0.011f, 0.002f), gold, 0.001f, 1, Quaternion.Euler(0, 0, k * -14f));   // its three points
-                    tmb.Sphere(bc + new Vector3(k * 0.0094f, 0.0085f, 0.0042f), Vector3.one * 0.0022f, 6, gold);
+                    tmb.Box(bc + new Vector3(k * 0.0085f * s, 0.002f * s, 0.0042f), new Vector3(0.005f * s, 0.011f * s, 0.002f), gold, 0.001f, 1, Quaternion.Euler(0, 0, k * -14f));   // its three points
+                    tmb.Sphere(bc + new Vector3(k * 0.0094f * s, 0.0085f * s, 0.0042f), Vector3.one * 0.0022f * s, 6, gold);
                 }
             }
             if (creator)
@@ -1426,7 +1433,12 @@ namespace Rago
                 var mt = UI.Text(root, "MOD", new Vector3(0.112f, 0.0045f, 0.0068f), 0.0062f, new Color(0.08f, 0.14f, 0.38f), TextAnchor.MiddleCenter, FontStyle.Bold);
                 mt.transform.localRotation = Quaternion.Euler(0, 180f, 0); mt.gameObject.layer = r.chest.gameObject.layer;
             }
-            var tm = UI.Text(root, "", new Vector3(0, 0, 0.0065f), 0.02f, owner ? new Color(1f, 0.8f, 0.3f) : creator || mod ? Color.white : new Color(0.05f, 0.05f, 0.04f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            if (owner)
+            {
+                var ot = UI.Text(root, "OWNER", new Vector3(0, -0.0175f, 0.0065f), 0.019f, new Color(1f, 0.82f, 0.3f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                ot.transform.localRotation = Quaternion.Euler(0, 180f, 0); ot.gameObject.layer = r.chest.gameObject.layer; ot.gameObject.name = "OwnerLine";
+            }
+            var tm = UI.Text(root, "", new Vector3(0, owner ? 0.004f : 0f, 0.0065f), 0.02f, owner ?new Color(1f, 0.8f, 0.3f) : creator || mod ? Color.white : new Color(0.05f, 0.05f, 0.04f), TextAnchor.MiddleCenter, FontStyle.Bold);
             tm.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // readable from the front (text faces away from its +Z)
             tm.gameObject.layer = r.chest.gameObject.layer;
             SetTape(tm, name);
@@ -1485,6 +1497,7 @@ namespace Rago
                 float lean = Mathf.Sin(-tilt * Mathf.Deg2Rad) * 0.017f;   // how far the bottom edge comes forward of the middle
                 z = Mathf.Max(zMid > 0f ? zMid : front, zBot - lean, zTop + lean) + 0.004f;
             }
+            if (root.Find("OwnerLine") != null) z += 0.006f;   // (3.82) the owner's taller tape: its lower edge clear of the surface too
             root.localPosition = new Vector3(0, 0.15f, z);
             root.localRotation = Quaternion.Euler(tilt, 0, 0);
         }

@@ -21,6 +21,7 @@ namespace Rago
                 "GOD MODE / INVISIBLE: only for the owner's test accounts. They switch off the moment the spawn menu or moderator role is taken away.",
                 "UNDERCOVER: other players only ever get your undercover callsign - their RECENT list, party invites and callsign search never show your real one - and a moderator's pointer shows a made-up level and money for it.",
                 "FRIENDS AND PARTIES FROM YOUR BUNKER: + ADD FRIEND adds anyone who's played on the server straight away (no waiting to meet them), and the same keyboard has an INVITE button to invite any online player to your party by callsign.",
+                "OWNER BADGE: the owner's name tape is bigger, with a gold border, a bigger crown and OWNER in gold letters under the name - easy to read from across the Market. The owner's dog tag is polished gold with a crown and OWNER stamped on it.",
                 "NO GRENADES IN THE MARKET: flashbangs and frags won't arm in the safe zone, and nobody gets blinded there.",
             }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {
