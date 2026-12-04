@@ -124,11 +124,19 @@ namespace Rago
         }
         public bool InCart => _inCart && _cart != null;
 
-        public void ApplyPose(bool dead, Vector3 root, Vector3 head, Quaternion headR, Vector3 hl, Quaternion hlR, Vector3 hr, Quaternion hrR, Vector3 vel)
+        public void ApplyPose(bool dead, Vector3 root, Vector3 head, Quaternion headR, Vector3 hl, Quaternion hlR, Vector3 hr, Quaternion hrR, Vector3 vel, bool knocked = false)
         {
+            _vel = vel;   // (3.82) while dead / knocked down this is the push that threw them (the ragdoll flies the same way here)
             if (dead && !_dead) Die();
-            if (!dead && _dead) Revive();
-            _root = root; _head = head; _headR = headR; _hl = hl; _hlR = hlR; _hr = hr; _hrR = hrR; _vel = vel;
+            if (!dead && _dead) { _knocked = false; Revive(); }
+            // (3.82) KNOCKED DOWN (a cart, a grenade, a sniper headshot, a shotgun blast) and still alive: their body goes
+            // ragdoll here too and flies the way theirs did; when they get up, a fresh body stands where they landed
+            if (!dead && !_dead)
+            {
+                if (knocked && !_knocked) Knock(vel);
+                else if (!knocked && _knocked) { _knocked = false; Rebuild(); _snaps.Clear(); _hasPose = false; }
+            }
+            _root = root; _head = head; _headR = headR; _hl = hl; _hlR = hlR; _hr = hr; _hrR = hrR;
             _packetT = Time.time;
             if (!_hasPose) { _hasPose = true; _sRoot = root; _sHead = head; _sHl = hl; _sHr = hr; _sHeadR = headR; _sHlR = hlR; _sHrR = hrR; }
         }
@@ -241,11 +249,24 @@ namespace Rago
             // damage is applied by the owning client; the shooter sends it over the network (NetGame.OnHitActor)
         }
 
+        bool _knocked;
+        void Knock(Vector3 launch)
+        {
+            _knocked = true;
+            if (_modelL != null) Destroy(_modelL);
+            if (_modelR != null) Destroy(_modelR);
+            _itemL = _itemR = null; _heldL = _heldR = "";   // (sent again when they're back up)
+            _rig.SetRagdoll(true, Vector3.zero, _rig.chest.position, launch);
+            Sfx.Play(Synth.BodyFall(), _rig.hips.position, 0.7f, 1f, 1f, 25f);
+        }
+
         public void Die()
         {
             if (_dead) return;
             _dead = true;
-            _rig.SetRagdoll(true, _vel * 0.5f, _rig.chest.position, _vel);
+            // already flying as a ragdoll (knocked down, then finished off): it just carries on
+            if (!_knocked) _rig.SetRagdoll(true, Vector3.zero, _rig.chest.position, Vector3.ClampMagnitude(_vel, 8f));
+            _knocked = false;
             if (_modelL != null) Destroy(_modelL);
             if (_modelR != null) Destroy(_modelR);
             _itemL = _itemR = null;
@@ -353,7 +374,7 @@ namespace Rago
             _sRoot = Vector3.Lerp(_sRoot, tRoot + ahead, k); _sHead = Vector3.Lerp(_sHead, tHead + ahead, k);
             _sHl = Vector3.Lerp(_sHl, tHl + ahead, k); _sHr = Vector3.Lerp(_sHr, tHr + ahead, k);
             _sHeadR = Quaternion.Slerp(_sHeadR, tHeadR, k); _sHlR = Quaternion.Slerp(_sHlR, tHlR, k); _sHrR = Quaternion.Slerp(_sHrR, tHrR, k);
-            if (_dead) return;
+            if (_dead || _knocked) return;
             if (!seated) Footsteps.Track(ref _stepLast, ref _stepDist, ref _stepLeft, _sRoot, _sHeadR * Vector3.forward, dt, 0.65f, 1.8f, 55f);
             else _stepLast = _sRoot;   // other players' footsteps: clearly audible walking, loud running (~50 m)
             // raiders hear other players' footsteps too (unless they're crouched)

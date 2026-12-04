@@ -252,15 +252,18 @@ namespace RagoServer
             l.Name = c.Name; l.Money = money; l.Xp = xp; l.Raids = raids; l.Extracts = extracts; l.Kills = kills; l.Items = items; l.T = now;
             _ledgersDirty = true;
 
-            if (fixes.Count == 0) { SaveLedgers(); return (blob, rev, false); }
+            bool skinsFixed = false;
+            try { skinsFixed = ApplySkinRules(c, root); } catch (Exception e) { Log("skin rules " + c + ": " + e.Message); }   // (3.82) SkinWipe.cs
 
-            // caught: put the save right, seal it again and make it newer than theirs, so the game loads it
-            AcFlag(l, "impossible gain undone: " + string.Join(", ", fixes), strike);
+            if (fixes.Count == 0 && !skinsFixed) { SaveLedgers(); return (blob, rev, false); }
+
+            // caught (or skins taken): put the save right, seal it again and make it newer than theirs, so the game loads it
+            if (fixes.Count > 0) AcFlag(l, "impossible gain undone: " + string.Join(", ", fixes), strike);
             SaveLedgers();
             int newRev = Math.Max(rev, 0) + 1;
             root["money"] = (int)money; root["xp"] = (int)xp; root["raids"] = (int)raids; root["extracts"] = (int)extracts; root["kills"] = (int)kills;
             root["cloudRev"] = newRev;
-            try { return (Reseal(root.ToJsonString(), open.Value.id), newRev, true); }
+            try { return (Reseal(root.ToJsonString(PlainJson), open.Value.id), newRev, true); }   // (3.82) plain escaping, like the game writes
             catch (Exception e) { Log("anti-cheat reseal: " + e.Message); return null; }
         }
 
@@ -350,8 +353,8 @@ namespace RagoServer
             byte f = data[at + 3], f2 = data[at + 4];
             long now = Environment.TickCount64;
             if (!ReferenceEquals(c.PoseRoom, c.Room)) { c.PoseRoom = c.Room; c.PoseHas = false; c.SpeedHits.Clear(); }
-            bool dead = (f & 1) != 0, riding = (f2 & 8) != 0;
-            if (dead || riding) { c.PoseHas = false; return; }   // carts are fast and their poses are seat-relative; dead bodies get flung
+            bool dead = (f & 1) != 0, riding = (f2 & 8) != 0, knocked = (f2 & 16) != 0;   // (3.82) 16: knocked down (a ragdoll, flying)
+            if (dead || riding || knocked) { c.PoseHas = false; return; }   // carts are fast and their poses are seat-relative; dead / knocked bodies get flung
             int p = at + 2 + 1 + 1 + 1 + 4;
             if (p + 12 > end) return;
             float x = BitConverter.ToSingle(data, p), y = BitConverter.ToSingle(data, p + 4), z = BitConverter.ToSingle(data, p + 8);
@@ -509,7 +512,13 @@ namespace RagoServer
                         if (!trusted) bad = "spawned a vehicle (tester tool)";
                         break;
                     case MsgHidden:
-                        if (!trusted && len >= 2 && data[at + 3] != 0) bad = "made themselves invisible to raiders (tester tool)";
+                        // (3.82) invisible is for test accounts only now: from a moderator / spawn-menu player (an older game
+                        // still showed them the button) it's just dropped, no strike; from anyone else it's the cheat
+                        if (len >= 2 && data[at + 3] != 0 && !IsDev(c.Key))
+                        {
+                            if (!trusted) bad = "made themselves invisible to raiders (tester tool)";
+                            else { if (keep == null) { keep = new List<(int, int)>(); ScanKeep(data, at, keep); } continue; }
+                        }
                         break;
                     case MsgItemSpawned:
                         if (trusted) break;

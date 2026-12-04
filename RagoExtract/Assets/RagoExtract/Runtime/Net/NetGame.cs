@@ -51,17 +51,22 @@ namespace Rago
         readonly HashSet<ulong> _helloSent = new HashSet<ulong>();
         bool _wasHost;
 
+        const float VoiceRangeRaid = 40f;   // (3.82) how far your voice carries in a raid (was 35 m sent, 25 m heard)
+
         /// <summary>Microphone audio from VoiceChat (8 kHz u-law frames).</summary>
         public void SendVoice(byte[] frame)
         {
             if (!Live || Spectator.Active) return;
-            if (NetHub.Backend.Rtt > 1.0f) return;   // the line is badly backed up: skip voice until it clears (at 0.3 s it cut out all the time on a TCP-only connection)
+            // the line is badly backed up: skip voice until it clears (at 0.3 s it cut out all the time on a TCP-only connection).
+            // (3.82) Only when voice would have to queue on that TCP line: over UDP it doesn't wait behind anything, and a slow
+            // moment on the server used to silence every mic in the raid
+            if (NetHub.Backend.Rtt > 1.0f && !(NetHub.Backend is RelayBackend rb && rb.UdpOk)) return;
             // voice is by far the biggest thing we send: only to the players who can actually hear you - near you, or in
             // your squad (they hear you on the radio). It used to go to everyone once anyone was near.
             var me = RagoGame.I != null && RagoGame.I.Player != null ? RagoGame.I.Player.transform.position : Vector3.zero;
             var w = W(Msg.Voice);
             w.Write((short)frame.Length); w.Write(frame);
-            float hear = InRaid ? 35f : 25f;
+            float hear = InRaid ? VoiceRangeRaid : 25f;
             if (AgeGate.Restricted)
             {
                 // a younger player: their voice goes to their own squad only, never to strangers
@@ -260,7 +265,8 @@ namespace Rago
                 var cart = p.Driving; Transform ct = cart != null ? cart.transform : null;
                 Quaternion inv = ct != null ? Quaternion.Inverse(ct.rotation) : Quaternion.identity;
                 Vector3 Dv(Vector3 v) => ct != null ? ct.InverseTransformDirection(v) : v;
-                byte f2 = (byte)((keys ? 1 : 0) | (gear ? 2 : 0) | (p.Vitals.OnFire ? 4 : 0) | (ct != null ? 8 : 0));
+                // (3.82) 16: knocked down (a ragdoll, still alive) - the velocity slot then carries the push that threw you
+                byte f2 = (byte)((keys ? 1 : 0) | (gear ? 2 : 0) | (p.Vitals.OnFire ? 4 : 0) | (ct != null ? 8 : 0) | (p.KnockedDown && !p.Dead ? 16 : 0));
                 w.Write(f); w.Write(f2);
                 w.Write(Time.time);   // our clock: the others show us smoothly at a fixed delay (no jumping when packets bunch up)
                 if (ct != null) w.Write((short)cart.Id);
@@ -268,7 +274,7 @@ namespace Rago
                 S3(w, Dv(p.Head.position - root), 0.001f); Q(w, inv * p.Head.rotation);
                 S3(w, Dv(p.HandL.Visual.position - root), 0.001f); Q(w, inv * p.HandL.Visual.rotation);
                 S3(w, Dv(p.HandR.Visual.position - root), 0.001f); Q(w, inv * p.HandR.Visual.rotation);
-                S3(w, ct != null ? Vector3.zero : p.MoveVelocity, 0.01f);
+                S3(w, ct != null ? Vector3.zero : p.Dead || p.KnockedDown ? p.RagdollPush : p.MoveVelocity, 0.01f);
                 if (il != null) { S3(w, Dv(il.transform.position - root), 0.001f); Q(w, inv * il.transform.rotation); }
                 if (ir != null) { S3(w, Dv(ir.transform.position - root), 0.001f); Q(w, inv * ir.transform.rotation); }
                 if (keys) { w.Write(kl); w.Write(kr); _lastKl = kl; _lastKr = kr; }
@@ -816,7 +822,7 @@ namespace Rago
                                 if ((f2 & 2) != 0) rp.ApplyGear(r.ReadString());
                                 if (inCart && rc == null) break;   // a cart we don't have (yet): can't place them in it
                                 rp.SetCart(rc);   // before the pose: switching in / out of a cart starts their playback over
-                                rp.ApplyPose((f & 1) != 0, root, hp, hr, lp, lr, rpp, rr, vel);
+                                rp.ApplyPose((f & 1) != 0, root, hp, hr, lp, lr, rpp, rr, vel, (f2 & 16) != 0);
                                 rp.ApplyHeldPose((f & 8) != 0, glp, glr, (f & 16) != 0, grp, grr, (f & 32) != 0, (f & 64) != 0, (f & 128) != 0);
                                 rp.CommitSnap(st);
                                 break;
@@ -1064,7 +1070,10 @@ namespace Rago
                                 {
                                     // a squad mate further than shouting distance comes over the radio; anyone else only in earshot
                                     var me = RagoGame.I != null && RagoGame.I.Player != null ? RagoGame.I.Player.transform.position : rp.transform.position;
-                                    bool far = (rp.transform.position - me).sqrMagnitude > 25f * 25f;
+                                    // (3.82) in a raid you hear anyone the sender's game sent it to (it was cut at 25 m here while
+                                    // the sender sent it to 35 m: players 25-35 m apart heard nothing)
+                                    float earshot = InRaid ? VoiceRangeRaid : 25f;
+                                    bool far = (rp.transform.position - me).sqrMagnitude > earshot * earshot;
                                     bool squad = InRaid && NetHub.Backend.IsTeammate(from);
                                     if (!far || squad) rp.PlayVoice(frame, far && squad);
                                 }

@@ -295,6 +295,8 @@ namespace Rago
         public string SessionId => _room ?? "";
         public IReadOnlyList<ulong> Peers => _peers;
         public bool FastBroadcast => InSession;   // one copy to the server, it copies to everyone
+        /// <summary>(3.82) The fast lane goes over UDP (not queued behind everything else on the TCP line).</summary>
+        public bool UdpOk => _link != null && _link.Connected && _link.UdpOk;
         public event Action<ulong, byte[]> OnData;
         public event Action<ulong> OnPeerJoined;
         public event Action<ulong> OnPeerLeft;
@@ -525,6 +527,15 @@ namespace Rago
                     bool couldSpawn = CanSpawn;
                     CanSpawn = r.More && r.Bool();   // (3.81) the owner gave this player the spawn menu
                     if (CanSpawn && !couldSpawn && !IsDev) RagoGame.I?.Player?.Toast("You've been given the SPAWN menu - it's in your menu");
+                    // (3.82) god mode and invisible are test-account tools: anyone else has them switched off straight away
+                    // (the moment the spawn menu or moderator role is taken away too)
+                    if (!Spectator.IsTestAccount)
+                    {
+                        var vit = RagoGame.I != null && RagoGame.I.Player != null ? RagoGame.I.Player.Vitals : null;
+                        if (vit != null) vit.God = false;
+                        Tester.Invisible = false;
+                    }
+                    if (couldSpawn && !CanSpawn && !IsDev) RagoGame.I?.Player?.Toast("The SPAWN menu was taken away");
                     Log(IsMod ? "you're a moderator (MOD tab in the menu)" : "moderator role removed");
                     if (IsMod) RagoGame.I?.Player?.Toast("You're a moderator - the MOD tab is in your menu");
                     if (Undercover != wasUc) ShowDisguise();   // (3.80) the undercover disguise goes on (or off) once the server says who you are

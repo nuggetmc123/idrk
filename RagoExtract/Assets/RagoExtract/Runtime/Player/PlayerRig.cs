@@ -429,6 +429,9 @@ namespace Rago
         // (you still look around yourself). After ~2.5 s, once it has stopped tumbling, you get back up where it landed.
         bool _knocked; float _knockT;
         public bool KnockedDown => _knocked;
+        /// <summary>(3.82) The velocity your ragdoll was thrown with (knocked down or killed): other players' games throw
+        /// your body the same way.</summary>
+        public Vector3 RagdollPush;
 
         public void Knockdown(Vector3 launch)
         {
@@ -436,6 +439,7 @@ namespace Rago
             if (Driving != null) LeaveCart();
             HandL.StopClimbing(); HandR.StopClimbing();
             _knocked = true; _knockT = 0f;
+            RagdollPush = launch;   // (3.82) sent to the other players, so your ragdoll flies the same way on their screens
             Cc.enabled = false; _vy = 0f; MoveVelocity = Vector3.zero; Sprinting = false;
             Body.Knock(launch);
             Hud.Damage(0.5f, -launch);
@@ -949,6 +953,9 @@ namespace Rago
         public void OnDeath(Vector3 impulse, Vector3 point)
         {
             if (Driving != null) LeaveCart();
+            // (3.82) the push the killing hit gave the body, as a velocity for the other players' copy of your ragdoll
+            // (already flying from a knockdown: it carries on as it was)
+            if (!_knocked) RagdollPush = MoveVelocity + (impulse.sqrMagnitude > 0.01f ? impulse.normalized * Mathf.Clamp(impulse.magnitude / 12f, 2f, 7f) : Vector3.zero);
             _knocked = false;
             HandL.ForceRelease(); HandR.ForceRelease();
             HandL.SetVisible(false); HandR.SetVisible(false);

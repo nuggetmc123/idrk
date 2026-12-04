@@ -13,6 +13,12 @@ namespace Rago
                 "BIGGER DOG TAGS: the dog tag a player drops when you kill them is almost twice the size - easy to spot on the body and to read in your hand.",
                 "SPAWN MENU: spawning items, ammo and raiders is now only for players the owner gives the SPAWN menu to (moderators don't get it automatically any more). The owner sees everything that's spawned.",
                 "BADGES FIXED: content creator and owner badges given out before 3.80 weren't showing to other players. The server now knows about them, so everyone sees your CC or owner name tape again.",
+                "TRAINING MAP: whenever your progress is wiped you go through a short training map before your bunker - draw, shoot the plates on the range, reload, take your bag off, put on a helmet and extract. Your callsign stays. Nothing you use there costs you anything.",
+                "KNOCKED BACK: a sniper round to the head that your helmet stops, or a shotgun blast, throws you back a little as a ragdoll before you get up. Killed by one, you're thrown back harder.",
+                "RAGDOLLS FOR EVERYONE: when a player is knocked down (a cart, a grenade, a sniper or a shotgun) everyone sees their body fly and land, and get up where it landed - it used to look like they were sliding along standing up. Dead bodies fall the way the shot pushed them on everyone's screen.",
+                "VOICE IN RAIDS: your voice carries 40 m in a raid, and other players hear you all the way to that distance (it was sent 35 m but cut off at 25 m). A slow moment on the server no longer mutes everyone's mic.",
+                "LESS LAG: the server no longer stops every player's shots and movement while it saves someone's progress - the delayed shots and hits that didn't count when lots of people were on.",
+                "GOD MODE / INVISIBLE: only for the owner's test accounts. They switch off the moment the spawn menu or moderator role is taken away.",
             }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {
                 "PICK YOUR BUNKER PET: menu > SETTINGS > MORE > MORE. Choose who's out in your bunker - Manda as a pug, Manda as a capybara (once you've earned it), the giraffe or the axolotl. A new pet comes straight out when you get it.",

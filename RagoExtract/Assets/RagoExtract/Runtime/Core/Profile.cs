@@ -53,6 +53,7 @@ namespace Rago
         // callsign: name + a 4-digit tag, so no two operators ever show the same name (Discord-style)
         public int tag;
         public bool nameSet, tutorialDone;
+        public bool needsTraining;   // (3.82) wiped: the training map comes first (TrainingMap), then the bunker
         public bool inRaid;   // set while a raid is on: still set at the next launch = you quit mid-raid, which counts as dying
         public int tutorialStep;
         public List<MailItem> mailbox = new List<MailItem>();   // DELIVERIES screen in the bunker: bought / traded / sold
@@ -341,6 +342,7 @@ namespace Rago
             medCabinet = new List<ItemData>(); medStocked = false; medRestockRaid = 0;
             mailbox = new List<MailItem>();
             inRaid = false;
+            needsTraining = true;   // (3.82) everyone who's wiped goes through the training map (their callsign stays)
             // the same starter kit a brand-new account gets (guns, meds, armour on the stands, ammo) - not an empty bunker
             var fresh = NewProfile();
             loadout = fresh.loadout;

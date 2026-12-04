@@ -8,7 +8,7 @@ namespace Rago
         static readonly string[] _all = { "dockyard", "pinewood", "oldtown", "underground", "swamp", "northpole" }, _normal = { "dockyard", "pinewood", "oldtown", "underground", "swamp" };
         /// <summary>The raid maps (the North Pole only while the Christmas update is on: Festive.Enabled).</summary>
         public static string[] RaidIds => Festive.Enabled ? _all : _normal;
-        public static string Name(string id) => id == "welcome" ? "Rago Extract" : id == "dockyard" ? "Dockyard" : id == "pinewood" ? "Pinewood Outpost" : id == "oldtown" ? "Old Town" : id == "underground" ? "Underground Sector" : id == "northpole" ? "North Pole" : id == "swamp" ? "The Swamp" : id;
+        public static string Name(string id) => id == "welcome" ? "Rago Extract" : id == TrainingMap.MapId ? "Training" : id == "dockyard" ? "Dockyard" : id == "pinewood" ? "Pinewood Outpost" : id == "oldtown" ? "Old Town" : id == "underground" ? "Underground Sector" : id == "northpole" ? "North Pole" : id == "swamp" ? "The Swamp" : id;
         /// <summary>How hard the map is: the Underground and the North Pole are EXTREME, the islands NORMAL.</summary>
         public static bool Extreme(string id) => id == "underground" || id == "northpole";
         public static string Difficulty(string id) => Extreme(id) ? "EXTREME" : "NORMAL";
@@ -37,6 +37,7 @@ namespace Rago
                 case "bunker": m = go.AddComponent<BunkerMap>(); break;
                 case "market": m = go.AddComponent<MarketMap>(); break;
                 case "welcome": m = go.AddComponent<WelcomeMap>(); break;
+                case TrainingMap.MapId: m = go.AddComponent<TrainingMap>(); break;   // (3.82)
                 case "pinewood": m = go.AddComponent<PinewoodMap>(); break;
                 case "underground": m = go.AddComponent<UndergroundMap>(); break;
                 case "oldtown": m = go.AddComponent<OldTownMap>(); break;

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Rago
 {
-    public enum Area { None, Bunker, Market, Raid, Welcome }
+    public enum Area { None, Bunker, Market, Raid, Welcome, Training }   // (3.82) Training: the training map after a wipe
 
     /// <summary>
     /// Rago Extract entry point. Created automatically when any scene starts, builds the player and the world,
@@ -311,6 +311,8 @@ namespace Rago
             _travelling = true; _recovered = false; _travelStart = Time.unscaledTime;
             // (3.77) no callsign (never picked, or the server said someone else already has it): the ID terminal first
             if (to == Area.Bunker && Profile.Current != null && !Profile.Current.nameSet) to = Area.Welcome;
+            // (3.82) wiped (by a moderator or a new season): the training map first, then the bunker. Your callsign stays.
+            else if (to == Area.Bunker && Profile.Current != null && Profile.Current.needsTraining) to = Area.Training;
             // a recording that was following the camera around (handed to someone / taken off) ends with the raid
             if (CreatorCamRecorder.Active && Player != null && Player.Gear != null && !Player.Gear.CamWorn) CreatorCamRecorder.Stop(Player);
             RemoveEditorPreview();
@@ -320,7 +322,7 @@ namespace Rago
             Player.Frozen = true;
             float t = 0;
             while (!Player.Hud.FadeDone && t < 1.5f) { t += Time.deltaTime; yield return null; }
-            Player.Hud.Center("LOADING\n<size=40>" + (to == Area.Raid ? Maps.Name(rs.map) : to == Area.Welcome ? "Rago Extract" : to.ToString()) + "</size>", 60f);
+            Player.Hud.Center("LOADING\n<size=40>" + (to == Area.Raid ? Maps.Name(rs.map) : to == Area.Welcome ? "Rago Extract" : to == Area.Training ? "Training" : to.ToString()) + "</size>", 60f);
             yield return null;
             // first load: make the sounds you'll hear all the time now (footsteps, impacts...) rather than mid-game
             if (!_soundsReady) { _soundsReady = true; try { Synth.Prewarm(); } catch (System.Exception e) { Debug.LogWarning("[Rago Extract] sound warm-up: " + e.Message); } yield return null; }
@@ -344,7 +346,7 @@ namespace Rago
             // build the new one
             MapRoot = new GameObject("World").transform;
             Area = to;
-            string id = to == Area.Bunker ? "bunker" : to == Area.Market ? "market" : to == Area.Welcome ? "welcome" : rs.map;
+            string id = to == Area.Bunker ? "bunker" : to == Area.Market ? "market" : to == Area.Welcome ? "welcome" : to == Area.Training ? TrainingMap.MapId : rs.map;
             int seed = to == Area.Raid ? rs.seed : 1234;
             float buildT = Time.realtimeSinceStartup;
             Map = Maps.Create(id, MapRoot, seed);
@@ -410,8 +412,28 @@ namespace Rago
             {
                 Player.Vitals.ResetFull();
                 Player.Hud.RaidTimer = "";
-                Player.Gear.Ammo = Profile.Current.stashAmmo;
-                Player.Gear.ApAmmo = Profile.Current.stashAp; Player.Gear.IncAmmo = Profile.Current.stashInc;
+                if (to == Area.Training || from == Area.Training)
+                {
+                    // (3.82) into / out of the training map: you carry exactly your saved kit (after a wipe, the starter kit),
+                    // and nothing picked up there comes out. Fresh ammo arrays first: emptying your hands zeroes them, and in
+                    // the bunker they ARE your stash ammo
+                    int n = Profile.Current.stashAmmo.Length;
+                    Player.Gear.Ammo = new int[n]; Player.Gear.ApAmmo = new int[n]; Player.Gear.IncAmmo = new int[n];
+                    try { Player.Gear.LoadLoadout(Profile.Current.loadout); } catch (System.Exception e) { Debug.LogError("[Rago Extract] training kit: " + e); }
+                }
+                if (to == Area.Training)
+                {
+                    // training ammo: shooting here never uses up your own
+                    int n = Profile.Current.stashAmmo.Length;
+                    var tr = new int[n];
+                    for (int i = 0; i < n; i++) tr[i] = Mathf.Max(120, Profile.Current.stashAmmo[i]);
+                    Player.Gear.Ammo = tr; Player.Gear.ApAmmo = new int[n]; Player.Gear.IncAmmo = new int[n];
+                }
+                else
+                {
+                    Player.Gear.Ammo = Profile.Current.stashAmmo;
+                    Player.Gear.ApAmmo = Profile.Current.stashAp; Player.Gear.IncAmmo = Profile.Current.stashInc;
+                }
             }
             foreach (var sl in new[] { Player.Gear.Primary, Player.Gear.Secondary, Player.Gear.Pistol })
                 if (sl.item is Gun pg) { Synth.Gunshot(pg.g); Synth.GunshotDistant(pg.g); }

@@ -295,6 +295,18 @@ namespace Rago
                 float speed = h.gunId == "cart" ? Mathf.Clamp(h.force * 0.65f, 3f, 9f) : Mathf.Clamp(2f + h.force * 1.1f, 3f, 9f);
                 rig.Knockdown(away * speed + Vector3.up * (1.8f + speed * 0.25f));
             }
+            // (3.82) a SNIPER round to the head (your helmet kept you alive) or a SHOTGUN blast: knocked back a little as a
+            // ragdoll (a shotgun's pellets all land together - the first one does it, the rest find you already down)
+            var hg = Db.Get<GunDef>(h.gunId);
+            bool sniperHead = hg != null && hg.cls == GunClass.Sniper && h.part == BodyPart.Head;
+            bool shotgun = hg != null && (hg.cls == GunClass.Shotgun || hg.pellets > 1) && dmg >= 5f;
+            if (Health > 0f && (sniperHead || shotgun) && !rig.KnockedDown)
+            {
+                Vector3 back = h.dir.sqrMagnitude > 0.01f ? h.dir.normalized : -rig.Head.forward;
+                back.y = 0f; back = back.sqrMagnitude > 0.01f ? back.normalized : -rig.transform.forward;
+                float speed = sniperHead ? 4f : 3f;
+                rig.Knockdown(back * speed + Vector3.up * (sniperHead ? 2f : 1.6f));
+            }
             rig.Hud.Damage(Mathf.Clamp01(dmg / 40f), h.dir);
             if (dmg > 12 && Random.value < (h.part == BodyPart.Thorax ? 0.7f : 0.45f)) Bleed = Mathf.Min(4f, Bleed + (h.part == BodyPart.Thorax ? 0.9f : 0.6f));
             // where you're hit matters
@@ -322,7 +334,7 @@ namespace Rago
             {
                 Health = 0;
                 LastKillHit = h; LastDeathReason = null;
-                rig.OnDeath(h.dir * Mathf.Max(30f, h.force * 25f), h.point);
+                rig.OnDeath(h.dir * Mathf.Max(30f, h.force * 25f) * (sniperHead || shotgun ? 2.2f : 1f), h.point);   // (3.82) killed by a sniper headshot / shotgun: thrown back harder
                 OnLocalDeath?.Invoke(h.attacker);
             }
         }

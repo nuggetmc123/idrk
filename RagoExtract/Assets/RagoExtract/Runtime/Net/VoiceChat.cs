@@ -155,8 +155,8 @@ namespace Rago
             v._src = go.AddComponent<AudioSource>();
             v._src.spatialBlend = 1f;
             v._src.rolloffMode = AudioRolloffMode.Linear;
-            v._src.minDistance = 2f;
-            v._src.maxDistance = 30f;
+            v._src.minDistance = 3f;    // (3.82) full volume a little further out, and audible to the edge of raid voice range
+            v._src.maxDistance = 42f;
             v._src.dopplerLevel = 0f;
             v._src.loop = true;
             v._src.clip = AudioClip.Create("voice", Rate * 2, 1, Rate, true, v.OnRead);
