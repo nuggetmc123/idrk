@@ -504,7 +504,17 @@ namespace RagoServer
         {
             string path = rq.Path.TrimEnd('/');
             // public pages (no login): the privacy policy (for the store listing)
-            if (rq.Method != "POST" && (path.EndsWith("/privacy") || path.EndsWith("/privacy.html") || path.EndsWith("/privacy-policy"))) return new Resp { Html = PrivacyPage() };
+            bool privacy = path.EndsWith("/privacy") || path.EndsWith("/privacy.html") || path.EndsWith("/privacy-policy");
+            if (privacy && rq.Method != "POST") return new Resp { Html = PrivacyPage() };
+            if (privacy)
+            {
+                // (3.82) the privacy page's contact form (questions, "send me my data", "delete my data")
+                var pf = ParseForm(rq.Body);
+                string ip = (rq.Header("X-Real-IP") ?? rq.Header("X-Forwarded-For") ?? "").Split(',')[0].Trim();
+                (bool ok, string msg) res;
+                lock (Lock) res = OnPrivacyForm(pf, ip);
+                return new Resp { Html = PrivacyPage(res.msg, res.ok) };
+            }
             string sess = rq.Cookie("rs");
             lock (Lock) { if (sess == null || !Sessions.TryGetValue(sess, out var t) || DateTime.UtcNow - t > TimeSpan.FromHours(12)) sess = null; }
             Resp Go(string msg = null) => new Resp { Code = 303, Location = msg == null ? "./" : "./?m=" + WebUtility.UrlEncode(msg) };
@@ -622,6 +632,7 @@ namespace RagoServer
                 case "dev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, true); }
                 case "undev": { var k = K(); if (k == null) return "Unknown player"; return SetDev(k.Key, k.Name, false); }
                 case "spawner": { var k = K(); if (k == null) return "Unknown player"; return SetSpawner(k.Key, k.Name, true); }      // (3.81) the spawn menu
+                case "privdone": return PrivacyDone(G("id"));   // (3.82) a privacy request answered (or opened again)
                 case "unspawner": { var k = K(); if (k == null) return "Unknown player"; return SetSpawner(k.Key, k.Name, false); }
                 case "mod":
                 {
@@ -667,6 +678,7 @@ namespace RagoServer
             sb.Append("<h2>Moderators (").Append(Mods.Count).Append(")</h2><p>").Append(Mods.Count == 0 ? "<span class=dim>None yet - press Make mod next to a player.</span>" : string.Join(", ", Mods.Values.Select(H))).Append("</p>");
             // (3.81) everything spawned with the tester tools, newest first
             SpawnPanel(sb);
+            PrivacyPanel(sb, sess);   // (3.82) messages and data requests from the privacy page's contact form
             // requests
             sb.Append("<h2>Waiting for your approval (").Append(Pending.Count).Append(")</h2>");
             if (Pending.Count == 0) sb.Append("<p class=dim>Nothing waiting.</p>");
