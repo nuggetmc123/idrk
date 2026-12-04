@@ -75,13 +75,19 @@ namespace RagoServer
             }
         }
 
-        static void SaveLedgers()
+        // (3.82) LAG FIX: this used to rewrite the whole anticheat.tsv (every player ever) on EVERY cloud save - many times a
+        // second with 40+ online, while holding the lock every shot and pose waits on. Now it's only marked changed, and
+        // Housekeeping writes it every 5 s, outside the lock (LedgerLines takes the snapshot).
+        static void SaveLedgers() { }
+
+        /// <summary>The ledger file's lines if anything changed since the last write (call under Lock), else null.</summary>
+        static string[] LedgerLines()
         {
-            if (!_ledgersDirty) return;
+            if (!_ledgersDirty) return null;
             _ledgersDirty = false;
             string N(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            Save("anticheat.tsv", Ledgers.Values.Select(l => string.Join("\t", Clean(l.Key), Clean(l.Name), l.Money, l.Xp, l.Raids, l.Extracts, l.Kills, l.Items,
-                N(l.BudMoney), N(l.BudXp), N(l.BudRaids), N(l.BudKills), N(l.BudItems), l.T, l.Credit, l.Strikes, l.Frozen ? "1" : "0", Clean(l.Last), l.LastT)));
+            return Ledgers.Values.Select(l => string.Join("\t", Clean(l.Key), Clean(l.Name), l.Money, l.Xp, l.Raids, l.Extracts, l.Kills, l.Items,
+                N(l.BudMoney), N(l.BudXp), N(l.BudRaids), N(l.BudKills), N(l.BudItems), l.T, l.Credit, l.Strikes, l.Frozen ? "1" : "0", Clean(l.Last), l.LastT)).ToArray();
         }
 
         static Ledger LedgerFor(string key) { LoadLedgers(); return Ledgers.TryGetValue(key, out var l) ? l : null; }

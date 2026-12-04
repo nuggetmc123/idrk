@@ -89,6 +89,8 @@ namespace RagoServer
             StartPanel();
             _ = Task.Run(UdpLoop);
             _ = Task.Run(Housekeeping);
+            _ = Task.Run(CloudWriter);   // (3.82) saves go to disk in the background
+            AppDomain.CurrentDomain.ProcessExit += (_, __) => { try { FlushFiles(); CloudFlush(); } catch { } };   // a restart doesn't lose the last few seconds
             while (true)
             {
                 TcpClient tcp;
@@ -427,6 +429,24 @@ namespace RagoServer
         }
 
         // ------------------------------------------------------------------------------------------- housekeeping
+        /// <summary>(3.82) The player list and anti-cheat ledger, written to disk OUTSIDE the lock (only the snapshot is
+        /// taken under it), so a slow disk never holds up the game traffic.</summary>
+        static readonly object FlushLock = new object();
+        static void FlushFiles()
+        {
+            lock (FlushLock)
+            {
+                string[] players = null, ledger;
+                lock (Lock)
+                {
+                    if (_playersDirty) { _playersDirty = false; players = PlayerLines(); }
+                    ledger = LedgerLines();
+                }
+                if (players != null) Save("players.tsv", players);
+                if (ledger != null) Save("anticheat.tsv", ledger);
+            }
+        }
+
         static async Task Housekeeping()
         {
             int tick = 0;
@@ -440,7 +460,7 @@ namespace RagoServer
                     foreach (var c in Clients.Values) { Send(c, f); if ((DateTime.UtcNow - c.Seen).TotalSeconds > 60) dead.Add(c); }
                 }
                 foreach (var c in dead) { Log(c + " silent for 60 s - dropped"); Drop(c); }
-                lock (Lock) if (_playersDirty) { _playersDirty = false; SavePlayers(); }
+                FlushFiles();
                 lock (Lock) AttestTimeouts();   // (3.78) asked for the store check, never answered
                 if (++tick % 60 == 0)   // every 5 minutes
                     lock (Lock) Log("status: " + Clients.Count + " online, " + Rooms.Count + " rooms, in " + (_rxTcp + _rxUdp) / 1024 / 1024 + " MB, udp out " + _txUdp / 1024 / 1024 + " MB");
