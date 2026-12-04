@@ -23,7 +23,11 @@ namespace Rago.Relay
                           ModReq = 11, Search = 12,
                           ShopPut = 13, ShopGet = 14, ShopBuy = 15, ShopUnlist = 16, EventReq = 17, WatchFrame = 18,
                           CloudGet = 19, CloudPut = 20, AcReport = 21, Attest = 22, ModInfo = 23,
-                          SpawnLog = 24;   // (3.81) the tester spawn tools were used: Str what (e.g. "300 AP 5.56 ammo"), Str where (map / area)
+                          SpawnLog = 24,   // (3.81) the tester spawn tools were used: Str what (e.g. "300 AP 5.56 ammo"), Str where (map / area)
+                          Undercover = 25;   // (3.82) an undercover moderator's made-up callsign (Str, "" = undercover off)
+        // Undercover (3.82): the server gives everyone else that callsign instead of the real one (room lists, invites and
+        // whispers - so RECENT never shows who it really is) and the moderator pointer gets a made-up level and money for
+        // it. Only taken from moderators and test accounts. An older server ignores it.
         // ModInfo (3.80): the moderator's pointer asks about a player (callsign) - the server answers ModInfoIn, moderators only.
         // An older server doesn't know it and ignores it.
         // Attest (3.78): the answer to AttestAsk - (Meta attestation token, error text). Token "" = the game couldn't get one

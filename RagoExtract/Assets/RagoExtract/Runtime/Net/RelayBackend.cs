@@ -146,6 +146,16 @@ namespace Rago
                 pl.HandL?.RebuildVisual(); pl.HandR?.RebuildVisual();
             }
             if (NetGame.Live) NetGame.I.Announce();
+            Instance?.TellShownName();
+        }
+
+        /// <summary>(3.82) Tells the server (and anyone here with you) the callsign others should see: the undercover one,
+        /// or your own. The server hands that name out instead of your real one, so nobody's RECENT list shows it.</summary>
+        void TellShownName()
+        {
+            if (_link == null || !_link.Connected) return;
+            _link.Send(new W(P.Undercover).Str(Undercover ? ShownName : "").Frame());
+            foreach (var p in _peers) SendSys(p, 3, ShownName);
         }
         public static bool Banned { get; private set; }
         /// <summary>(3.58) The server said this version is too old: everything but your bunker is locked until you update.
@@ -526,7 +536,7 @@ namespace Rago
                     IsDev = r.More && r.Bool();   // (3.76) a test account: only the server can say so
                     bool couldSpawn = CanSpawn;
                     CanSpawn = r.More && r.Bool();   // (3.81) the owner gave this player the spawn menu
-                    if (CanSpawn && !couldSpawn && !IsDev) RagoGame.I?.Player?.Toast("You've been given the SPAWN menu - it's in your menu");
+                    if (CanSpawn && !couldSpawn && !IsDev) RagoGame.I?.Player?.Toast("You've been given the SPAWN menu - it's in the MOD tab of your menu");
                     // (3.82) god mode and invisible are test-account tools: anyone else has them switched off straight away
                     // (the moment the spawn menu or moderator role is taken away too)
                     if (!Spectator.IsTestAccount)
@@ -539,6 +549,7 @@ namespace Rago
                     Log(IsMod ? "you're a moderator (MOD tab in the menu)" : "moderator role removed");
                     if (IsMod) RagoGame.I?.Player?.Toast("You're a moderator - the MOD tab is in your menu");
                     if (Undercover != wasUc) ShowDisguise();   // (3.80) the undercover disguise goes on (or off) once the server says who you are
+                    else if (Undercover) TellShownName();   // (3.82) reconnected undercover: the server needs the made-up name again
                     break;
                 }
                 case P.Outdated:
@@ -1452,7 +1463,7 @@ namespace Rago
                     if (p.Length >= 3 && p[1] != _pendingRaidSession && !FollowedRecently(p[1])) FollowLeader(p[0], p[1], p[2], p.Length >= 4 && p[3] == "1");
                     break;
                 }
-                case 9: SendSys(from, 3, MyName()); if (_partyCode != null && !_inPartySession) SendSys(from, 4, _partyCode); break;
+                case 9: SendSys(from, 3, ShownName); if (_partyCode != null && !_inPartySession) SendSys(from, 4, _partyCode); break;   // (3.82) undercover: the made-up callsign, never the real one
                 case 10: _acks.Add(from); break;
                 case 11: SendSys(from, 12, text); break;
                 case 12:

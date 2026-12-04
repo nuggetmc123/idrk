@@ -418,7 +418,7 @@ namespace RagoServer
         static void SendBadges(Room room)
         {
             if (room == null) return;
-            var list = room.Members.Select(m => (m.Id, b: BadgeBitsOf(m.Key))).Where(x => x.b != 0).ToList();
+            var list = room.Members.Where(m => Pub(m) == m.Name).Select(m => (m.Id, b: BadgeBitsOf(m.Key))).Where(x => x.b != 0).ToList();   // (3.82) undercover: no badge
             var w = new W(P.Badges).U16(list.Count);
             foreach (var (id, b) in list) w.U64(id).U8(b);
             var f = w.Frame();

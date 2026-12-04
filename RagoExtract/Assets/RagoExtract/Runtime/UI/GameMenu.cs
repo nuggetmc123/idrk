@@ -58,7 +58,9 @@ namespace Rago
             for (int i = 0; i < names.Length; i++)
             {
                 var t = (Tab)i;
-                _tabBtns.Add(UI.Button(_panel, names[i], new Vector3(-0.48f + (i == 6 ? 7 : i == 7 ? 6 : i) * 0.137f, 0.3f, 0), new Vector2(0.13f, 0.075f), () => { _tab = t; _typing = false; _page = 0; _dlcSel = null; _modTools = false; _dirty = true; Sfx.UI(Synth.Beep(), 0.2f); }));
+                // (3.82) no SPAWN tab any more (spawning lives in the MOD tab): NOTES, DLC and MOD slide left into its place
+                int slot = i < 4 ? i : i == 5 ? 4 : i == 7 ? 5 : i == 6 ? 6 : 7;
+                _tabBtns.Add(UI.Button(_panel, names[i], new Vector3(-0.48f + slot * 0.137f, 0.3f, 0), new Vector2(0.13f, 0.075f), () => { _tab = t; _typing = false; _page = 0; _dlcSel = null; _modTools = false; _dirty = true; Sfx.UI(Synth.Beep(), 0.2f); }));
             }
             _content = new GameObject("Content").transform;
             _content.SetParent(_panel, false);
@@ -173,6 +175,31 @@ namespace Rago
             if (IsFriend(callsign)) { pl.Toast(callsign + " is already a friend"); return; }
             // only real players: someone you've raided with, or who's in this session (Market / party / raid) now
             string real = KnownPlayer(callsign);
+            // (3.82) not met yet (from your bunker, say): ask the server - anyone who's played here is added straight away
+            if (real == null && NetHub.Online && RelayBackend.Instance != null && !_asking)
+            {
+                _asking = true;
+                string want = callsign;
+                RelayBackend.Instance.Search(want, names =>
+                {
+                    _asking = false;
+                    string hit = names.Find(n => Key(n) == Key(want));
+                    if (hit != null) KnownPlayers.Add(hit);
+                    AddFriendChecked(want);
+                    if (I != null) I._dirty = true;
+                });
+                return;
+            }
+            AddFriendChecked(callsign);
+        }
+        static bool _asking;
+
+        static void AddFriendChecked(string callsign)
+        {
+            var prof = Profile.Current;
+            var pl = RagoGame.I != null ? RagoGame.I.Player : null;
+            if (prof == null || pl == null || IsFriend(callsign)) return;
+            string real = KnownPlayer(callsign);
             if (real == null)
             {
                 // not seen online yet (they may be sitting in their bunker): a request that confirms itself the moment the
@@ -244,11 +271,13 @@ namespace Rago
             _header.text = "MENU   " + (prof != null ? prof.DisplayName : "");
             for (int i = 0; i < _tabBtns.Count; i++) _tabBtns[i].SetColor(i == (int)_tab ? new Color(0.2f, 0.42f, 0.2f) : new Color(0.28f, 0.3f, 0.32f));
             // the MOD tab: only for moderators (the server says who they are)
-            _tabBtns[(int)Tab.Mod].gameObject.SetActive(RelayBackend.IsMod);
-            // (3.81) the SPAWN tab (spawn items, ammo, raiders): only players the owner gave the spawn menu to, and test accounts
-            _tabBtns[(int)Tab.Tester].gameObject.SetActive(Spectator.CanSpawn);
-            if (_tab == Tab.Tester && !Spectator.CanSpawn) _tab = Tab.Party;
-            if (_tab == Tab.Mod && !RelayBackend.IsMod) _tab = Tab.Party;
+            // (3.82) ...and for players the owner gave the spawn menu to (and test accounts): spawning is in the MOD tab now,
+            // the old SPAWN tab is gone
+            bool modTab = RelayBackend.IsMod || Spectator.CanSpawn;
+            _tabBtns[(int)Tab.Mod].gameObject.SetActive(modTab);
+            _tabBtns[(int)Tab.Tester].gameObject.SetActive(false);
+            if (_tab == Tab.Tester) { _tab = Spectator.CanSpawn ? Tab.Mod : Tab.Party; _modTools = true; }
+            if (_tab == Tab.Mod && !modTab) _tab = Tab.Party;
             if (_typing) { DrawKeyboard(); return; }
             switch (_tab)
             {
@@ -475,9 +504,20 @@ namespace Rago
                     UI.Button(_content, ch.ToString(), new Vector3(-0.4725f + i * 0.105f, 0.03f - r * 0.085f, 0), new Vector2(0.095f, 0.075f), () => { if (_typed.Length < 22) _typed += ch; _dirty = true; }, null, BtnStyle.Key);
                 }
             Btn("DEL", 0.37f, 0.03f - 3 * 0.085f, 0.2f, () => { if (_typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1); });
-            Btn("CANCEL", -0.3f, -0.39f, 0.3f, () => { _typing = false; Desktop.Typing = false; }, Stop);
-            if (_kbMod) Btn("PICK", 0.3f, -0.39f, 0.3f, () => { _modTarget = _typed.Trim(); _typing = false; Desktop.Typing = false; }, Go);
-            else Btn("ADD", 0.3f, -0.39f, 0.3f, () => { AddFriend(_typed); if (IsFriend(_typed)) { _typing = false; Desktop.Typing = false; } }, Go);
+            Btn("CANCEL", -0.34f, -0.39f, 0.26f, () => { _typing = false; Desktop.Typing = false; }, Stop);
+            if (_kbMod) Btn("PICK", 0.34f, -0.39f, 0.26f, () => { _modTarget = _typed.Trim(); _typing = false; Desktop.Typing = false; }, Go);
+            else
+            {
+                // (3.82) from anywhere, your bunker too: invite them to your party straight from the callsign
+                Btn("INVITE", 0f, -0.39f, 0.26f, () =>
+                {
+                    string cs = _typed.Trim().ToUpperInvariant();
+                    int h = cs.IndexOf('#');
+                    if (h <= 0 || h != cs.Length - 5) { RagoGame.I.Player.Toast("Type their full callsign with the tag, like GHOST#0193"); Sfx.UI(Synth.UiError(), 0.3f); return; }
+                    Invite(cs); _typing = false; Desktop.Typing = false;
+                }, new Color(0.22f, 0.32f, 0.45f));
+                Btn("ADD FRIEND", 0.34f, -0.39f, 0.26f, () => { AddFriend(_typed); _typing = false; Desktop.Typing = false; }, Go);
+            }
         }
 
         // ---- MOD tab: pick a player, then ban (any length) / unban / wipe / kick. (3.76) Applied straight away - no owner approval.
@@ -496,6 +536,8 @@ namespace Rago
             // page 2: the spawning tools (items, raiders and bosses, ammo, god mode) - the same as the developer's TESTER tab
             // (3.81) moderators no longer get spawning: only if the owner also gave them the spawn menu
             if (!Spectator.CanSpawn) _modTools = false;
+            // (3.82) given the spawn menu but not a moderator: the MOD tab is just the spawning tools
+            else if (!RelayBackend.IsMod) { DrawTester(); return; }
             else Btn(_modTools ? "< MOD TOOLS" : "SPAWN TOOLS >", 0.4f, -0.39f, 0.26f, () => { _modTools = !_modTools; _typing = false; });
             if (_modTools) { DrawTester(); return; }
             // (3.79) UNDERCOVER: look like any other player (no MOD / OWNER / CC badge, a plain dog tag); the tools all still work

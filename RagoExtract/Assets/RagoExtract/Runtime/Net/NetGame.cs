@@ -781,7 +781,7 @@ namespace Rago
                                 {
                                     // two operators with the same callsign + tag: the newer one (higher id) gets a fresh tag
                                     // (3.80) undercover: the disguise gets a new callsign instead - your real tag is left alone
-                                    if (RelayBackend.Undercover) RelayBackend.NewUndercoverName();
+                                    if (RelayBackend.Undercover) { RelayBackend.NewUndercoverName(); RelayBackend.ShowDisguise(); }
                                     else
                                     {
                                         me.tag = Profile.NewTagFor(me.tag); me.Save();

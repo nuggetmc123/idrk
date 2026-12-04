@@ -267,14 +267,15 @@ namespace RagoServer
             var res = new List<string>();
             if (q.Length == 0) return res;
             int Score(string n) { var l = n.ToLowerInvariant(); return l.StartsWith(q) ? 0 : l.Contains(q) ? 1 : 9; }
-            foreach (var n in Clients.Values.Select(x => x.Name).Where(n => n != "?" && Score(n) < 9).OrderBy(Score).ThenBy(n => n.Length))
+            foreach (var n in Clients.Values.Select(Pub).Where(n => n != "?" && Score(n) < 9).OrderBy(Score).ThenBy(n => n.Length))
                 if (!res.Contains(n)) { res.Add(n); if (res.Count >= max) return res; }
             foreach (var n in Players.Values.OrderByDescending(k => k.Seen).Select(k => k.Name).Where(n => Score(n) < 9).OrderBy(Score))
                 if (!res.Exists(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase))) { res.Add(n); if (res.Count >= max) return res; }
             return res;
         }
 
-        static Client OnlineByName(string name) => Clients.Values.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        static Client OnlineByName(string name) => Clients.Values.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? Clients.Values.FirstOrDefault(x => x.Shown.Length > 0 && string.Equals(Pub(x), name, StringComparison.OrdinalIgnoreCase));   // (3.82) or an undercover name
         static Known KnownByName(string name) => Players.Values.Where(k => string.Equals(k.Name, name, StringComparison.OrdinalIgnoreCase)).OrderByDescending(k => k.Seen).FirstOrDefault();
         static bool InMarket(Client c) => c.Room != null && c.Room.Name.StartsWith("RagoMarket", StringComparison.Ordinal);
 
@@ -311,6 +312,9 @@ namespace RagoServer
         {
             if (string.IsNullOrEmpty(c.Key) || !Mods.ContainsKey(c.Key)) return;
             target = (target ?? "").Trim(); if (target.Length == 0 || target.Length > 64) return;
+            // (3.82) pointing at an undercover moderator: their made-up name gets a made-up level and money
+            var uc = Clients.Values.FirstOrDefault(x => x.Shown.Length > 0 && Pub(x) != x.Name && string.Equals(Pub(x), target, StringComparison.OrdinalIgnoreCase));
+            if (uc != null) { SendCoverInfo(c, target, uc.Shown); return; }
             var on = OnlineByName(target); var known = on == null ? KnownByName(target) : null;
             string key = on != null ? on.Key : known?.Key;
             var l = key == null ? null : LedgerFor(key);

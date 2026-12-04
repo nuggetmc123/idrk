@@ -11,7 +11,7 @@ namespace Rago
                 "HOT MAP: the raid board shows which map is being raided the most right now - a glowing HOT MAP tag over its name with how many players are in it. Open any map to see RAIDING NOW. It updates every 20 seconds.",
                 "PEANUT8 IS BACK: the Peanut8 streamer figurine - a glossy cartoon peanut in a gaming headset with a controller - can turn up in the STREAMER BOX again.",
                 "BIGGER DOG TAGS: the dog tag a player drops when you kill them is almost twice the size - easy to spot on the body and to read in your hand.",
-                "SPAWN MENU: spawning items, ammo and raiders is now only for players the owner gives the SPAWN menu to (moderators don't get it automatically any more). The owner sees everything that's spawned.",
+                "SPAWN MENU: spawning items, ammo and raiders is now only for players the owner gives the SPAWN menu to (moderators don't get it automatically any more). The owner sees everything that's spawned. The spawn tools are in the MOD tab (the separate SPAWN tab is gone).",
                 "BADGES FIXED: content creator and owner badges given out before 3.80 weren't showing to other players. The server now knows about them, so everyone sees your CC or owner name tape again.",
                 "TRAINING MAP: whenever your progress is wiped you go through a short training map before your bunker - draw, shoot the plates on the range, reload, take your bag off, put on a helmet and extract. Your callsign stays. Nothing you use there costs you anything.",
                 "KNOCKED BACK: a sniper round to the head that your helmet stops, or a shotgun blast, throws you back a little as a ragdoll before you get up. Killed by one, you're thrown back harder.",
@@ -19,6 +19,8 @@ namespace Rago
                 "VOICE IN RAIDS: your voice carries 40 m in a raid, and other players hear you all the way to that distance (it was sent 35 m but cut off at 25 m). A slow moment on the server no longer mutes everyone's mic.",
                 "LESS LAG: the server no longer stops every player's shots and movement while it saves someone's progress - the delayed shots and hits that didn't count when lots of people were on.",
                 "GOD MODE / INVISIBLE: only for the owner's test accounts. They switch off the moment the spawn menu or moderator role is taken away.",
+                "UNDERCOVER: other players only ever get your undercover callsign - their RECENT list, party invites and callsign search never show your real one - and a moderator's pointer shows a made-up level and money for it.",
+                "FRIENDS AND PARTIES FROM YOUR BUNKER: + ADD FRIEND adds anyone who's played on the server straight away (no waiting to meet them), and the same keyboard has an INVITE button to invite any online player to your party by callsign.",
                 "NO GRENADES IN THE MARKET: flashbangs and frags won't arm in the safe zone, and nobody gets blinded there.",
             }),
             ("3.80", "New pets, pick your bunker pet, and the Cutie Bundle", new[] {

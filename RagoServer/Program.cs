@@ -23,6 +23,7 @@ namespace RagoServer
         sealed class Client
         {
             public ulong Id; public uint Token; public string Name = "?", Ver = "", Key = "", Device = "", Ip = ""; public bool Refused;
+            public string Shown = "";   // (3.82) an undercover moderator's made-up callsign ("" = not undercover)
             public TcpClient Tcp; public NetworkStream Stream;
             public Room Room; public IPEndPoint Udp;
             public readonly Channel<byte[]> Out = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
@@ -294,6 +295,7 @@ namespace RagoServer
                     break;
                 }
                 case P.ModInfo: OnModInfo(c, r.Str()); break;   // (3.80) the moderator's pointer: level and money
+                case P.Undercover: OnUndercover(c, r.Str()); break;   // (3.82) an undercover moderator's made-up callsign
                 case P.Join:
                 {
                     string name = r.Str(); int max = r.U8(); bool create = r.Bool(); var props = r.Dict();
@@ -311,9 +313,9 @@ namespace RagoServer
                     c.RoomSinceMs = Environment.TickCount64; c.LastPoseMs = 0;   // (3.80) invisible-player check starts fresh
                     if (room.Host == null) room.Host = c;
                     var w = new W(P.Joined).Str(name).U64(room.Host.Id).Dict(room.Props).U16(others.Count);
-                    foreach (var o in others) w.U64(o.Id).Str(o.Name);
+                    foreach (var o in others) w.U64(o.Id).Str(Pub(o));   // (3.82) an undercover moderator shows by the made-up name
                     Send(c, w.Frame());
-                    var pj = new W(P.PeerJoin).U64(c.Id).Str(c.Name).Frame();
+                    var pj = new W(P.PeerJoin).U64(c.Id).Str(Pub(c)).Frame();
                     foreach (var o in others) Send(o, pj);
                     SendBadges(room);   // (3.80) who here really has a badge
                     break;
@@ -349,9 +351,10 @@ namespace RagoServer
                 case P.Whisper:
                 {
                     string to = r.Str(); var data = r.Bytes();
-                    var t = Clients.Values.FirstOrDefault(x => x != c && x.Ver == c.Ver && string.Equals(x.Name, to, StringComparison.OrdinalIgnoreCase));
+                    // (3.82) an undercover moderator can be reached by either name, and their invites say the made-up one
+                    var t = Clients.Values.FirstOrDefault(x => x != c && x.Ver == c.Ver && (string.Equals(x.Name, to, StringComparison.OrdinalIgnoreCase) || string.Equals(Pub(x), to, StringComparison.OrdinalIgnoreCase)));
                     if (t == null) Send(c, new W(P.NoSuch).Str(to).Frame());
-                    else Send(t, new W(P.WhisperIn).Str(c.Name).U64(c.Id).Bytes(data).Frame());
+                    else Send(t, new W(P.WhisperIn).Str(Pub(c)).U64(c.Id).Bytes(data).Frame());
                     break;
                 }
                 case P.SetHost:
