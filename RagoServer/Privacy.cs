@@ -52,15 +52,19 @@ namespace RagoServer
             if (message.Length == 0 && kind != "delete" && kind != "access") return (false, "Please write a message.");
             if ((kind == "delete" || kind == "access") && callsign.Length == 0) return (false, "Please give your callsign (like GHOST#0193) so we know which account it is.");
             if (email.Length > 0 && (!email.Contains('@') || email.Contains(' '))) return (false, "That email address doesn't look right - leave it empty if you don't want a reply by email.");
-            // at most 5 a day from one internet address, and 200 a day in all (a flood can't fill the disk)
+            // at most 5 a day from one internet address, and 100 a day in all (a flood can't fill the disk). The address only
+            // counts when the web proxy passes it on (X-Real-IP / X-Forwarded-For) - without it everyone would look the same
             long now = Now;
-            string rk = string.IsNullOrEmpty(ip) ? "?" : ip;
-            if (!PrivacyRate.TryGetValue(rk, out var times)) PrivacyRate[rk] = times = new List<long>();
-            times.RemoveAll(t => now - t > 86400);
+            List<long> times = null;
+            if (!string.IsNullOrEmpty(ip))
+            {
+                if (!PrivacyRate.TryGetValue(ip, out times)) PrivacyRate[ip] = times = new List<long>();
+                times.RemoveAll(t => now - t > 86400);
+            }
             LoadPrivacyRequests();
             int today = PrivacyRequests.Count(r => DateTime.TryParse(r.At, out var at) && DateTime.UtcNow - at < TimeSpan.FromDays(1));
-            if (times.Count >= 5 || today >= 200) return (false, "Too many messages - please try again tomorrow.");
-            times.Add(now);
+            if ((times != null && times.Count >= 5) || today >= 100) return (false, "Too many messages - please try again tomorrow.");
+            times?.Add(now);
             var req = new PrivacyRequest { Id = (PrivacyRequests.Count == 0 ? 1 : PrivacyRequests.Max(r => r.Id) + 1), At = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm"), Kind = kind, Callsign = callsign, Email = email, Message = message };
             PrivacyRequests.Add(req);
             while (PrivacyRequests.Count > 1000) PrivacyRequests.RemoveAt(0);
