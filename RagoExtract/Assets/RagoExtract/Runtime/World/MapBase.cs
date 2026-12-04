@@ -1238,7 +1238,12 @@ namespace Rago
         void BuildHills(Rect core, float slab, List<Vector3> spots, List<(Vector3, Vector3)> roads, List<Vector3> sites, bool seaEast, Material ground)
         {
             var b = B;
-            _hox = b.Rng.Range(0f, 100f); _hoz = b.Rng.Range(0f, 100f);
+            // (3.83) the hills' shape comes from the map's own seed, not from wherever the map's random numbers have got to,
+            // so nothing built before them can ever give two players different hills (the two draws stay, so the trees,
+            // rocks and cover after this are where they were)
+            b.Rng.Range(0f, 100f); b.Rng.Range(0f, 100f);
+            var hr = new Rng(Seed * 131 + 977);
+            _hox = hr.Range(0f, 100f); _hoz = hr.Range(0f, 100f);
             _hSlab = slab; _hCore = core; _hSea = seaEast; _hRoads = roads;
             _hFlat.Clear(); _hFlatR.Clear();
             foreach (var s in spots) { _hFlat.Add(s); _hFlatR.Add(55f); }
@@ -1265,7 +1270,7 @@ namespace Rago
             if (tt > pos.y && tt < pos.y + 3f) pos.y = tt;
             Vector3 half = new Vector3(Mathf.Max(0.05f, size.x * 0.5f - 0.05f), Mathf.Max(0.04f, size.y * 0.5f - 0.03f), Mathf.Max(0.05f, size.z * 0.5f - 0.05f));
             Vector3 center = pos + Vector3.up * (size.y * 0.5f + 0.08f);
-            return !Physics.CheckBox(center, half, Quaternion.Euler(0, yaw, 0), ~0, QueryTriggerInteraction.Ignore);
+            return B == null || !B.Blocked(center, half, Quaternion.Euler(0, yaw, 0));   // (3.83) only the map's own colliders: the same crates for everyone
         }
 
         protected void ScatterLoot(List<Vector3> pts, float chance)
@@ -1492,7 +1497,7 @@ namespace Rago
             if (kind == Kind.Streamer)
             {
                 // (3.64) streamer loot: sometimes a pair of OLIVER kicks, otherwise one of the streamer collectibles
-                string[] ids = rng.Chance(0.4f) ? new[] { "sb_oliver", "sb_oliver" } : new[] { new[] { "sb_skid", "val_oways", "val_shush", "sb_unopizza", "sb_peanut" }[rng.Range(0, 5)] };
+                string[] ids = rng.Chance(0.4f) ? new[] { "sb_oliver", "sb_oliver" } : new[] { new[] { "sb_skid", "val_oways", "val_shush", "sb_unopizza", "sb_peanut", "sb_tasty" }[rng.Range(0, 6)] };   // (3.83) + TastyPasty
                 for (int i = 0; i < ids.Length && i < _box.slots.Count; i++)
                 {
                     if (NetGame.Taken(10000 + index * 16 + i)) continue;

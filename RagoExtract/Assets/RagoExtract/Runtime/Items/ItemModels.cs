@@ -34,7 +34,7 @@ namespace Rago
                     Mats.Lit("item_glow_purple", new Color(0.75f, 0.45f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(0.9f, 0.4f, 1.6f)),
                     Mats.Lit("item_glow_violet", new Color(0.8f, 0.5f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(1.5f, 0.55f, 2.6f)),
                     Mats.Lit("item_chrome", w, 1f, 0.95f, Mats.Metal, null, 0f, 0.05f) };
-            if (d.kind == ItemKind.Valuable && (d.shape == 32 || d.shape == 33 || d.shape == 40 || d.shape == 41 || d.shape == 55))   // the streamer figurines: their display base's LED ring glows; (3.76) the meteorite's cracks
+            if (d.kind == ItemKind.Valuable && (d.shape == 32 || d.shape == 33 || d.shape == 40 || d.shape == 41 || d.shape == 55 || d.shape == 56))   // the streamer figurines: their display base's LED ring glows; (3.76) the meteorite's cracks
                 return new[] { m0, m1, m2, m3, Mats.Lit("item_glow_purple", new Color(0.75f, 0.45f, 1f), 0f, 0.6f, null, null, 0f, 0f, false, 0.5f, new Color(0.9f, 0.4f, 1.6f)) };
             return new[] { m0, m1, m2, m3 };
         }
@@ -72,6 +72,7 @@ namespace Rago
             if (d.shape == 37) { at = new Vector3(0, -0.0935f, 0.0524f); return "S1KDM0R3"; }
             if (d.shape == 40) { at = new Vector3(0, -0.0935f, 0.0524f); return "UNOPIZZA"; }
             if (d.shape == 41) { at = new Vector3(0, -0.0935f, 0.0524f); return "OWNER"; }
+            if (d.shape == 56) { at = new Vector3(0, -0.0935f, 0.0524f); return "TASTYPASTY"; }   // (3.83)
             return null;
         }
 
@@ -856,6 +857,89 @@ namespace Rago
                         mb.Sub(1).Capsule(hc + new Vector3(0, Mathf.Sin(a0) * 0.355f, Mathf.Cos(a0) * 0.37f), hc + new Vector3(0, Mathf.Sin(a1) * 0.355f, Mathf.Cos(a1) * 0.37f), 0.032f, 8, gold);
                     }
                     Torus(mb, hc + new Vector3(0, -0.2f, -0.03f), Quaternion.Euler(90f, 0, 0), 0.27f, 0.02f, 28, 6, gold);   // rim at the neck
+                    mb.Pop();
+                    break;
+                }
+                case 56: // (3.83) TASTYPASTY streamer figurine: their operator as a chunky vinyl toy - pink face, black beanie and
+                         // shades, black long-sleeve top, navy trousers, grey belt, fingerless gloves, tan boots - and their
+                         // yellow budgie perched on the right shoulder
+                {
+                    DisplayBase(mb, -0.083f, 0.046f);
+                    Color skin = new Color(0.8f, 0.17f, 0.43f), skinDk = new Color(0.55f, 0.08f, 0.26f), top = new Color(0.06f, 0.06f, 0.075f),
+                        pants = new Color(0.07f, 0.09f, 0.15f), belt = new Color(0.55f, 0.6f, 0.68f), boot = new Color(0.74f, 0.62f, 0.44f),
+                        glove = new Color(0.28f, 0.25f, 0.21f), beanie = new Color(0.05f, 0.05f, 0.06f), shades = new Color(0.02f, 0.02f, 0.025f);
+                    // built in "toy units" (the figure is ~1.5 units tall) and scaled onto the base
+                    mb.Push(new Vector3(0, -0.083f, 0), Quaternion.identity, Vector3.one * 0.1f);
+                    foreach (float s in new[] { -1f, 1f })
+                    {
+                        mb.Sub(0).Box(new Vector3(s * 0.12f, 0.025f, 0.04f), new Vector3(0.2f, 0.05f, 0.33f), new Color(0.3f, 0.25f, 0.18f), 0.02f, 2);   // sole
+                        mb.Sub(0).Box(new Vector3(s * 0.12f, 0.1f, 0.03f), new Vector3(0.19f, 0.13f, 0.3f), boot, 0.06f, 2);                                // tan boot
+                        mb.Sub(2).Capsule(new Vector3(s * 0.12f, 0.15f, 0), new Vector3(s * 0.125f, 0.47f, 0), 0.1f, 0.11f, 14, pants);                    // leg
+                        mb.Sub(0).Box(new Vector3(s * 0.235f, 0.43f, 0.02f), new Vector3(0.06f, 0.17f, 0.11f), Black, 0.02f, 2);                          // pistol holster
+                        mb.Sub(3).Box(new Vector3(s * 0.235f, 0.53f, 0.0f), new Vector3(0.05f, 0.06f, 0.09f), DarkGrey, 0.015f, 1);                       // pistol grip
+                    }
+                    mb.Sub(2).Box(new Vector3(0, 0.5f, 0), new Vector3(0.42f, 0.16f, 0.28f), pants, 0.07f, 2);       // hips
+                    mb.Sub(0).Box(new Vector3(0, 0.565f, 0), new Vector3(0.45f, 0.06f, 0.31f), belt, 0.025f, 2);      // grey belt
+                    mb.Sub(1).Box(new Vector3(0, 0.565f, 0.158f), new Vector3(0.085f, 0.045f, 0.012f), Steel, 0.008f);   // buckle
+                    // torso: a black long-sleeve top over a chunky chest
+                    mb.Sub(2).Sphere(new Vector3(0, 0.75f, 0), new Vector3(0.24f, 0.24f, 0.17f), 18, top);
+                    mb.Sub(2).Box(new Vector3(0, 0.79f, 0.01f), new Vector3(0.44f, 0.32f, 0.26f), top, 0.1f, 3);
+                    mb.Sub(2).Box(new Vector3(0, 0.62f, 0.01f), new Vector3(0.38f, 0.08f, 0.24f), top, 0.035f, 2);   // the top's hem over the belt
+                    // arms hanging at the sides: black sleeves, fingerless gloves, pink fingertips
+                    foreach (float s in new[] { -1f, 1f })
+                    {
+                        Vector3 sh = new Vector3(s * 0.28f, 0.88f, 0), el = new Vector3(s * 0.32f, 0.66f, 0.01f), wr = new Vector3(s * 0.33f, 0.48f, 0.03f);
+                        mb.Sub(2).Sphere(sh, Vector3.one * 0.09f, 14, top);
+                        mb.Sub(2).Capsule(sh, el, 0.082f, 0.076f, 12, top);
+                        mb.Sub(2).Capsule(el, wr, 0.075f, 0.068f, 12, top);
+                        var hand = wr + new Vector3(0, -0.07f, 0.01f);
+                        mb.Sub(0).Box(hand, new Vector3(0.1f, 0.11f, 0.09f), glove, 0.04f, 2);
+                        for (int k = 0; k < 4; k++)
+                            mb.Sub(0).Capsule(hand + new Vector3(0, -0.05f, -0.03f + k * 0.02f), hand + new Vector3(0, -0.085f, -0.03f + k * 0.02f), 0.011f, 6, skin);
+                    }
+                    mb.Sub(0).Cyl(new Vector3(0, 0.93f, 0), new Vector3(0, 1.01f, 0), 0.075f, 0.07f, 14, skin);   // neck
+                    // the big pink head
+                    var hc = new Vector3(0, 1.2f, 0.01f);
+                    mb.Sub(0).Sphere(hc, new Vector3(0.2f, 0.23f, 0.2f), 24, skin);
+                    foreach (float s in new[] { -1f, 1f }) mb.Sub(0).Sphere(hc + new Vector3(s * 0.195f, -0.01f, -0.01f), new Vector3(0.025f, 0.045f, 0.035f), 10, skin);   // ears
+                    mb.Sub(0).Sphere(hc + new Vector3(0, -0.04f, 0.195f), new Vector3(0.026f, 0.03f, 0.024f), 10, skin);   // nose
+                    mb.Sub(0).Box(hc + new Vector3(0, -0.11f, 0.178f), new Vector3(0.06f, 0.012f, 0.012f), skinDk, 0.004f);   // mouth
+                    // black beanie: a dome over the top and a rolled cuff
+                    mb.Sub(2).Sphere(hc + new Vector3(0, 0.02f, -0.005f), new Vector3(0.215f, 0.24f, 0.215f), 22, beanie, 0f, 0.47f);
+                    mb.Sub(2).Tube(hc + new Vector3(0, 0.03f, -0.005f), hc + new Vector3(0, 0.085f, -0.005f), 0.222f, 0.18f, 24, beanie);
+                    // dark shades: two lenses, a bridge and the arms back to the ears
+                    foreach (float s in new[] { -1f, 1f })
+                    {
+                        mb.Sub(3).Box(hc + new Vector3(s * 0.07f, 0.02f, 0.19f), new Vector3(0.1f, 0.045f, 0.02f), shades, 0.008f, 1, Quaternion.Euler(0, s * -12f, 0));
+                        mb.Sub(3).Box(hc + new Vector3(s * 0.17f, 0.025f, 0.09f), new Vector3(0.012f, 0.012f, 0.17f), shades, 0.003f, 1, Quaternion.Euler(0, s * -18f, 0));
+                    }
+                    mb.Sub(3).Box(hc + new Vector3(0, 0.03f, 0.2f), new Vector3(0.05f, 0.012f, 0.012f), shades, 0.003f);
+                    // THE BUDGIE on the right shoulder: lime-yellow, faint grey bars on the back of the head, a black eye,
+                    // pale blue cere, a peach hooked beak, little dark throat spots, pink feet and a long tail
+                    {
+                        Color yel = new Color(0.95f, 0.88f, 0.06f), yelHead = new Color(0.98f, 0.93f, 0.14f), wing = new Color(0.86f, 0.82f, 0.08f),
+                            bar = new Color(0.48f, 0.48f, 0.3f), cere = new Color(0.74f, 0.78f, 0.86f), beak = new Color(0.96f, 0.74f, 0.56f), feet = new Color(0.92f, 0.7f, 0.7f);
+                        mb.Push(new Vector3(0.3f, 0.975f, 0.0f), Quaternion.identity, Vector3.one * 1.18f);   // a bit bigger, standing on the shoulder
+                        var bc = new Vector3(0f, 0.085f, 0.0f);
+                        mb.Sub(3).Sphere(bc, new Vector3(0.068f, 0.092f, 0.072f), 16, yel);                                // body
+                        var bh = bc + new Vector3(0, 0.105f, 0.022f);
+                        mb.Sub(3).Sphere(bh, new Vector3(0.058f, 0.058f, 0.06f), 16, yelHead);                              // head
+                        foreach (float s in new[] { -1f, 1f })
+                        {
+                            mb.Sub(3).Sphere(bc + new Vector3(s * 0.058f, -0.005f, -0.018f), new Vector3(0.022f, 0.072f, 0.058f), 12, wing);   // folded wing
+                            for (int k = 0; k < 3; k++) mb.Sub(0).Box(bc + new Vector3(s * 0.078f, 0.02f - k * 0.024f, -0.02f), new Vector3(0.004f, 0.006f, 0.05f), bar, 0.001f);   // wing bars
+                            mb.Sub(0).Sphere(bh + new Vector3(s * 0.05f, 0.012f, 0.022f), Vector3.one * 0.011f, 8, Black);          // eye
+                            mb.Sub(3).Sphere(bh + new Vector3(s * 0.052f, 0.016f, 0.026f), Vector3.one * 0.0035f, 6, Color.white); // eye glint
+                            mb.Sub(0).Capsule(bc + new Vector3(s * 0.022f, -0.085f, 0.01f), bc + new Vector3(s * 0.022f, -0.1f, 0.035f), 0.008f, 6, feet);   // toes over the shoulder
+                        }
+                        for (int k = 0; k < 4; k++)   // fine grey bars over the back of the head
+                            mb.Sub(0).Box(bh + new Vector3(0, 0.03f - k * 0.016f, -0.045f + k * 0.004f), new Vector3(0.07f, 0.005f, 0.012f), bar, 0.002f, 1, Quaternion.Euler(-30f + k * 10f, 0, 0));
+                        mb.Sub(3).Sphere(bh + new Vector3(0, 0.0f, 0.058f), new Vector3(0.022f, 0.014f, 0.013f), 10, cere);           // cere
+                        mb.Sub(3).Sphere(bh + new Vector3(0, -0.026f, 0.058f), new Vector3(0.016f, 0.026f, 0.014f), 10, beak);        // hooked beak
+                        for (int k = 0; k < 3; k++) mb.Sub(0).Sphere(bc + new Vector3(-0.022f + k * 0.022f, 0.06f, 0.066f), Vector3.one * 0.0055f, 6, Black);   // throat spots
+                        mb.Sub(3).Capsule(bc + new Vector3(0, -0.04f, -0.06f), bc + new Vector3(0, -0.2f, -0.15f), 0.018f, 0.008f, 8, wing);   // long tail
+                        mb.Pop();
+                    }
                     mb.Pop();
                     break;
                 }

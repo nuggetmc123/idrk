@@ -183,7 +183,7 @@ namespace Rago
             // every objective met: pay out and open the next job
             for (int i = 0; i < q.goals.Length; i++) SetProg(p, q, i, 0);
             p.questDone.Add(DoneKey(q));
-            p.money += q.money;
+            p.Money += q.money;
             if (q.xp > 0) Levels.Award(q.xp, trader + " job done");
             if (!string.IsNullOrEmpty(q.item) && Db.Get(q.item) != null) Profile.Deliver(new ItemData(q.item), trader + ": " + q.title);
             p.Save();

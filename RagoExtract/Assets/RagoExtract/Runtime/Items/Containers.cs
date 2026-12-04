@@ -209,7 +209,7 @@ namespace Rago
             var plate = ItemModels.Nameplate(d, out var at);
             if (plate != null)
             {
-                var t = UI.Text(model.transform, plate, Vector3.zero, 0.0085f, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                var t = UI.Text(model.transform, plate, Vector3.zero, 0.0085f * Mathf.Min(1f, 8f / plate.Length), Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);   // (3.83) longer names a little smaller, to fit the plate
                 t.transform.localPosition = at;
                 t.transform.localRotation = Quaternion.Euler(-6f, 0, 0) * Quaternion.Euler(0, 180f, 0);   // facing out of the front, read from in front
             }

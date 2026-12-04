@@ -444,16 +444,37 @@ namespace Rago
         public float GroundAt(Vector3 p)
         {
             Physics.SyncTransforms();
-            return Physics.Raycast(p + Vector3.up * 1.2f, Vector3.down, out var h, 3f, ~0, QueryTriggerInteraction.Ignore) && h.normal.y > 0.6f ? h.point.y : p.y;
+            // (3.83) only this map's own colliders count. It used to be anything in the scene - your own body and hands, the
+            // lift, the bunker / Market still being torn down - so each player's game placed props on different tries, used
+            // a different number of the map's random numbers, and built different HILLS (and trees, rocks, cover) after
+            // that: on some players' screens the hills weren't there and everyone else floated.
+            int n = Physics.RaycastNonAlloc(p + Vector3.up * 1.2f, Vector3.down, _rayBuf, 3f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue; RaycastHit hit = default;
+            for (int i = 0; i < n; i++)
+                if (_rayBuf[i].distance < best && Mine(_rayBuf[i].collider)) { best = _rayBuf[i].distance; hit = _rayBuf[i]; }
+            return best < float.MaxValue && hit.normal.y > 0.6f ? hit.point.y : p.y;
         }
 
         /// <summary>Is there room for a prop of this size here (nothing solid in the way, apart from the ground)?</summary>
         public bool Clear(Vector3 p, Vector3 size, float yaw)
         {
-            Physics.SyncTransforms();
             var he = new Vector3(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
-            return !Physics.CheckBox(p + Vector3.up * (he.y + 0.06f), he, Quaternion.Euler(0, yaw, 0), ~0, QueryTriggerInteraction.Ignore);
+            return !Blocked(p + Vector3.up * (he.y + 0.06f), he, Quaternion.Euler(0, yaw, 0));
         }
+
+        /// <summary>(3.83) Does any of THIS map's solid colliders overlap the box? (Players, items and other maps don't
+        /// count, so every player's game gives the same answer while building the same map.)</summary>
+        public bool Blocked(Vector3 center, Vector3 halfExtents, Quaternion rot)
+        {
+            Physics.SyncTransforms();
+            int n = Physics.OverlapBoxNonAlloc(center, halfExtents, _boxBuf, rot, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (Mine(_boxBuf[i])) return true;
+            return false;
+        }
+
+        bool Mine(Collider c) => c != null && Root != null && c.transform.IsChildOf(Root);
+        static readonly RaycastHit[] _rayBuf = new RaycastHit[64];
+        static readonly Collider[] _boxBuf = new Collider[256];
 
         /// <summary>Pick a random spot (from pick) with room for a prop, standing on the ground; false after 10 tries.</summary>
         public bool Spot(System.Func<Vector3> pick, Vector3 size, float yaw, out Vector3 spot)

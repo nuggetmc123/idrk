@@ -28,7 +28,7 @@ namespace Rago
         int _fastStreak, _hpStreak;
         long _lastMoney = -1;
         float _nextT;
-        bool _toldModified, _toldSpeed, _toldHp;
+        bool _toldModified, _toldSpeed, _toldHp, _toldMoney;
 
         void Start()
         {
@@ -40,7 +40,7 @@ namespace Rago
 
         void Update()
         {
-            // (3.77) money has no limit any more, so a money jump isn't reported (CheckMoney is no longer called)
+            try { CheckMoney(); } catch { }   // (3.83) reported again: memory editing to give yourself money
             if (Time.unscaledTime < _nextT) return;
             _nextT = Time.unscaledTime + 10f;
             try { CheckModified(); CheckSpeed(); CheckHealth(); } catch { }
@@ -86,9 +86,10 @@ namespace Rago
             var p = Profile.Current; if (p == null) { _lastMoney = -1; return; }
             if (Time.unscaledTime < _moneyT) return;
             _moneyT = Time.unscaledTime + 1f;
-            long m = p.money;
-            if (_lastMoney >= 0 && m - _lastMoney > 2000000) Report("money jump", "+" + (m - _lastMoney) + " in a second");
+            long m = p.Money;
+            if (_lastMoney >= 0 && m - _lastMoney > 5000000) Report("money jump", "+" + (m - _lastMoney) + " in a second");
             _lastMoney = m;
+            if (Profile.MoneyEdited && !_toldMoney) { _toldMoney = true; Report("money edited", "the scrambled money in memory was changed from outside the game"); }
         }
 
         static void Report(string what, string detail)

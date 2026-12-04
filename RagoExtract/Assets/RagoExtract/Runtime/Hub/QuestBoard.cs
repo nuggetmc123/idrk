@@ -134,7 +134,7 @@ namespace Rago
                     break;
                 case "swampkey": p.swampUnlocked = true; break;
                 case "teeth": if (!p.skins.Contains("bayou")) p.skins.Add("bayou"); break;
-                case "tags": p.money += 15000; break;
+                case "tags": p.Money += 15000; break;
                 case "kicks": if (!p.skins.Contains("goldtooth")) p.skins.Add("goldtooth"); break;
             }
             _rewardText.text = q.title + "\n\n<color=#ffcc66>" + q.reward.Replace(" + ", "\n+ ") + "</color>" + (q.reward.Contains("skin") ? "\n\n<size=60%>paint it on at the booth</size>" : "");

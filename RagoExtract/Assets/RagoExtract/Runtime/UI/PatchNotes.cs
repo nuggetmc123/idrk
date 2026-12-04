@@ -5,6 +5,12 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
+            ("3.83", "Same hills for everyone, sniper fixes and TastyPasty", new[] {
+                "SAME HILLS FOR EVERYONE: some players' games built the raid maps' hills (and the trees and cover after them) differently from everyone else's - on their screen the hills weren't there and other players floated in the air. Every game now builds exactly the same world.",
+                "SNIPERS: the Volga Bolt, Marsh M44 and Ranger Scout now have a scope rail - some of them showed a rail you couldn't put a sight on. Sniper rounds drop about a third as much as before and DMR rounds half as much, so long shots land where you aim.",
+                "NEW STREAMER DROP: the TASTYPASTY figurine - pink face, black beanie and shades, black top and tan boots, with a little yellow budgie on the shoulder. Found in the streamer box.",
+                "NO MORE FREE MONEY: money can't be changed with memory editors any more, and the server undoes impossible jumps in money. Selling, extracting, trading and the black market all work as normal.",
+            }),
             ("3.82", "Training map, ragdolls for everyone and less lag", new[] {
                 "TRAINING MAP: whenever your progress is wiped you go through a short training map before your bunker - draw, shoot the plates on the range, reload, take your bag off, put on a helmet and extract. Your callsign stays. Nothing you use there costs you anything.",
                 "KNOCKED BACK: a sniper round to the head that your helmet stops, or a shotgun blast, throws you back a little as a ragdoll before you get up. Killed by one, you're thrown back harder.",

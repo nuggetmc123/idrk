@@ -94,8 +94,8 @@ namespace Rago
             {
                 // bought with in-game money: straight from your cash, no store checkout
                 var prof = Profile.Current;
-                if (prof == null || prof.money < p.cash) { done?.Invoke(false, "Not enough cash - " + p.name + " costs $" + p.cash.ToString("N0")); return; }
-                prof.money -= p.cash;
+                if (prof == null || prof.Money < p.cash) { done?.Invoke(false, "Not enough cash - " + p.name + " costs $" + p.cash.ToString("N0")); return; }
+                prof.Money -= p.cash;
                 Grant(p);
                 done?.Invoke(true, p.name + " unlocked for $" + p.cash.ToString("N0") + "!");
                 return;
@@ -130,7 +130,7 @@ namespace Rago
             foreach (var u in p.unlocks) if (!prof.dlc.Contains(u)) prof.dlc.Add(u);
             foreach (var id in p.items) Profile.Deliver(new ItemData(id), p.name);
             // (3.80) a bundle's extras, given once: money, levels (your progress into the current level is kept) and its pet
-            if (p.money > 0) prof.money += p.money;
+            if (p.money > 0) prof.Money += p.money;
             if (p.levels > 0)
             {
                 int l = Levels.LevelOf(prof.xp);

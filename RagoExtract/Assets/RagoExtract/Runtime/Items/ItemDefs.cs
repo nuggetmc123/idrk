@@ -346,15 +346,15 @@ namespace Rago
             G("executioner", "Executioner .50", GunClass.DMR, GunStyle.AntiMat, FireAction.Semi, Caliber.C50BMG, 140, 180, 5, 3.0f, 0.2f, V, 22000, true, Finish.Black, Finish.Tan, 0.74f, "Vault-only. Semi-auto anti-materiel rifle.");
 
             // ---------------- SNIPERS (5)
-            G("volga", "Volga Bolt", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C762, 75, 50, 5, 1.6f, 0.2f, C, 1800, false, Finish.Gray, Finish.Wood, 0.72f, "Ancient but lethal bolt-action.");
+            G("volga", "Volga Bolt", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C762, 75, 50, 5, 1.6f, 0.2f, C, 1800, true, Finish.Gray, Finish.Wood, 0.72f, "Ancient but lethal bolt-action, now with a scope rail.");
             G("hunter", "Bolt Hunter 700", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C308, 82, 50, 5, 1.5f, 0.15f, C, 2400, true, Finish.Black, Finish.Wood, 0.6f, "Hunting rifle with a rail for optics.");
             G("polar", "Polar AW", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C308, 92, 55, 10, 1.4f, 0.1f, R, 9000, true, Finish.Od, Finish.Od, 0.66f, "Arctic-proof precision rifle.");
             G("kodiak", "Kodiak .338", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C338, 115, 45, 5, 2.1f, 0.08f, E, 12000, true, Finish.Tan, Finish.Black, 0.7f, "Magnum precision. Rarely seen, never forgotten.");
             G("leviathan", "Leviathan .50", GunClass.Sniper, GunStyle.AntiMat, FireAction.Bolt, Caliber.C50BMG, 170, 40, 5, 3.2f, 0.06f, V, 26000, true, Finish.Black, Finish.Black, 0.82f, "Vault-only. Bolt-action .50 cal. Overkill is underrated.");
 
             // more bolt-actions
-            G("marsh", "Marsh M44", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C762, 72, 45, 5, 1.7f, 0.22f, C, 1300, false, Finish.Gray, Finish.Wood, 0.48f, "Stubby war-surplus carbine. Iron sights, stripper clips, a big kick.");
-            G("ranger", "Ranger Scout", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C308, 78, 55, 5, 1.4f, 0.16f, U, 3200, false, Finish.Black, Finish.Od, 0.5f, "Short, handy scout rifle with proper notch-and-post iron sights.");
+            G("marsh", "Marsh M44", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C762, 72, 45, 5, 1.7f, 0.22f, C, 1300, true, Finish.Gray, Finish.Wood, 0.48f, "Stubby war-surplus carbine with a scope rail. Stripper clips, a big kick.");
+            G("ranger", "Ranger Scout", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C308, 78, 55, 5, 1.4f, 0.16f, U, 3200, true, Finish.Black, Finish.Od, 0.5f, "Short, handy scout rifle with a rail for a scope.");
             G("prairie", "Prairie Varmint", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C556, 58, 65, 5, 0.75f, 0.1f, C, 1500, true, Finish.Gray, Finish.Wood, 0.66f, "Light 5.56 bolt gun with a rail. Soft kick, quick follow-ups.");
             G("harrier", "Harrier LR", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C338, 120, 45, 5, 2.0f, 0.07f, R, 10500, true, Finish.Black, Finish.Tan, 0.68f, "Long-range .338 chassis rifle with a 5-round box.");
             G("glacier", "Glacier .338", GunClass.Sniper, GunStyle.Bolt, FireAction.Bolt, Caliber.C338, 118, 45, 5, 2.0f, 0.07f, E, 13000, true, Finish.Gray, Finish.Black, 0.72f, "White-and-grey arctic .338. Reaches across the whole map.");
@@ -509,6 +509,8 @@ namespace Rago
             M(OwnerFigurine, "Owner Figurine", ItemKind.Valuable, Rarity.Vault, 1, 41, new Color(1f, 0.78f, 0.25f), "The rarest thing in Rago Extract: the OWNER in a black suit and a gold crown, ban hammer raised. You can't find it anywhere - if you've got one, the owner gave it to you.");
             // (3.81) PEANUT8 is back: a streamer drop (streamer box only)
             M("sb_peanut", "Peanut8 Figurine", ItemKind.Valuable, E, 8500, 32, new Color(0.85f, 0.65f, 0.38f), "A streamer drop: PEANUT8 - a glossy cartoon peanut in a gaming headset, controller in hand, waving to chat on the LIVE display base. Collectors pay a fortune.");
+            // (3.83) TASTYPASTY: a streamer drop (streamer box only)
+            M("sb_tasty", "TastyPasty Figurine", ItemKind.Valuable, E, 9000, 56, new Color(0.8f, 0.17f, 0.43f), "A streamer drop: TASTYPASTY - pink face, black beanie and shades, black top and tan boots, with a little yellow budgie perched on the shoulder, on the LIVE display base. Collectors pay a fortune.");
             M("sb_skid", "S1KDM0R3 Statue", ItemKind.Valuable, E, 9500, 37, new Color(0.05f, 0.05f, 0.06f), "A streamer drop: S1KDM0R3 - the grim reaper, hooded, scythe in hand, eyes glowing purple, on the LIVE display base. Collectors pay a fortune.");
             M("val_oways", "Oways Cereal", ItemKind.Valuable, E, 8000, 35, new Color(0.95f, 0.55f, 0.1f), "A streamer collectible: OWAYS CEREAL, the streamer's own cereal - a sealed box of crunchy rings with the LIVE sticker on the front. Collectors pay a fortune.");
             M("val_shush", "Shushed Figurine", ItemKind.Valuable, E, 9000, 33, new Color(0.08f, 0.08f, 0.09f), "A streamer collectible: SHUSHED, the operator in full Juggernaut armour, red helmet on, one finger to his lips - shhh. Collectors pay a fortune.");

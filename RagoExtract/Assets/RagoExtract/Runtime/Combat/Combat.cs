@@ -80,6 +80,7 @@ namespace Rago
         {
             public Vector3 pos, vel;
             public float damage, life, travelled, force;
+            public float grav = 1f;   // (3.83) how much gravity pulls this round down (sniper / DMR rounds drop much less)
             public int shooter;
             public string gunId;
             public Transform ignore;
@@ -128,6 +129,10 @@ namespace Rago
             return muzzle;
         }
 
+        /// <summary>(3.83) Bullet drop: snipers and DMRs had full gravity on a fast round and dropped metres over the big
+        /// maps. Sniper rounds now drop about a third as much (~0.15 m at 300 m), DMR rounds half; everything else as before.</summary>
+        public static float DropScale(GunDef gun) => gun == null ? 1f : gun.cls == GunClass.Sniper ? 0.35f : gun.cls == GunClass.DMR ? 0.5f : 1f;
+
         public static void Fire(Vector3 origin, Vector3 dir, GunDef gun, int shooter, Transform ignore, IDamageable ignoreOwner, bool visualOnly, bool tracer, bool localOnly = false, AmmoType ammo = AmmoType.Standard)
         {
             if (ammo == AmmoType.Incendiary) tracer = true;   // incendiary rounds glow as they fly
@@ -143,7 +148,8 @@ namespace Rago
                     damage = gun.damage * DamageScale * (shooter >= 1000 ? RaiderDamageScale : 1f) * (ammo == AmmoType.AP ? 0.9f : ammo == AmmoType.Incendiary ? 0.85f : 1f),
                     punch = (pellets > 1 ? 0.6f : ArmorDef.Penetration(gun.id)) + (ammo == AmmoType.AP ? 2.5f : 0f),
                     ignore = ignore, ignoreOwner = ignoreOwner, tracer = tracer && p == 0, visualOnly = visualOnly, localOnly = localOnly, passCapsule = Random.value < 0.5f,
-                    force = Mathf.Clamp(gun.damage * 0.06f, 1.2f, 9f)
+                    force = Mathf.Clamp(gun.damage * 0.06f, 1.2f, 9f),
+                    grav = DropScale(gun)
                 });
             }
             if (tracer)
@@ -214,7 +220,7 @@ namespace Rago
                     }
                     b.pos += step;
                     b.travelled += len;
-                    b.vel += g * dt;
+                    b.vel += g * (dt * b.grav);
                     b.vel *= 1f - 0.02f * dt; // drag
                 }
                 if (done) _bullets.RemoveAt(i);

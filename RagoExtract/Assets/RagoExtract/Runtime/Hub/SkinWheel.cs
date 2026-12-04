@@ -91,8 +91,8 @@ namespace Rago
             var left = new List<int>();
             for (int i = 0; i < _skins.Count; i++) if (!GunSkins.Owned(_skins[i])) left.Add(i);
             if (left.Count == 0) { _result.text = "You've won every skin on the wheel!"; Sfx.UI(Synth.UiError(), 0.4f); return; }
-            if (Profile.Current == null || Profile.Current.money < Cost) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I?.Player?.Toast("A spin costs $" + Cost.ToString("N0")); return; }
-            Profile.Current.money -= Cost; Profile.Current.Save();
+            if (Profile.Current == null || Profile.Current.Money < Cost) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I?.Player?.Toast("A spin costs $" + Cost.ToString("N0")); return; }
+            Profile.Current.Money -= Cost; Profile.Current.Save();
             Sfx.UI(Synth.Cash(), 0.5f);
             _target = left[Random.Range(0, left.Count)];
             float step = 360f / _skins.Count;

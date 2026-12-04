@@ -123,7 +123,7 @@ namespace Rago
             if (_sellBtn != null) { _sellBtn.Interactable = n > 0; if (_sellBtn.Label != null) _sellBtn.Label.text = n > 0 ? "SELL $" + total.ToString("N0") : "SELL"; }
             _values.text = n == 0 ? "" : vb.ToString();
             _total.text = n == 0 ? "" : "TOTAL  $" + total.ToString("N0");
-            _cash.text = Profile.Current != null ? "your cash  $" + Profile.Current.money.ToString("N0") : "";
+            _cash.text = Profile.Current != null ? "your cash  $" + Profile.Current.Money.ToString("N0") : "";
         }
 
         void Sell()
@@ -135,7 +135,7 @@ namespace Rago
             int xp = Levels.SellXp(total, n);   // (3.80) selling gives XP too (from the price before any double-cash event)
             total *= LiveEvent.Mult(LiveEvent.DoubleCash);   // live event
             _last = n + " item(s)  $" + total.ToString("N0");
-            Profile.Current.money += total;
+            Profile.Current.Money += total;
             Sfx.UI(Synth.Cash(), 0.7f);
             RagoGame.I?.Player?.Toast("Sold " + n + " item(s) for $" + total.ToString("N0") + "  +" + xp * LiveEvent.Mult(LiveEvent.DoubleXp) + " XP");
             Levels.Award(xp);   // after the toast, so a LEVEL UP shows over it

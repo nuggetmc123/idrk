@@ -31,17 +31,17 @@ namespace Rago
             UI.Text(root, "slots  -  blackjack  -  prize wheel", new Vector3(0, 2.95f, 0.6f), 0.09f, new Color(0.95f, 0.9f, 0.8f));
         }
 
-        public static int Cash => Profile.Current != null ? Profile.Current.money : 0;
+        public static int Cash => Profile.Current != null ? Profile.Current.Money : 0;
         public static bool Take(int amount)
         {
-            if (Profile.Current == null || Profile.Current.money < amount) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I?.Player?.Toast("Not enough money for that bet"); return false; }
-            Profile.Current.money -= amount; Profile.Current.Save();
+            if (Profile.Current == null || Profile.Current.Money < amount) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I?.Player?.Toast("Not enough money for that bet"); return false; }
+            Profile.Current.Money -= amount; Profile.Current.Save();
             return true;
         }
         public static void Pay(int amount)
         {
             if (amount <= 0 || Profile.Current == null) return;
-            Profile.Current.money += amount; Profile.Current.Save();
+            Profile.Current.Money += amount; Profile.Current.Save();
             Sfx.UI(Synth.Cash(), 0.6f);
         }
         public static Material Body(string key, Color c) => Mats.Lit(key, c, 0.3f, 0.5f, Mats.Metal, Mats.MetalN, 0.2f, 0.2f);

@@ -565,7 +565,7 @@ namespace Rago
                 if (need > Levels.Current) UI.Text(row, "LVL " + need, new Vector3(0.61f, 0, 0), 0.04f, new Color(1f, 0.45f, 0.4f), TextAnchor.MiddleCenter, FontStyle.Bold);
                 else UI.Button(row, "buy", new Vector3(0.61f, 0, 0), new Vector2(0.17f, 0.085f), () => Buy(d2), null, BtnStyle.Tag);
             }
-            _money.text = "level " + Levels.Current + "   your cash  $" + Profile.Current.money.ToString("N0");
+            _money.text = "level " + Levels.Current + "   your cash  $" + Profile.Current.Money.ToString("N0");
             int v = 0, n = 0;
             foreach (var s in _sell.slots) if (s.item != null && Buys(s.item.def)) { v += SellValue(s.item); n++; }
             _sellLabel.text = n == 0 ? "Put items on the SELL tray" : n + " item(s) for <color=#1d6b2a>$" + v.ToString("N0") + "</color>";
@@ -625,11 +625,11 @@ namespace Rago
             int price = Price(d);
             var prof = Profile.Current;
             if (Levels.Required(d) > Levels.Current) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I.Player.Toast("Reach level " + Levels.Required(d) + " to buy " + d.name); return; }
-            if (prof.money < price) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I.Player.Toast("Not enough money"); return; }
+            if (prof.Money < price) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I.Player.Toast("Not enough money"); return; }
             if (d.kind == ItemKind.Ammo)
             {
                 var sd = (SimpleDef)d;
-                prof.money -= price;
+                prof.Money -= price;
                 prof.stashAmmo[(int)sd.ammoCal] += sd.ammoCount;
                 Sfx.UI(Synth.Cash(), 0.6f);
                 RagoGame.I.Player.Toast("+" + sd.ammoCount + " " + Db.CalName(sd.ammoCal) + " sent to stash");
@@ -639,7 +639,7 @@ namespace Rago
             var slot = _delivery.FirstFree(null);
             Slot free = null;
             foreach (var s in _delivery.slots) if (s.item == null) { free = s; break; }
-            prof.money -= price;
+            prof.Money -= price;
             var it = ItemFactory.Spawn(new ItemData(d.id), free != null ? free.transform.position + Vector3.up * 0.1f : transform.TransformPoint(new Vector3(0, 1.2f, -0.2f)), transform.rotation);
             bool toStash = false;
             if (it != null && free != null && free.Accepts(it)) free.Store(it, false);
@@ -658,7 +658,7 @@ namespace Rago
             if (total == 0) { Sfx.UI(Synth.UiError(), 0.3f); return; }
             int xp = Levels.SellXp(total, n);   // (3.80) selling gives XP too (from the price before any double-cash event)
             total *= LiveEvent.Mult(LiveEvent.DoubleCash);   // live event
-            Profile.Current.money += total;
+            Profile.Current.Money += total;
             Sfx.UI(Synth.Cash(), 0.7f);
             RagoGame.I.Player.Toast("Sold for $" + total.ToString("N0") + "  +" + xp * LiveEvent.Mult(LiveEvent.DoubleXp) + " XP");
             Levels.Award(xp);   // after the toast, so a LEVEL UP shows over it
@@ -970,7 +970,7 @@ namespace Rago
             string items = "Items  " + (count + _overflow.Count) + (_overflow.Count > 0 ? "  (+" + _overflow.Count + " on next page)" : "");
             if (kind != StashKind.Armor)
             {
-                _info.text = "<b>" + prof.DisplayName + "</b>\nCash  <color=#b8f0a0>$" + prof.money.ToString("N0") + "</color>\n" + items +
+                _info.text = "<b>" + prof.DisplayName + "</b>\nCash  <color=#b8f0a0>$" + prof.Money.ToString("N0") + "</color>\n" + items +
                     "\n" + Levels.Describe(prof.xp) + "\nRaids " + prof.raids + "  Extracts " + prof.extracts + "  Kills " + prof.kills;
                 var sb = new System.Text.StringBuilder("AMMO RESERVE\n");
                 int col = 0;

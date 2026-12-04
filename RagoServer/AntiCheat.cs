@@ -36,8 +36,12 @@ namespace RagoServer
         // (3.77) tighter: was 600k an hour / 1M at once - a cheater could give themselves that much with no raids at all. Now
         // money mostly comes from extracting: MoneyPerExtract for each real extract, plus a little over time (trader jobs,
         // bunker jobs, selling things you already had). Black-market sales are always allowed on top (Credit).
-        const double MoneyRate = 150000, MoneyBurst = 300000;
-        const long MoneyPerExtract = 250000;
+        // (3.83) money is checked again (mod menus and memory editors were giving people millions), but far more loosely
+        // than in 3.76: 1.5M an hour builds up to 3M, plus 750k for every extract and 150k for every item that left their
+        // stash / bunker since the last save (sold), plus black-market sales. A legit sell-off fits easily; anything over is
+        // trimmed back (the rest of the save is kept) and only a jump of 5M+ over the limit is a strike. Money is never frozen.
+        const double MoneyRate = 1500000, MoneyBurst = 3000000;
+        const long MoneyPerExtract = 750000, MoneyPerItemGone = 150000, MoneyStrikeOver = 5000000;
         const double XpRate = 40000, XpBurst = 40000;
         const double RaidRate = 12, RaidBurst = 6;
         const double KillRate = 150, KillBurst = 60;
@@ -236,7 +240,20 @@ namespace RagoServer
                 raids = Spend("raids", l.Raids, raids, ref l.BudRaids, 0, false);
                 if (extracts > raids) { fixes.Add("extracts " + extracts + " > raids " + raids); extracts = raids; }
                 if (extracts - l.Extracts > raids - l.Raids && extracts > l.Extracts) { fixes.Add("extracts jumped"); extracts = l.Extracts + Math.Max(0, raids - l.Raids); }
-                // (3.77) money and XP are no longer limited: whatever the save says is kept
+                // (3.83) money: limited again (generously) - see MoneyRate. XP is still unlimited.
+                long moneyExtra = Math.Max(0, extracts - l.Extracts) * MoneyPerExtract + Math.Max(0, l.Items - items) * MoneyPerItemGone + Math.Max(0, l.Credit);
+                {
+                    long had = l.Money, up = money - had;
+                    double room = l.BudMoney + moneyExtra;
+                    if (up > 0 && up > room)
+                    {
+                        long ok = had + (long)room;
+                        fixes.Add("money +" + up.ToString("N0") + " (allowed +" + ((long)room).ToString("N0") + ")");
+                        if (up - (long)room >= MoneyStrikeOver) strike = true;
+                        money = ok; l.BudMoney = 0;
+                    }
+                    else if (up > 0) l.BudMoney = Math.Max(0, l.BudMoney - Math.Max(0, up - moneyExtra));
+                }
                 l.Credit = 0;
                 kills = Spend("kills", l.Kills, kills, ref l.BudKills, 0, false);
                 // items: only flagged (a big haul is possible; the owner decides)

@@ -443,8 +443,8 @@ namespace Rago
             if (_cloudSynced && cloud != null)
             {
                 // (taken even if we've saved again since - otherwise the next upload carries the old numbers and is caught again)
-                Log("the server corrected this save (money $" + me.money + " -> $" + cloud.money + ")", true);
-                me.money = cloud.money; me.xp = cloud.xp; me.raids = cloud.raids; me.extracts = cloud.extracts; me.kills = cloud.kills;
+                Log("the server corrected this save (money $" + me.Money + " -> $" + cloud.Money + ")", true);
+                me.Money = cloud.Money; me.xp = cloud.xp; me.raids = cloud.raids; me.extracts = cloud.extracts; me.kills = cloud.kills;
                 me.cloudRev = Mathf.Max(me.cloudRev, cloud.cloudRev);
                 try { me.SaveLocalOnly(); } catch { }
                 return;

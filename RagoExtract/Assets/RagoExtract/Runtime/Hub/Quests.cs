@@ -180,7 +180,7 @@ namespace Rago
             var p = Profile.Current;
             if (p == null || _title == null) return;
             var j = BunkerJobs.Current(p);
-            _money.text = "your cash  $" + p.money.ToString("N0");
+            _money.text = "your cash  $" + p.Money.ToString("N0");
             // all jobs with their status
             var sb = new System.Text.StringBuilder("BUNKER PLANS\n");
             for (int i = 0; i < BunkerJobs.All.Length; i++)
@@ -208,7 +208,7 @@ namespace Rago
                 bool ok = have >= j.counts[i];
                 r.Append(ok ? "[x] <color=#1d6b2a>" : "[ ] ").Append(def != null ? def.name : j.items[i]).Append("   ").Append(have).Append('/').Append(j.counts[i]).Append(ok ? "</color>" : "").Append('\n');
             }
-            bool cash = p.money >= j.money;
+            bool cash = p.Money >= j.money;
             r.Append(cash ? "[x] <color=#1d6b2a>" : "[ ] <color=#a01818>").Append("Fee  $").Append(j.money.ToString("N0")).Append("</color>");
             int onTray = 0; foreach (var s in _tray.slots) if (s.item != null) onTray++;
             if (onTray > 0) r.Append("\n\n").Append(onTray).Append(" item(s) on the tray");
@@ -242,8 +242,8 @@ namespace Rago
             var j = BunkerJobs.Current(p);
             if (j == null) return;
             if (!BunkerJobs.ItemsDone(p)) { Sfx.UI(Synth.UiError(), 0.3f); RagoGame.I.Player.Toast("Bring the items first"); return; }
-            if (p.money < j.money) { Sfx.UI(Synth.UiError(), 0.3f); RagoGame.I.Player.Toast("Not enough money - fee is $" + j.money.ToString("N0")); return; }
-            p.money -= j.money;
+            if (p.Money < j.money) { Sfx.UI(Synth.UiError(), 0.3f); RagoGame.I.Player.Toast("Not enough money - fee is $" + j.money.ToString("N0")); return; }
+            p.Money -= j.money;
             p.bunkerLevel++;
             p.jobProgress.Clear();
             p.Save();
@@ -321,7 +321,7 @@ namespace Rago
             var p = Profile.Current;
             if (p == null || p.genCash <= 0) { Sfx.UI(Synth.UiError(), 0.3f); RagoGame.I.Player.Toast("Nothing yet - it makes $" + BunkerJobs.GeneratorPerRaid.ToString("N0") + " every raid"); return; }
             int n = p.genCash;
-            p.money += n; p.genCash = 0; p.Save();
+            p.Money += n; p.genCash = 0; p.Save();
             Sfx.UI(Synth.Cash(), 0.7f);
             RagoGame.I.Player.Toast("Collected $" + n.ToString("N0"));
         }

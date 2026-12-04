@@ -11,8 +11,39 @@ namespace Rago
 
     /// <summary>Persistent player progress: money, stash, loadout, stats, settings. Saved as JSON.</summary>
     [System.Serializable]
-    public class Profile
+    public class Profile : ISerializationCallbackReceiver
     {
+        // (3.83) MONEY IS SCRAMBLED IN MEMORY. Memory editors (GameGuardian, Cheat Engine) find your money by searching for
+        // the number you see and changing it. The real amount is now kept XOR'd with a key that changes every time it's set,
+        // plus a check value - the number on screen is never in memory as-is. `money` is only filled in while the save is
+        // being written (the cloud save and the server still read "money"): changing it does nothing.
+        [SerializeField] int money = 6000;
+        [System.NonSerialized] int _mk, _mv, _mc; [System.NonSerialized] bool _mSet;
+        static int _mSeed = System.Environment.TickCount;
+        /// <summary>The player's money (the only way to read or change it).</summary>
+        public int Money
+        {
+            get
+            {
+                if (!_mSet) StoreMoney(money);
+                int v = _mv ^ _mk;
+                if (MoneyCheck(v, _mk) != _mc) { MoneyEdited = true; StoreMoney(v); }   // the scrambled value was changed from outside
+                return v;
+            }
+            set => StoreMoney(value);
+        }
+        /// <summary>(3.83) Something outside the game changed the scrambled money (GameGuard reports it).</summary>
+        [System.NonSerialized] public static bool MoneyEdited;
+        static int MoneyCheck(int v, int k) { unchecked { return (v * 0x2C1B3C6D + 0x297A2D39) ^ (k * 0x5BD1E995) ^ 0x68E31DA4; } }
+        void StoreMoney(int v)
+        {
+            unchecked { _mSeed = _mSeed * 1103515245 + 12345; _mk = _mSeed ^ (int)System.Diagnostics.Stopwatch.GetTimestamp(); }
+            _mv = v ^ _mk; _mc = MoneyCheck(v, _mk); _mSet = true;
+            money = 0;   // nothing to find in memory between saves
+        }
+        public void OnBeforeSerialize() { if (_mSet) money = _mv ^ _mk; }
+        public void OnAfterDeserialize() { StoreMoney(money); }
+
         public static Profile Current;
         /// <summary>The current season (1 = the first real one; everything before it was the test period). Raise it to wipe
         /// every account (money, level, stash, gear, bunker) the next time each player opens the game - paid DLC, callsign,
@@ -22,7 +53,6 @@ namespace Rago
         public int dlcPaidCheck;   // 1 = packs claimed for free in the test period were taken back (bought ones come back from the store)
         public static bool SeasonWiped;   // this launch wiped the account: say so once you're in
         public string name = "Operator";
-        public int money = 6000;
         public int outfitSeed;
         public bool colorLocked;
         public int quality = 1;    // graphics: 0 low, 1 medium, 2 high (how far grass, bushes and trees are drawn, shadows)   // your colour was fixed when you picked your callsign: it never changes after that
@@ -228,7 +258,7 @@ namespace Rago
             // (3.76) the 3.72 caps are back: a plain-text save is untrusted (anyone could have typed it), so nothing more than
             // its own raid record could explain is kept
             // (3.77) money and XP (level) have no limit any more
-            if (money < 0) money = 0;
+            if (Money < 0) Money = 0;
             if (xp < 0) xp = 0;
             if (extracts > raids) { extracts = raids; SaveWasTampered = true; }
             // and it never counts as newer than the copy on the server: online, the server's copy wins if there is one
@@ -245,7 +275,9 @@ namespace Rago
         public int cloudRev;
         public static bool CloudDirty;   // a save happened: push it to the server when online
 
-        public byte[] ToSealed() { try { return Seal(JsonUtility.ToJson(this, false)); } catch { return null; } }
+        public byte[] ToSealed() { try { return Seal(ToJson()); } catch { return null; } }
+        /// <summary>(3.83) The save as JSON; the money copy used for it is wiped from memory again straight after.</summary>
+        string ToJson() { var j = JsonUtility.ToJson(this, false); if (_mSet) money = 0; return j; }
         /// <summary>(3.73) The server's copy of this profile is newer: switch to it and rebuild the bunker so it shows.</summary>
         public static void AdoptFromCloud(Profile cloud)
         {
@@ -312,7 +344,7 @@ namespace Rago
                     foreach (var pk in Dlc.Packs)
                     {
                         if (pk.cash > 0 || !p.dlc.Contains(pk.id)) continue;
-                        if (pk.money > 0) p.money += pk.money;
+                        if (pk.money > 0) p.Money += pk.money;
                         if (pk.levels > 0)
                         {
                             int l = Levels.LevelOf(p.xp);
@@ -332,7 +364,7 @@ namespace Rago
         /// that way: never clear <c>skins</c> or <c>dlc</c> here.</summary>
         public void Wipe()
         {
-            money = 6000; xp = 0; raids = extracts = deaths = kills = 0;
+            Money = 6000; xp = 0; raids = extracts = deaths = kills = 0;
             stash = new List<ItemData>(); bunkerFloor = new List<FloorItem>(); deliverN = 0;
             int n = System.Enum.GetValues(typeof(Caliber)).Length;
             stashAmmo = new int[n]; stashAp = new int[n]; stashInc = new int[n];
@@ -565,7 +597,7 @@ namespace Rago
             {
                 // (3.72) encrypted + signed (rago_profile.sav): editing it by hand makes it unreadable
                 string tmp = SavFile + ".tmp";
-                File.WriteAllBytes(tmp, Seal(JsonUtility.ToJson(this, false)));
+                File.WriteAllBytes(tmp, Seal(ToJson()));
                 if (File.Exists(SavFile)) { File.Copy(SavFile, SavBackup, true); File.Delete(SavFile); }
                 File.Move(tmp, SavFile);
                 MarkSealed();

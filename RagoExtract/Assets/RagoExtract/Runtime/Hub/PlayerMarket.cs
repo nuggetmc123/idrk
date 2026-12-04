@@ -169,7 +169,7 @@ namespace Rago
         {
             var sd = _s[k];
             if (sd.owner != MarketNet.Me || Profile.Current == null) return;
-            sd.money = Mathf.Clamp(sd.money + d, 0, Profile.Current.money);
+            sd.money = Mathf.Clamp(sd.money + d, 0, Profile.Current.Money);
             sd.version++; ResetAccepts(); Broadcast(k); Refresh();
         }
 
@@ -278,11 +278,11 @@ namespace Rago
         {
             var me = _s[mine]; var them = _s[1 - mine];
             var prof = Profile.Current;
-            if (prof == null || prof.money < me.money) { me.accepted = false; RagoGame.I.Player.Toast("Not enough money for your offer"); Refresh(); return; }
+            if (prof == null || prof.Money < me.money) { me.accepted = false; RagoGame.I.Player.Toast("Not enough money for your offer"); Refresh(); return; }
             _quiet = true;
             // what you gave goes, what they gave lands on your RECEIVED tray (overflow on the table top)
             foreach (var sl in me.grid.slots) if (sl.item != null) { var it = sl.item; sl.Release(it); it.Consumed = true; Destroy(it.gameObject); }
-            prof.money += them.money - me.money;
+            prof.Money += them.money - me.money;
             int ti = 0;
             foreach (var j in them.items)
             {
@@ -371,7 +371,7 @@ namespace Rago
             if (prof == null) { _soldLater.Add((id, money, buyer, items)); return; }   // the profile isn't loaded yet: in a moment
             var e = Mine.Find(x => x.id == id);
             if (e != null) Mine.Remove(e);
-            prof.money += money;
+            prof.Money += money;
             string what = e != null ? ItemName(e.item) : "a listing";
             foreach (var j in items) { var d = MarketNet.Data(j); if (d != null) Profile.Deliver(d, "Traded " + what + " to " + buyer); }
             if (money > 0) Profile.Notify("SOLD " + what + " to " + buyer + " for $" + money.ToString("N0"));
@@ -494,8 +494,8 @@ namespace Rago
         {
             var prof = Profile.Current;
             if (prof == null || IsPending(seller, e.id)) return;
-            if (prof.money < e.price) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I.Player.Toast("Not enough money"); return; }
-            prof.money -= e.price;   // held until the seller's game answers
+            if (prof.Money < e.price) { Sfx.UI(Synth.UiError(), 0.4f); RagoGame.I.Player.Toast("Not enough money"); return; }
+            prof.Money -= e.price;   // held until the seller's game answers
             _pending.Add(new Pending { seller = seller, id = e.id, paid = e.price, t = Time.time });
             int id = e.id, price = e.price;
             if (ServerMode && Others.TryGetValue(seller, out var srm) && srm.key != null)
@@ -561,7 +561,7 @@ namespace Rago
         {
             var prof = Profile.Current; if (prof == null) return;
             if (p.swap) { foreach (var part in p.offer.Split('\u0001')) { var d = MarketNet.Data(part); if (d != null) Profile.Deliver(d, "Returned: trade fell through"); } why += " - your items are back (DELIVERIES, in your bunker)"; }
-            else { prof.money += p.paid; why += " - refunded"; }
+            else { prof.Money += p.paid; why += " - refunded"; }
             prof.Save();
             RagoGame.I?.Player?.Toast(why);
             Changed?.Invoke();
@@ -587,7 +587,7 @@ namespace Rago
                     var e = Mine.Find(x => x.id == id);
                     if (e != null && Shops.ForMoney(e) && e.price == price && prof != null)
                     {
-                        Mine.Remove(e); prof.money += price; prof.Save();
+                        Mine.Remove(e); prof.Money += price; prof.Save();
                         Sfx.UI(Synth.Cash(), 0.6f);
                         RagoGame.I.Player.Toast("SOLD " + ItemName(e.item) + " to " + MarketNet.NameOf(from) + " for $" + price.ToString("N0"));
                         string j = JsonUtility.ToJson(e.item);
@@ -621,7 +621,7 @@ namespace Rago
                     int id = r.ReadInt32(); int paid = op == MarketNet.Sold ? r.ReadInt32() : 0; var d = MarketNet.Data(r.ReadString());
                     int pi = _pending.FindIndex(p => p.seller == from && p.id == id);
                     if (pi >= 0) _pending.RemoveAt(pi);
-                    else if (op == MarketNet.Sold && prof != null) prof.money -= Mathf.Min(paid, prof.money);   // arrived after we'd refunded: pay now
+                    else if (op == MarketNet.Sold && prof != null) prof.Money -= Mathf.Min(paid, prof.Money);   // arrived after we'd refunded: pay now
                     if (d != null && prof != null) { Profile.Deliver(d, (op == MarketNet.Sold ? "Bought from " : "Traded with ") + MarketNet.NameOf(from)); prof.Save(); }
                     Sfx.UI(Synth.Cash(), 0.6f);
                     RagoGame.I.Player.Toast((op == MarketNet.Sold ? "BOUGHT " : "TRADE DONE: ") + ItemName(d) + " - it's in your bunker");
@@ -802,7 +802,7 @@ namespace Rago
                 {
                     if (!Shops.Others.TryGetValue(_open, out var sh)) { _page = Page.Shops; Draw(); return; }
                     _title.text = sh.name.Split('#')[0].ToUpper() + "'S MARKET";
-                    _status.text = "your $" + (Profile.Current != null ? Profile.Current.money.ToString("N0") : "0");
+                    _status.text = "your $" + (Profile.Current != null ? Profile.Current.Money.ToString("N0") : "0");
                     _scroll = Mathf.Clamp(_scroll, 0, Mathf.Max(0, sh.entries.Count - per));
                     for (int i = 0; i < per && _scroll + i < sh.entries.Count; i++)
                     {
