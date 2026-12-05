@@ -18,7 +18,7 @@ namespace Rago
     {
         PlayerRig _p;
         public Transform Root;
-        public Slot Primary, Secondary, Pistol, Util1, Util2, PackSlot;
+        public Slot Primary, Secondary, Pistol, Util1, Util2, PackSlot, TabletSlot;
         public Backpack Pack;
         public ArmorDef Helmet, Vest;
         public System.Action OnGearChanged;
@@ -46,6 +46,17 @@ namespace Rago
             Util2 = MakeSlot("PouchChest", new Vector3(0.15f, -0.36f, 0.17f), Quaternion.identity, it => !(it is Gun) && !(it is Backpack) && !(it is ArmorItem), 0.11f, 0.09f);
             PackSlot = MakeSlot("PackSlot", new Vector3(-0.16f, -0.32f, -0.2f), Quaternion.identity, it => it is Backpack, 0.3f, 0.02f);
             int bodyLayer = Layers.LocalBody > 0 ? Layers.LocalBody : 0;
+            // (3.84) the MAP pouch on the left of your chest: your map tablet slides into it, screen in. Let go of the tablet
+            // there to put it away; grab it to take it out (holding it shows the raid map)
+            TabletSlot = MakeSlot("MapPouch", new Vector3(-0.17f, -0.4f, 0.17f), Quaternion.identity, it => it is TabletItem, 0.13f, 0.17f);
+            var mp = new MB();
+            mp.Box(new Vector3(0, -0.05f, 0.013f), new Vector3(0.17f, 0.08f, 0.012f), new Color(0.2f, 0.22f, 0.16f), 0.004f);    // the pocket's front
+            mp.Box(new Vector3(0, -0.02f, -0.008f), new Vector3(0.17f, 0.14f, 0.006f), new Color(0.16f, 0.17f, 0.13f), 0.003f);  // its back, against your chest
+            var mpv = mp.Build("MapPouchMesh", TabletSlot.transform, Mats.Lit("pouch", Color.white, 0f, 0.2f, Mats.Fabric, Mats.FabricN, 0.4f, 0f));
+            mpv.layer = bodyLayer;
+            var mpl = UI.Text(mpv.transform, "MAP", new Vector3(0, -0.006f, 0.02f), 0.016f, new Color(0.45f, 0.95f, 0.55f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            mpl.transform.localRotation = Quaternion.Euler(70, 0, 0);
+            mpl.gameObject.layer = bodyLayer;
             // pistol holster on the right hip: polymer shell, retention hood and a thigh strap
             var hb = new MB(2);
             hb.Sub(0).Box(new Vector3(0, -0.05f, 0.03f), new Vector3(0.05f, 0.19f, 0.13f), new Color(0.12f, 0.12f, 0.11f), 0.012f, 2);
@@ -429,6 +440,7 @@ namespace Rago
             l.pistol = Pistol.item != null ? Pistol.item.Save() : null;
             l.util1 = Util1.item != null ? Util1.item.Save() : null;
             l.util2 = Util2.item != null ? Util2.item.Save() : null;
+            l.tablet = TabletSlot.item != null ? TabletSlot.item.Save() : null;
             bool packOnMe = Pack != null && (Pack.slot == PackSlot || Pack.primaryHand == _p.HandL || Pack.primaryHand == _p.HandR);
             l.hasPack = packOnMe;
             l.packId = packOnMe ? Pack.def.id : "";
@@ -458,6 +470,7 @@ namespace Rago
                     else if (l.pistol == null) l.pistol = d; else l.pack.Add(d);
                 }
                 else if (hand.Held is Magazine mag) ammo[(int)mag.cal] += mag.rounds;
+                else if (hand.Held is TabletItem && l.tablet == null) l.tablet = d;
                 else if (l.util1 == null) l.util1 = d; else if (l.util2 == null) l.util2 = d; else l.pack.Add(d);
             }
             l.ammo = ammo;
@@ -468,7 +481,7 @@ namespace Rago
         {
             bool packHeld = Pack != null && (Pack.primaryHand == _p.HandL || Pack.primaryHand == _p.HandR);
             _p.HandL.ForceRelease(); _p.HandR.ForceRelease();
-            foreach (var s in new[] { Primary, Secondary, Pistol, Util1, Util2, PackSlot })
+            foreach (var s in new[] { Primary, Secondary, Pistol, Util1, Util2, PackSlot, TabletSlot })
                 if (s.item != null) { var it = s.item; s.Release(it); Destroy(it.gameObject); }
             // a bag you put down (in the stash, on the floor) stays where it is
             if (Pack != null && packHeld) Destroy(Pack.gameObject);
@@ -484,7 +497,7 @@ namespace Rago
         {
             ClearAll();
             if (l == null) return;
-            Put(Primary, l.primary); Put(Secondary, l.secondary); Put(Pistol, l.pistol); Put(Util1, l.util1); Put(Util2, l.util2);
+            Put(Primary, l.primary); Put(Secondary, l.secondary); Put(Pistol, l.pistol); Put(Util1, l.util1); Put(Util2, l.util2); Put(TabletSlot, l.tablet);
             if (l.hasPack)
             {
                 Pack = Backpack.Create(Root.position, Db.Get<BackpackDef>(string.IsNullOrEmpty(l.packId) ? "pack_assault" : l.packId));
@@ -513,7 +526,7 @@ namespace Rago
         {
             var l = SaveLoadout();
             var all = new List<ItemData>();
-            foreach (var d in new[] { l.primary, l.secondary, l.pistol, l.util1, l.util2 }) if (d != null) all.Add(d);
+            foreach (var d in new[] { l.primary, l.secondary, l.pistol, l.util1, l.util2, l.tablet }) if (d != null) all.Add(d);
             if (l.hasPack && !string.IsNullOrEmpty(l.packId)) all.Add(new ItemData(l.packId) { contents = Backpack.Pack(l.pack) });
             else all.AddRange(l.pack);
             if (!string.IsNullOrEmpty(l.helmet)) all.Add(new ItemData(l.helmet));
@@ -605,6 +618,7 @@ namespace Rago
     public class Loadout
     {
         public ItemData primary, secondary, pistol, util1, util2;
+        public ItemData tablet;                    // (3.84) the map tablet in the MAP pouch
         public bool hasPack = true;
         public string packId = "";                 // which backpack (BackpackDef id)
         public List<ItemData> pack = new List<ItemData>();

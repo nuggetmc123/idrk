@@ -262,20 +262,13 @@ namespace Rago
                 if (_searchT <= 0f) { _searchT = 0.5f; _src = FindCamera(); }
                 if (_src == null) { if (Time.unscaledTime >= _nextFrame) { _nextFrame = Time.unscaledTime + 1f / Fps; _cam.Render(); } return; }
             }
-            // first person, from the helmet: follows your head but smoothed, so the footage isn't shaky
-            float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime), kr = 1f - Mathf.Exp(-7f * Time.unscaledDeltaTime);
+            // first person, from the helmet / the chest rig / down a gun's barrel
             Vector3 wantP = _src != null ? _src.position + _src.forward * (_src == _head ? 0f : 0.17f) + _src.up * 0.08f : _head.position + _head.up * 0.06f;
             Quaternion wantR = _src != null ? _src.rotation : _head.rotation;
             if (_src != null && _src.GetComponentInParent<Gun>() != null) { wantP = _src.position + _src.forward * 0.04f; wantR = _src.rotation; }   // on a gun: straight down the barrel
-            if (_src != null && _src != _head)
-            {
-                // a gun or a vest moves all the time: a steadier picture - slower to follow, and the horizon kept level
-                Vector3 f = wantR * Vector3.forward;
-                if (Mathf.Abs(f.y) < 0.98f) wantR = Quaternion.LookRotation(f, Vector3.up);
-                k = 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime); kr = 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime);
-            }
-            _pos = Vector3.Lerp(_pos, wantP, k);
-            _rot = Quaternion.Slerp(_rot, wantR, kr);
+            // (3.84) locked to what it's on: the picture moves exactly with the gun, the helmet or the chest rig, like a real
+            // camera bolted to it (it used to trail behind, smoothed, and kept the horizon level)
+            _pos = wantP; _rot = wantR;
             _cam.transform.SetPositionAndRotation(_pos, _rot);
             if (Time.unscaledTime < _nextFrame) return;
             _nextFrame = Mathf.Max(_nextFrame + 1f / Fps, Time.unscaledTime - 0.1f);

@@ -449,6 +449,8 @@ namespace Rago
             hunt.heal = 62f;
             // (3.84) the grenade drone (DroneItem): load a grenade, fly it by remote, drop it or crash it
             M(DroneItem.Id, "Grenade Drone", ItemKind.Valuable, Rarity.Epic, 8000, 0, new Color(0.16f, 0.17f, 0.18f), "A small quadcopter. Let go of a grenade (pin in) under it to load it. Hold the drone and pull the trigger to fly it: left stick moves, right stick up / down and turn, its camera shows above your left hand. Trigger on an empty hand drops the grenade; B / Y lands. Crash it into something with a grenade loaded and it goes off. Desktop: W A S D, Space / Shift, mouse, click drops, F lands.");
+            // (3.84) the MAP TABLET (TabletItem): the raid map is on it - no tablet, no map. Mara sells it; 3 every season
+            M(TabletItem.Id, "Map Tablet", ItemKind.Valuable, U, 1500, 0, new Color(0.2f, 0.21f, 0.23f), "A rugged tablet with the raid map on it: extracts, when they open, and you. Hold it in a raid and the map is on its screen; with one on you, Y (desktop M) brings the map up too. Keep it in the MAP pouch on the left of your chest. No tablet on you = no map. Lose it if you die.");
             M("impact", "RGN Impact Grenade", ItemKind.Throwable, R, 1400, 2, new Color(0.22f, 0.27f, 0.2f), "Pull the pin and throw: it goes off the moment it hits something (or 8 s after the pin, whichever comes first). Don't drop it at your feet.");
             // more melee (damage in the "heal" slot, like the knives): shape picks the model
             void Mel(string id, string nm, Rarity r, int price, int shape, float dmg, Color col, string desc) { var m = M(id, nm, ItemKind.Melee, r, price, shape, col, desc); m.heal = dmg; }
@@ -696,7 +698,7 @@ namespace Rago
             }
             // vault keycards and military radios only lie at their own spots on each map - never in crates, safes or on bodies
             pool.RemoveAll(d => d.id.StartsWith("sb_") || d.id.StartsWith("croc_"));   // croc_: only from the Swamp's crocodiles and their King   // (3.64) streamer drops: the streamer box only
-            pool.RemoveAll(d => d.kind == ItemKind.Key || d.id == "val_radio" || d.id == "candycane" || d.id == "key_xmas" || d.id == "gift" || d.id == "gift_santa" || d.id == "cc_trophy" || d.id == OwnerFigurine);   // the CC trophy: only from the owner; the owner figurine: spawn tools only
+            pool.RemoveAll(d => d.kind == ItemKind.Key || d.id == "val_radio" || d.id == "candycane" || d.id == "key_xmas" || d.id == "gift" || d.id == "gift_santa" || d.id == "cc_trophy" || d.id == OwnerFigurine || d.id == TabletItem.Id);   // (3.84) map tablets: only from Mara (and the season's starter three)   // the CC trophy: only from the owner; the owner figurine: spawn tools only
             float total = 0;
             foreach (var d in pool) total += Weight(d.rarity, t) * (d.kind == ItemKind.Key ? 0.08f : 1f);
             if (total <= 0) return Get("bandage");

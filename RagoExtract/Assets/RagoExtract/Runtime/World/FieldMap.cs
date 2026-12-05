@@ -4,16 +4,19 @@ using UnityEngine;
 namespace Rago
 {
     /// <summary>
-    /// The raid's field map: a real top-down photo of the map taken when the raid starts, printed on a sheet of paper,
-    /// with every extract marked in green and a red arrow for you. Open it with Y (VR) or M (desktop):
-    /// in VR it floats just above your left hand, turned towards your eyes; on desktop it comes up in front of you.
+    /// The raid's field map: a real top-down photo of the map taken when the raid starts, shown on a MAP TABLET's screen,
+    /// with every extract marked in green and a red arrow for you. (3.84) You need a tablet on you (TabletItem - bought
+    /// from Mara, three every season): hold it and the map is on it; or press Y (VR) / M (desktop) to bring it up - in VR
+    /// it floats just above your left hand, turned towards your eyes; on desktop it comes up in front of you.
     /// </summary>
     public class FieldMap : MonoBehaviour
     {
-        const float Size = 0.42f;   // printed area, metres
+        const float Size = 0.42f;   // map area on the screen, metres (at full size)
+        const float FloatScale = 0.8f;   // (3.84) the tablet brought up with Y / M
         Transform _sheet, _arrow;
         float _half;
-        bool _open;
+        bool _open, _free;
+        TabletItem _shownOn;
         static bool _hinted;
 
         public static FieldMap Create(MapBase map, string title)
@@ -22,8 +25,34 @@ namespace Rago
             go.transform.SetParent(map.transform, false);
             var f = go.AddComponent<FieldMap>();
             f._half = map.Half > 0 ? map.Half : Mathf.Max(map.NavBounds.extents.x, map.NavBounds.extents.z);
+            f._free = map is TrainingMap;   // the training map: everyone gets the map, tablet or not
             f.Build(map, title);
             return f;
+        }
+
+        // ---- (3.84) the tablet: a dark aluminium body with the screen on its front (-Z, the side facing you)
+        public static readonly Vector3 BodyCenter = new Vector3(0f, 0.025f, 0.016f), BodySize = new Vector3(Size + 0.1f, Size + 0.16f, 0.026f);
+        static readonly Vector3 ScreenCenter = new Vector3(0f, 0.025f, 0.004f), ScreenSize = new Vector3(Size + 0.04f, Size + 0.1f, 0.004f);
+
+        static void TabletBody(Transform parent)
+        {
+            var body = new MB();
+            body.Box(BodyCenter, BodySize, UI.Lin(new Color(0.2f, 0.21f, 0.23f)), 0.02f);
+            body.Box(new Vector3(0f, BodyCenter.y + BodySize.y / 2f - 0.016f, -0.0005f), new Vector3(0.012f, 0.012f, 0.004f), UI.Lin(new Color(0.05f, 0.05f, 0.06f)), 0.002f);   // the front camera
+            body.Build("TabletBody", parent, Mats.Lit("tablet_body", Color.white, 0.6f, 0.55f, Mats.Metal, null, 0.1f, 0f));
+            new MB().Box(ScreenCenter, ScreenSize, Color.white, 0f).Build("Screen", parent, Mats.Unlit("tablet_screen", new Color(0.03f, 0.04f, 0.05f)));
+        }
+
+        /// <summary>The tablet as an item (screen dark - the map only loads in a raid), at this size.</summary>
+        public static GameObject TabletModel(Transform parent, float scale)
+        {
+            var m = new GameObject("TabletModel");
+            m.transform.SetParent(parent, false);
+            m.transform.localScale = Vector3.one * scale;
+            TabletBody(m.transform);
+            UI.Text(m.transform, "MAP", new Vector3(0f, 0.07f, -0.001f), 0.06f, new Color(0.45f, 0.95f, 0.55f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UI.Text(m.transform, "hold me in a raid", new Vector3(0f, -0.02f, -0.001f), 0.026f, new Color(0.7f, 0.75f, 0.8f), TextAnchor.MiddleCenter, FontStyle.Normal);
+            return m;
         }
 
         Texture2D Photograph(float camY = 400f, float near = 1f, float far = 1400f)
@@ -59,15 +88,15 @@ namespace Rago
                 RenderTexture.active = rt;
                 tex = new Texture2D(Res, Res, TextureFormat.RGB24, true);
                 tex.ReadPixels(new Rect(0, 0, Res, Res), 0, 0);
-                // print it on paper: wash the photo towards a warm paper tone, a bit flatter, like an old field map
+                // (3.84) on a screen: a little flatter and a little darker, so the bright labels on top stay readable
                 var px = tex.GetPixels32();
-                var paper = new Color(0.86f, 0.82f, 0.7f);
                 for (int i = 0; i < px.Length; i++)
                 {
                     Color c = px[i];
                     float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
-                    c = Color.Lerp(c, new Color(lum, lum, lum), 0.35f);
-                    px[i] = Color.Lerp(c * 1.15f, paper, 0.32f);
+                    c = Color.Lerp(c, new Color(lum, lum, lum), 0.2f);
+                    c *= 0.85f; c.a = 1f;
+                    px[i] = c;
                 }
                 tex.SetPixels32(px);
                 tex.Apply(true);
@@ -114,7 +143,7 @@ namespace Rago
                     img.Build("Photo", page, pm);
                 }
                 string floorName = _floors != null && map.MapFloorNames != null && pg < map.MapFloorNames.Length ? "  -  " + map.MapFloorNames[pg] : "";
-                UI.Text(page, title.ToUpper() + floorName + "  -  FIELD MAP", new Vector3(-h, h + 0.035f, -0.002f), 0.022f, UI.PaperInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+                UI.Text(page, title.ToUpper() + floorName + "  -  MAP", new Vector3(-h, h + 0.035f, -0.002f), 0.022f, new Color(0.85f, 0.9f, 0.95f), TextAnchor.MiddleLeft, FontStyle.Bold);
                 BuildExtracts(map, page, pg);
             }
             BuildCommon(map);
@@ -178,12 +207,10 @@ namespace Rago
         void BuildCommon(MapBase map)
         {
             float h = Size / 2;
-            var paper = new MB();
-            paper.Box(new Vector3(0, 0.025f, 0.004f), new Vector3(Size + 0.04f, Size + 0.1f, 0.004f), UI.Lin(new Color(0.86f, 0.82f, 0.7f)), 0f);
-            paper.Build("Paper", _sheet, Mats.Lit("map_paper", Color.white, 0f, 0.1f, Mats.Noise, null, 0.25f, 0f));
+            TabletBody(_sheet);   // (3.84) on a tablet's screen (it used to be printed on paper)
             UI.Text(_sheet, "N", new Vector3(h - 0.01f, h + 0.045f, -0.002f), 0.024f, UI.StampRed, TextAnchor.MiddleCenter, FontStyle.Bold);
             UI.Text(_sheet, "^", new Vector3(h - 0.01f, h + 0.025f, -0.002f), 0.024f, UI.StampRed, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UI.Text(_sheet, "(o) extract", new Vector3(-h, -h - 0.02f, -0.002f), 0.016f, new Color(0.1f, 0.45f, 0.15f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UI.Text(_sheet, "(o) extract", new Vector3(-h, -h - 0.02f, -0.002f), 0.016f, new Color(0.4f, 0.95f, 0.5f), TextAnchor.MiddleLeft, FontStyle.Bold);
             UI.Text(_sheet, "you", new Vector3(-h + 0.11f, -h - 0.02f, -0.002f), 0.016f, UI.StampRed, TextAnchor.MiddleLeft, FontStyle.Bold);
             BuildArrow();
         }
@@ -234,7 +261,7 @@ namespace Rago
                     if (score < bestScore) { bestScore = score; best = o.off; bestA = o.a; bestR = o.r; }
                 }
                 taken.Add(bestR);
-                var ink = new Color(0.05f, 0.35f, 0.1f);
+                var ink = new Color(0.5f, 1f, 0.6f);   // (3.84) bright, on a screen
                 var lbl = UI.Text(page, name + "\n<size=48>" + when + "</size>", p + best + new Vector3(0, 0, -0.003f), sz, ink, bestA, FontStyle.Bold);
                 lbl.richText = true;
             }
@@ -260,29 +287,55 @@ namespace Rago
         {
             var p = RagoGame.I != null ? RagoGame.I.Player : null;
             if (p == null || _sheet == null) return;
-            if (!_hinted && Time.timeSinceLevelLoad > 0) { _hinted = true; p.Toast(XRInputs.VR ? "Your map: press Y" : "Your map: press M"); }
+            // (3.84) the map is on the MAP TABLET: one in your hand shows it; one anywhere on you lets Y / M bring it up
+            var held = p.Dead ? null : TabletItem.Held(p);
+            bool have = _free || held != null || TabletItem.OnPlayer(p);
+            if (!_hinted && Time.timeSinceLevelLoad > 0)
+            {
+                _hinted = true;
+                p.Toast(have ? (XRInputs.VR ? "Your map: hold your map tablet, or press Y" : "Your map: press M")
+                             : "No map tablet on you - no map this raid (Mara sells them)");
+            }
             // Y on the left controller (unless the left hand is holding a gun - then Y works the gun)
-            bool toggle = XRInputs.VR ? XRInputs.Left.SecondaryDown && !(p.HandL.Held is Gun && !p.HandL.HeldAsSecondary) && !(p.HandL.Held == null && p.Gear.NearMagPouch(p.HandL.transform.position)) : Desktop.MapKey;
-            if (toggle) { _open = !_open; _sheet.gameObject.SetActive(_open); Sfx.Play(Synth.Grab(1), p.Head.position, 0.3f, 1.4f, 0f, 3f); }
-            if (!_open) return;
-            if (p.Dead) { _open = false; _sheet.gameObject.SetActive(false); return; }
-            Place(p);
+            bool toggle = XRInputs.VR ? XRInputs.Left.SecondaryDown && !(p.HandL.Held is Gun && !p.HandL.HeldAsSecondary) && !(p.HandL.Held is TabletItem) && !(p.HandL.Held == null && p.Gear.NearMagPouch(p.HandL.transform.position)) : Desktop.MapKey;
+            if (toggle)
+            {
+                if (!have && !_open) { p.Toast("No map tablet on you - buy one from Mara in the Market"); Sfx.UI(Synth.UiError(), 0.3f); }
+                else { _open = !_open; Sfx.Play(Synth.Grab(1), p.Head.position, 0.3f, 1.4f, 0f, 3f); }
+            }
+            if (!have || p.Dead) _open = false;   // dropped it, someone took it, or you died
+            if (_shownOn != held) { if (_shownOn != null) _shownOn.ShowModel(true); _shownOn = held; }
+            bool show = held != null || _open;
+            if (_sheet.gameObject.activeSelf != show) _sheet.gameObject.SetActive(show);
+            if (show) Place(p);
         }
 
         void OnEnable() { PlayerRig.AfterRenderSnap += AfterSnap; }
-        void OnDisable() { PlayerRig.AfterRenderSnap -= AfterSnap; }
-        void AfterSnap() { var p = RagoGame.I != null ? RagoGame.I.Player : null; if (p != null && _open && _sheet != null) Place(p); }   // again on the freshly snapped hand
+        void OnDisable() { PlayerRig.AfterRenderSnap -= AfterSnap; if (_shownOn != null) _shownOn.ShowModel(true); }
+        void AfterSnap() { var p = RagoGame.I != null ? RagoGame.I.Player : null; if (p != null && _sheet != null && _sheet.gameObject.activeSelf) Place(p); }   // again on the freshly snapped hand
 
         void Place(PlayerRig p)
         {
-            // place it: just above the left hand (VR) or in front of your face (desktop), always turned towards your eyes
             Vector3 head = p.Head.position;
             Vector3 pos;
-            if (XRInputs.VR) pos = p.HandL.transform.position + Vector3.up * 0.12f;
-            else { var f = p.Head.forward; pos = head + f * 0.55f - p.Head.up * 0.05f; }
-            _sheet.position = pos;
-            var look = pos - head;
-            if (look.sqrMagnitude > 0.0001f) _sheet.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            if (_shownOn != null)
+            {
+                // (3.84) on the tablet in your hand: exactly where it is (its own model hides - the map has the same tablet round it)
+                _shownOn.ShowModel(false);
+                _sheet.SetPositionAndRotation(_shownOn.transform.position, _shownOn.transform.rotation);
+                _sheet.localScale = Vector3.one * TabletItem.Scale;
+                pos = _sheet.position;
+            }
+            else
+            {
+                // place it: just above the left hand (VR) or in front of your face (desktop), always turned towards your eyes
+                if (XRInputs.VR) pos = p.HandL.transform.position + Vector3.up * 0.12f;
+                else { var f = p.Head.forward; pos = head + f * 0.55f - p.Head.up * 0.05f; }
+                _sheet.position = pos;
+                _sheet.localScale = Vector3.one * FloatScale;
+                var look = pos - head;
+                if (look.sqrMagnitude > 0.0001f) _sheet.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            }
             // the page for the floor you're on
             int want = FloorOf(p.transform.position.y);
             if (want != _page) { _page = want; for (int i = 0; i < _pages.Count; i++) _pages[i].gameObject.SetActive(i == want); }

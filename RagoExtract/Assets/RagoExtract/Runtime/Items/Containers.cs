@@ -179,6 +179,7 @@ namespace Rago
                 case ItemKind.Valuable when def.id == "cc_cam": it = CamItem.Create((SimpleDef)def, pos, rot); break;
                 case ItemKind.Valuable when def.id == "nvg": it = NvgItem.Create((SimpleDef)def, pos, rot); break;
                 case ItemKind.Valuable when def.id == DroneItem.Id: it = DroneItem.Create((SimpleDef)def, d, pos, rot); break;   // (3.84) grenade drone
+                case ItemKind.Valuable when def.id == TabletItem.Id: it = TabletItem.Create((SimpleDef)def, pos, rot); break;   // (3.84) map tablet
                 case ItemKind.Valuable when def.id == DogTagItem.Id: it = DogTagItem.Create((SimpleDef)def, d, pos, rot); break;
                 case ItemKind.Valuable when def.id == "sb_oliver": it = Simple<KicksItem>((SimpleDef)def, pos, rot); break;
                 case ItemKind.Ammo when def.id == AmmoPackItem.Id: { var ap = Simple<AmmoPackItem>((SimpleDef)def, pos, rot); ap.Load(d); it = ap; break; }

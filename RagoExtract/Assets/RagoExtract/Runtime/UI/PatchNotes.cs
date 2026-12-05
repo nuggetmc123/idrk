@@ -5,8 +5,10 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
-            ("3.84", "Season 5 wipe, drones, bans stick and Krampus", new[] {
+            ("3.84", "Season 5 wipe, map tablets, drones, bans stick and Krampus", new[] {
                 "SEASON 5 - A FRESH START: everyone's loot, money and level are reset. You start again with $6,000 and the starter kit (your stash, gear, bunker upgrades, trader jobs and raid stats start over too). The player market is cleared. Your skins, DLC packs, pets and badges stay.",
+                "MAP TABLETS: the raid map is on a tablet now. Hold it and the map is on its screen; with one on you, Y (desktop M) still brings the map up. No tablet on you = no map. You start every season with three (one in your new MAP pouch on the left of your chest, two in your stash) - after that, Mara sells them. Die and you lose the one you had.",
+                "CAMERA: a camera on your gun, helmet or chest rig now films locked to it - the picture moves exactly with the gun, your head or your chest, instead of trailing behind.",
                 "NO MORE SPAWNING INSIDE EACH OTHER: two players could start a raid on the exact same spot. The raid's host now hands out everyone's spawn, and when a raid has more players than the map has spawns, the extra ones start on clear ground a few metres away instead of on top of someone.",
                 "PLAYTIME FOR MODERATORS: the moderator pointer and the MOD tab (after FIND) now show how long a player has played, counted by the server.",
                 "NO MORE HIDDEN NAMES: hacked games were hiding their callsign on the kill feed. Every other player's name (name tape, kill feed, dog tag, raid summary) now comes from the server, and callsigns with hidden or invisible characters aren't allowed online.",

@@ -517,8 +517,11 @@ namespace Rago
                 hasPack = true,
                 packId = "pack_day",
                 pack = new List<ItemData> { new ItemData("bandage") },
-                helmet = "", vest = ""   // no armour to start: find it in raids
+                helmet = "", vest = "",   // no armour to start: find it in raids
+                tablet = new ItemData(TabletItem.Id)   // (3.84) a map tablet in your MAP pouch...
             };
+            p.stash.Add(new ItemData(TabletItem.Id));   // ...and two spare: three each season (Wipe gives this same kit)
+            p.stash.Add(new ItemData(TabletItem.Id));
             p.version = 3;
             p.tag = NewTagFor();
             // a beat-up helmet and a soft vest wait on the stands in the Armor Room

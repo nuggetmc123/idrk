@@ -706,6 +706,7 @@ namespace Rago
             foreach (var a in Db.Attachments) if (a.rarity <= Rarity.Epic) arms.stock.Add(a.id);
             foreach (var m in Db.Misc) if ((m.kind == ItemKind.Ammo && m.ammoType == AmmoType.Standard) || m.kind == ItemKind.Throwable || (m.kind == ItemKind.Melee && m.id != "candycane")) arms.stock.Add(m.id);   // the candy cane: Holiday Pack only   // AP / incendiary: still found only
             arms.stock.Add(DroneItem.Id);   // (3.84) the grenade drone
+            arms.stock.Add(TabletItem.Id);   // (3.84) the map tablet: the only place to get one
             foreach (var b in Db.Packs) if (b.rarity <= Rarity.Epic) arms.stock.Add(b.id);
             foreach (var ar in Db.Armor) if (ar.rarity <= Rarity.Epic) arms.stock.Add(ar.id);
             arms.stock.Add("nvg");
