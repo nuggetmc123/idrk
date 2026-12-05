@@ -82,6 +82,13 @@ namespace Rago
 
         public void ArmNow(float fuse) { bool h = _hinted; _hinted = true; Arm(); _hinted = h; _fuse = fuse; }
 
+        // (3.84) GRENADE DRONE: let go of a grenade (pin in) under a drone and it clips into the bay
+        protected override bool TryAttach() => !_armed && DroneItem.TryLoad(this);
+
+        /// <summary>(3.84) Dropped from a drone: armed, and it goes off the moment it lands (6 s at most).</summary>
+        bool _dropped;
+        public void ArmDropped() { ArmNow(6f); _dropped = true; _releasedT = Time.time; }
+
         void Arm()
         {
             _armed = true;
@@ -99,7 +106,7 @@ namespace Rago
             if (c.collider != null && c.collider.GetComponentInParent<Knife>() != null) return;
             // impact grenade: once it's out of your hand and armed, it goes off on whatever it touches - a wall, the floor, a
             // raider, a car - however softly (only the bat's own hit doesn't count)
-            if (Impact && _armed && Time.time - _battedT > 0.05f && primaryHand == null && slot == null && _releasedT > 0f && Time.time - _releasedT > 0.04f) { _fuse = 0f; return; }
+            if ((Impact || _dropped) && _armed && Time.time - _battedT > 0.05f && primaryHand == null && slot == null && _releasedT > 0f && Time.time - _releasedT > 0.04f) { _fuse = 0f; return; }
             if (Time.time < _bounceT || c.relativeVelocity.sqrMagnitude < 1.2f) return;
             _bounceT = Time.time + 0.12f;
             Sfx.Play(Synth.GrenadeBounce(Random.Range(0, 3)), transform.position, Mathf.Clamp01(c.relativeVelocity.magnitude / 6f) * 0.8f, 1f + Random.Range(-0.08f, 0.08f), 1f, 25f);
@@ -338,6 +345,8 @@ namespace Rago
                             npc.Flash(Mathf.Lerp(7f, 2.5f, d / FlashRadius));
                     }
             }
+            // (3.84) grenade drones caught in it are wrecked (every machine; only a flying drone's own pilot blows its grenade)
+            try { DroneItem.Blasted(p, flash); } catch (System.Exception e) { Debug.LogWarning("[Rago] blast drones: " + e.Message); }
             // the blast shatters windows near it (every machine does this itself)
             if (!flash)
                 foreach (var w in new List<Window>(Window.All))

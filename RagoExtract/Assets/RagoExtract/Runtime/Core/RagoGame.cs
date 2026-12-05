@@ -173,6 +173,35 @@ namespace Rago
             return order;
         }
 
+        /// <summary>(3.84) A second (third...) group on the same spawn spot: clear, level ground beside it instead of the same
+        /// spot. Every game picks the same one (same map, same order), and each lap skips the places earlier laps took.</summary>
+        static Vector3 BesideSpawn(Pose spot, int lap)
+        {
+            Physics.SyncTransforms();   // the map was just built
+            Vector3 right = spot.rotation * Vector3.right, fwd = spot.rotation * Vector3.forward;
+            var tries = new[] { new Vector2(6, 0), new Vector2(-6, 0), new Vector2(11, 0), new Vector2(-11, 0), new Vector2(6, -6), new Vector2(-6, -6),
+                                new Vector2(0, -8), new Vector2(6, 6), new Vector2(-6, 6), new Vector2(0, 9), new Vector2(15, 0), new Vector2(-15, 0) };
+            var taken = new List<int>();
+            Vector3 got = spot.position + right * (3f * lap);   // nothing clear anywhere: at least not the same spot
+            for (int l = 1; l <= lap; l++)
+            {
+                int pick = -1;
+                for (int i = 0; i < tries.Length && pick < 0; i++)
+                {
+                    if (taken.Contains(i)) continue;
+                    Vector3 p = spot.position + right * tries[i].x + fwd * tries[i].y;
+                    if (!Physics.Raycast(p + Vector3.up * 4f, Vector3.down, out var hit, 10f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    if (Mathf.Abs(hit.point.y - spot.position.y) > 2.5f || hit.normal.y < 0.8f) continue;   // a roof, a cliff, a steep slope
+                    Vector3 feet = hit.point + Vector3.up * 0.1f;
+                    if (Physics.CheckCapsule(feet + Vector3.up * 0.5f, feet + Vector3.up * 1.6f, 0.35f, ~0, QueryTriggerInteraction.Ignore)) continue;   // a wall, a car, a tree
+                    pick = i; got = feet;
+                }
+                if (pick < 0) { got = spot.position + right * (3f * lap); break; }
+                taken.Add(pick);
+            }
+            return got;
+        }
+
         public void GoTo(Area a) { if (a == Area.Market && Locked()) return; if (!_travelling) StartCoroutine(Safe(Travel(a, null))); }
         public void StartRaid(RaidStart rs) { if (rs != null && !rs.reconnect) NetGame.Pve = rs.online && rs.pve && RaidChoice.PveOn(rs.map); if (!_travelling) StartCoroutine(Safe(Travel(Area.Raid, rs))); else StartCoroutine(RaidAfterTravel(rs)); }
 
@@ -444,7 +473,13 @@ namespace Rago
             var spots = Map.PlayerSpawns;
             var spawn = spots.Count > 0 ? spots[(int)(((long)(rs != null ? rs.spawnIndex : Random.Range(0, 99999)) + Mathf.Abs(rs != null ? rs.seed : 0)) % spots.Count)] : new Pose(Vector3.up * 0.1f, Quaternion.identity);
             if (rs != null && rs.spawnIndex >= RaidStart.GroupSpawn && spots.Count > 0)
-                spawn = spots[SpreadSpawns(spots, rs.seed)[(rs.spawnIndex - RaidStart.GroupSpawn) % spots.Count]];   // (3.58) every group its own spot
+            {
+                int gi = rs.spawnIndex - RaidStart.GroupSpawn;
+                spawn = spots[SpreadSpawns(spots, rs.seed)[gi % spots.Count]];   // (3.58) every group its own spot
+                // (3.84) more groups than spots (16 players on a 10-spot map, 8 on Underground's 6): the extra groups used to get
+                // the very same spot as an earlier one - inside each other. Now they get clear ground a few metres to one side
+                if (gi >= spots.Count) spawn.position = BesideSpawn(spawn, gi / spots.Count);
+            }
             // party members share a spawn spot: stand them side by side
             if (rs != null && rs.partySlot > 0)
             {

@@ -522,6 +522,7 @@ namespace Rago
 
         // ---- MOD tab: pick a player, then ban (any length) / unban / wipe / kick. (3.76) Applied straight away - no owner approval.
         string _modTarget = "";
+        string _modAsk = ""; float _modAskT;   // (3.84) who the MOD tab last asked the server about, and when
         static int _evKind = 1, _evLen = 1;
         int _modReason, _modLen = 3;
         static readonly string[] ModReasons = { "Cheating", "Exploiting a bug", "Harassment", "Hate speech", "Spamming", "Griefing", "Other" };
@@ -529,7 +530,20 @@ namespace Rago
         static readonly int[] ModHours = { 1, 6, 12, 24, 72, 168, 336, 720, 2160, 0 };
         bool _modConfirm; float _modConfirmT; byte _modConfirmAct;
 
-        bool _modTools;
+        bool _modTools, _modHere;
+
+        /// <summary>(3.84) The MOD tab's PLAYERS HERE page: everyone in this raid / Market (server names), tap PICK.</summary>
+        void DrawModHere()
+        {
+            var here = NetHub.Online && NetHub.Backend.InSession ? new List<string>(NetHub.Backend.SessionPlayers) : new List<string>();
+            here.Sort(System.StringComparer.OrdinalIgnoreCase);
+            Line("PLAYERS HERE (" + here.Count + ") - the names the server has for them", 0.22f, 0.026f, UI.Accent);
+            if (here.Count == 0) { Line("Nobody else is here. Join a raid or the Market, or use FIND (it searches the whole server).", 0.12f, 0.022f, UI.Dim); return; }
+            DrawList(here, 0.13f, name => (name, string.Equals(name, _modTarget, System.StringComparison.OrdinalIgnoreCase) ? "picked" : ""), (name, y) =>
+            {
+                Btn("PICK", 0.36f, y, 0.2f, () => { _modTarget = name; _modHere = false; _modConfirm = false; }, Go);
+            });
+        }
 
         void DrawMod()
         {
@@ -540,6 +554,10 @@ namespace Rago
             else if (!RelayBackend.IsMod) { DrawTester(); return; }
             else Btn(_modTools ? "< MOD TOOLS" : "SPAWN TOOLS >", 0.4f, -0.39f, 0.26f, () => { _modTools = !_modTools; _typing = false; });
             if (_modTools) { DrawTester(); return; }
+            // (3.84) PLAYERS HERE: everyone in your raid / the Market by the name the SERVER has for them (a hacked game can't
+            // hide or fake it) - pick one to moderate
+            Btn(_modHere ? "< BACK" : "PLAYERS HERE", -0.33f, -0.39f, 0.3f, () => { _modHere = !_modHere; _page = 0; _typing = false; }, _modHere ? (Color?)null : Go);
+            if (_modHere) { DrawModHere(); return; }
             // (3.79) UNDERCOVER: look like any other player (no MOD / OWNER / CC badge, a plain dog tag); the tools all still work
             // (3.80) plus a disguise: a random callsign, body and clothes (new each time); off = your own back
             bool uc = RelayBackend.Undercover;
@@ -558,7 +576,20 @@ namespace Rago
             Line(string.IsNullOrEmpty(_modTarget) ? "(none picked)" : _modTarget, y, 0.032f, string.IsNullOrEmpty(_modTarget) ? UI.Dim : UI.Accent, -0.3f);
             Btn("FIND", 0.22f, y, 0.15f, () => { _kbMod = true; _typing = true; _typed = ""; _suggest.Clear(); _searched = ""; Desktop.Typing = true; }, Go);
             // (3.77) or point at them: a beam from your hand shows the name of the player you aim at; pull the trigger to pick them
-            Btn("POINT AT", 0.41f, y, 0.19f, () => { Show(false); ModPointer.Begin(); }, Go); y -= 0.08f;
+            Btn("POINT AT", 0.41f, y, 0.19f, () => { Show(false); ModPointer.Begin(); }, Go);
+            // (3.84) the picked player's level, money and playtime (the same as on the pointer); the menu redraws every 1.5 s
+            if (!string.IsNullOrEmpty(_modTarget))
+            {
+                if (_modTarget != _modAsk) { _modAsk = _modTarget; _modAskT = Time.unscaledTime; }
+                RelayBackend.Instance?.AskModInfo(_modTarget);
+                var info = Line(ModPointer.InfoLine(_modTarget, _modAskT, false).Replace("\n", "    "), y - 0.048f, 0.019f, Color.white, -0.3f);
+                info.richText = true;
+                // (3.84) and where they are: which raid (map), the Market, their bunker, offline
+                string where = ModPointer.WhereLine(_modTarget);
+                if (where.Length > 0) { var wl = Line(where, y - 0.078f, 0.019f, Color.white, -0.3f); wl.richText = true; }
+                y -= 0.05f;
+            }
+            y -= 0.08f;
             Line("Reason:", y);
             Btn("<", -0.22f, y, 0.07f, () => _modReason = (_modReason + ModReasons.Length - 1) % ModReasons.Length);
             Line(ModReasons[_modReason], y, 0.028f, Color.white, -0.17f);
@@ -586,7 +617,7 @@ namespace Rago
             Btn("UNBAN", -0.14f, y, 0.22f, () => Ask(Rago.Relay.P.ActUnban));
             Btn("WIPE", 0.11f, y, 0.22f, () => Ask(Rago.Relay.P.ActWipe), new Color(0.55f, 0.35f, 0.1f));
             Btn("KICK", 0.39f, y, 0.26f, () => Ask(Rago.Relay.P.ActKick)); y -= 0.065f;
-            Line("Kick sends them back to their bunker (Market or raid). Wipe resets their money, stash, gear and level.", y, 0.02f, UI.Dim); y -= 0.075f;
+            Line("Kick sends them back to their bunker (Market or raid). Wipe resets their money, stash, gear and level.", y, 0.02f, UI.Dim); y -= has ? 0.055f : 0.075f;   // (3.84) tighter with the player's info showing
             // LIVE EVENT: starts straight away for everyone on the server (no approval needed)
             Line("LIVE EVENT:", y, 0.026f, new Color(1f, 0.8f, 0.25f));
             Btn("<", -0.27f, y, 0.07f, () => _evKind = _evKind <= 1 ? LiveEvent.Names.Length - 1 : _evKind - 1);
@@ -845,16 +876,40 @@ namespace Rago
         string _askName; float _askT;   // (3.80) who we last asked the server about, and when
 
         /// <summary>(3.80) "LEVEL 23   $1,250,000" (from the server: their last save), or why it isn't there.</summary>
-        static string InfoLine(string name, float askedAt)
+        /// <summary>(3.84) "WHERE: in a raid: PINEWOOD, 6 players" (from the server), or "" if it hasn't said.</summary>
+        internal static string WhereLine(string name)
+        {
+            if (!RelayBackend.ModInfos.TryGetValue(name, out var d) || string.IsNullOrEmpty(d.where)) return "";
+            return "<color=#FFD27F>WHERE: " + d.where + "</color>";
+        }
+
+        internal static string InfoLine(string name, float askedAt, bool withWhere = true)
         {
             const string dim = "<color=#9AA0A6>";
             if (RelayBackend.Instance == null) return dim + "level and money: only on our own server</color>";
             if (!RelayBackend.ModInfos.TryGetValue(name, out var d))
                 return Time.unscaledTime - askedAt > 4f ? dim + "level and money: the server needs updating</color>" : dim + "checking level and money...</color>";
-            if (!d.known) return dim + "no save on the server yet</color>";
-            string s = "<color=#FFFFFF>LEVEL " + Levels.LevelOf(d.xp) + "</color>    <color=#8CFF9A>$" + d.money.ToString("N0") + "</color>";
-            if (d.age > 600) s += "  " + dim + "(" + (d.age < 3600 ? d.age / 60 + " min" : d.age < 172800 ? d.age / 3600 + " h" : d.age / 86400 + " days") + " ago)</color>";
+            string s;
+            if (!d.known) s = dim + "no save on the server yet</color>";
+            else
+            {
+                s = "<color=#FFFFFF>LEVEL " + Levels.LevelOf(d.xp) + "</color>    <color=#8CFF9A>$" + d.money.ToString("N0") + "</color>";
+                if (d.age > 600) s += "  " + dim + "(" + (d.age < 3600 ? d.age / 60 + " min" : d.age < 172800 ? d.age / 3600 + " h" : d.age / 86400 + " days") + " ago)</color>";
+            }
+            // (3.84) how long they've played (time online, counted by the server)
+            if (d.played >= 0) s += "\n<color=#7FD4FF>PLAYTIME " + Playtime(d.played) + "</color>";
+            else if (d.played == -1) s += "\n" + dim + "playtime: not known</color>";
+            if (withWhere && !string.IsNullOrEmpty(d.where)) s += "\n" + WhereLine(name);   // (3.84)
             return s;
+        }
+
+        /// <summary>(3.84) "45 min", "12 h 30 min", "3 days 4 h".</summary>
+        internal static string Playtime(int secs)
+        {
+            int m = secs / 60, h = m / 60, dd = h / 24;
+            if (h < 1) return m + " min";
+            if (dd < 1) return h + " h " + (m % 60) + " min";
+            return dd + (dd == 1 ? " day " : " days ") + (h % 24) + " h";
         }
 
         public static void Begin()

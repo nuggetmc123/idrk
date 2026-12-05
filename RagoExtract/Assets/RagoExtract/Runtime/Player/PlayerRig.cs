@@ -312,6 +312,7 @@ namespace Rago
                 float h = Desktop.Crouch ? 1.05f : 1.65f;
                 Head.localPosition = new Vector3(0, Mathf.Lerp(Head.localPosition.y, h, dt * 10f), 0);
                 Head.localRotation = Quaternion.Euler(Desktop.Pitch, 0, 0);
+                if (DroneItem.Piloting) Desktop.Yaw = DroneItem.Piloted.LockedYaw;   // (3.84) flying a drone: the mouse turns the drone, not you
                 transform.rotation = Quaternion.Euler(0, Desktop.Yaw, 0);
                 Origin.localRotation = Quaternion.identity;
             }
@@ -784,6 +785,8 @@ namespace Rago
             Vector2 move = XRInputs.VR ? XRInputs.Left.Stick : Desktop.Move;
             Vector2 turn = XRInputs.VR ? XRInputs.Right.Stick : Vector2.zero;
             if (move.magnitude < 0.15f) move = Vector2.zero;
+            bool flyingDrone = DroneItem.Piloting;   // (3.84) flying a drone: both sticks fly it, you stand still
+            if (flyingDrone) { move = Vector2.zero; turn = Vector2.zero; }
             // sprint: click the left stick, stays on while you keep moving forward
             if (XRInputs.VR) { if (XRInputs.Left.StickClickDown) _sprintLatch = !_sprintLatch; if (move.magnitude < 0.2f) _sprintLatch = false; }
             // auto sprint: push the stick right forward for a moment and you break into a run by yourself
@@ -793,7 +796,7 @@ namespace Rago
             // crouch: click the right stick to toggle it, or (3.51) hold the right stick down - and physically crouching
             // always works
             if (XRInputs.VR && XRInputs.Right.StickClickDown) { Crouched = !Crouched; _stickCrouch = false; Toast(Crouched ? "Crouching" : "Standing"); }
-            if (XRInputs.VR && !Frozen && Driving == null)
+            if (XRInputs.VR && !Frozen && Driving == null && !flyingDrone)
             {
                 bool hold = XRInputs.Right.Stick.y < -0.75f && Mathf.Abs(XRInputs.Right.Stick.x) < 0.55f;
                 if (hold && !Crouched) { Crouched = true; _stickCrouch = true; }
@@ -848,7 +851,7 @@ namespace Rago
             if (Cc.isGrounded && _vy < 0) _vy = -1f;
             // jump: A (or X) - always, gun in hand or not (the mag release is on B / Y)
             bool jump = XRInputs.VR ? XRInputs.Right.PrimaryDown || XRInputs.Left.PrimaryDown : Desktop.Jump;
-            if (jump && Cc.isGrounded && !Frozen && !Dead && Vitals.Stamina > 6f)
+            if (jump && Cc.isGrounded && !Frozen && !Dead && Vitals.Stamina > 6f && !flyingDrone)
             {
                 _vy = 4.4f;                                   // about 1 m of air
                 Vitals.Stamina -= 5f;

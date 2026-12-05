@@ -173,7 +173,7 @@ namespace Rago
 
         /// <summary>(3.80) What the server knows about a player, for the moderator's pointer: money and XP (and raid stats)
         /// from the last save its anti-cheat checked. known = false: nothing saved on the server for them yet.</summary>
-        public class ModInfoData { public bool known; public int money, xp, raids, kills, age; public float at; }
+        public class ModInfoData { public bool known; public int money, xp, raids, kills, age, played = -2; public string where = ""; public float at; }   // where: (3.84) "in a raid: PINEWOOD, 6 players", "offline"...   // played: (3.84) seconds on the server, -1 unknown, -2 the server doesn't send it yet
         public static readonly Dictionary<string, ModInfoData> ModInfos = new Dictionary<string, ModInfoData>(StringComparer.OrdinalIgnoreCase);
         /// <summary>(3.80) Badges the server says each player in your raid / Market really has (bits: 1 owner, 2 moderator,
         /// 4 creator). A badge a player's game claims is only drawn if it's here - a hacked copy can't give itself one.</summary>
@@ -259,6 +259,12 @@ namespace Rago
         readonly Dictionary<string, string> _props = new Dictionary<string, string>();
         readonly List<ulong> _peers = new List<ulong>();
         readonly Dictionary<ulong, string> _names = new Dictionary<ulong, string>();
+        /// <summary>(3.84) Each player's callsign as the SERVER has it (room lists, PeerName) - not what their own game claims.</summary>
+        readonly Dictionary<ulong, string> _srvNames = new Dictionary<ulong, string>();
+        /// <summary>(3.84) The server sends PeerName (so its names stay right when someone goes undercover mid-raid).</summary>
+        public static bool ServerNamesOn;
+        /// <summary>(3.84) The callsign the server has for this player in your room, or null.</summary>
+        public string ServerName(ulong id) => _srvNames.TryGetValue(id, out var n) && !string.IsNullOrEmpty(n) && n != "?" ? n : null;
         readonly Dictionary<ulong, string> _peerParty = new Dictionary<ulong, string>();
         readonly Dictionary<ulong, float> _lastHeard = new Dictionary<ulong, float>();
         ulong _hostId;
@@ -635,6 +641,8 @@ namespace Rago
                 {
                     string n = r.Str(); var d = new ModInfoData { known = r.Bool(), at = Time.unscaledTime };
                     if (d.known) { d.money = r.I32(); d.xp = r.I32(); d.raids = r.I32(); d.kills = r.I32(); d.age = r.I32(); }
+                    if (r.More) d.played = r.I32();   // (3.84) playtime, from a 3.84+ server
+                    if (r.More) d.where = r.Str();    // (3.84) where they are right now
                     ModInfos[n] = d;
                     break;
                 }
@@ -757,6 +765,16 @@ namespace Rago
                     break;
                 }
                 case P.PeerJoin: { ulong id = r.U64(); string nm = r.Str(); if (_room != null) AddPeer(id, nm); break; }
+                case P.PeerName:   // (3.84) the server's callsign for someone here (or us): it wins over what their game claims
+                {
+                    ulong id = r.U64(); string nm = r.Str();
+                    ServerNamesOn = true;
+                    if (id == LocalId || string.IsNullOrEmpty(nm) || !_peers.Contains(id)) break;
+                    _srvNames[id] = nm;
+                    SetName(id, nm);
+                    NetGame.I?.PeerRenamed(id, nm);
+                    break;
+                }
                 case P.PeerLeft: RemovePeer(r.U64()); break;
                 case P.Host:
                     _hostId = r.U64();
@@ -822,6 +840,7 @@ namespace Rago
         {
             if (id == LocalId || _peers.Contains(id)) return;
             _peers.Add(id);
+            if (!string.IsNullOrEmpty(name) && name != "?") _srvNames[id] = name;   // (3.84) from the server's room list
             _lastHeard[id] = Time.realtimeSinceStartup;
             if (!string.IsNullOrEmpty(name) && name != "?") SetName(id, name);
             Log("player #" + id + " here (" + name + ")");
@@ -835,7 +854,7 @@ namespace Rago
         {
             if (!_peers.Remove(id)) return;
             Log("player #" + id + " left" + (_names.TryGetValue(id, out var n) ? " (" + n + ")" : ""));
-            _names.Remove(id); _peerParty.Remove(id); _lastHeard.Remove(id); _out.Remove(id);
+            _names.Remove(id); _srvNames.Remove(id); _peerParty.Remove(id); _lastHeard.Remove(id); _out.Remove(id);
             OnPeerLeft?.Invoke(id);
             if (_inPartySession) { _status = "Party (" + (_peers.Count + 1) + ")"; OnPartyChanged?.Invoke(); }
         }
@@ -852,7 +871,7 @@ namespace Rago
 
         void ClearRoom()
         {
-            _room = null; _props.Clear(); _peers.Clear(); _names.Clear(); _peerParty.Clear(); _lastHeard.Clear();
+            _room = null; _props.Clear(); _peers.Clear(); _names.Clear(); _srvNames.Clear(); _peerParty.Clear(); _lastHeard.Clear();
             _out.Clear(); _fastOut.SetLength(0); _hostId = 0; _rtt = 0f; _pingOut = -1f; _acks.Clear();
         }
 
@@ -1069,6 +1088,7 @@ namespace Rago
                     if (_pendingStart != null)
                     {
                         var rs = _pendingStart; _pendingStart = null;
+                        if (rs.spawnIndex < 0 && PlannedSpawn(out int psp, out int psl)) { rs.spawnIndex = psp; rs.partySlot = psl; }   // (3.84) the host's plan (on the room)
                         if (rs.spawnIndex < 0) { SpawnFor(MyName(), out int sp0, out int sl0); rs.spawnIndex = sp0; rs.partySlot = sl0; }
                         Launch(map, rs, start);
                         return;
@@ -1111,10 +1131,21 @@ namespace Rago
                     if (IsHost && QueueRules.ShouldStart(players, elapsed, atTarget < 0 ? 0 : Time.realtimeSinceStartup - atTarget, _queuePartySize, map, cdFor, cdLen))
                     {
                         int seed = int.TryParse(Prop("seed"), out var sp) ? sp : UnityEngine.Random.Range(1, 999999);
-                        SetProps(new Dictionary<string, string> { { "seed", seed.ToString() }, { "go", players.ToString() }, { "kind", "raid_started_" + map }, { "map", map }, { "night", night ? "1" : "0" } });
-                        foreach (var p in _peers) SendSys(p, 1, map + "|" + seed + "|-1|" + players + "|0");
+                        // (3.84) the host hands out EVERYONE's spawn spot (on the room and in each player's go). Each game used
+                        // to work its own out from who it could see, and a game that hadn't heard someone's callsign or party
+                        // yet counted differently - two players got the same spot and spawned inside each other
+                        var plan = SpawnPlan();
+                        var planText = new System.Text.StringBuilder();
+                        foreach (var kv in plan) planText.Append(kv.Key).Append(':').Append(kv.Value.spot).Append(':').Append(kv.Value.slot).Append(',');
+                        SetProps(new Dictionary<string, string> { { "seed", seed.ToString() }, { "go", players.ToString() }, { "kind", "raid_started_" + map }, { "map", map }, { "night", night ? "1" : "0" }, { "spawns", planText.ToString() } });
+                        foreach (var p in _peers)
+                        {
+                            if (plan.TryGetValue(p, out var ps)) SendSys(p, 1, map + "|" + seed + "|" + ps.spot + "|" + players + "|" + ps.slot);
+                            else SendSys(p, 1, map + "|" + seed + "|-1|" + players + "|0");
+                        }
                         FlushAll();
-                        SpawnFor(MyName(), out int mySpot, out int mySlot);
+                        int mySpot, mySlot;
+                        if (plan.TryGetValue(LocalId, out var mine)) { mySpot = mine.spot; mySlot = mine.slot; } else SpawnFor(MyName(), out mySpot, out mySlot);
                         Launch(map, new RaidStart { map = map, seed = seed, spawnIndex = mySpot, players = players, online = true, partySlot = mySlot, night = night }, start);
                         return;
                     }
@@ -1123,7 +1154,7 @@ namespace Rago
                     if (!IsHost && ((cdAt < 0f && elapsed >= QueueRules.MaxWait + 4f) || (cdAt >= 0f && cdFor >= cdLen + 6f) || elapsed >= QueueRules.MaxWait + 124f))
                     {
                         int seed = int.TryParse(Prop("seed"), out var sp2) ? sp2 : Fnv(_room) & 0x7fffff;
-                        SpawnFor(MyName(), out int sp1, out int sl1);
+                        if (!PlannedSpawn(out int sp1, out int sl1)) SpawnFor(MyName(), out sp1, out sl1);
                         Log("no go from the host - starting anyway");
                         Launch(map, new RaidStart { map = map, seed = seed, spawnIndex = sp1, players = players, online = true, partySlot = sl1, night = night }, start);
                         return;
@@ -1160,6 +1191,47 @@ namespace Rago
                 foreach (var p in _peers) if (_peerParty.TryGetValue(p, out var pc) && pc == _partyCode) SendSys(p, 5, _partyCode);
             FlushAll();
             _cancel = true;
+        }
+
+        /// <summary>(3.84) The host's spawn plan: every player in the room (by id) -> (spot, slot). Groups (a party, or a
+        /// player on their own) each get their own number; a player whose callsign hasn't arrived yet still gets one of their
+        /// own instead of being left out (leaving someone out is what put two players on the same spot).</summary>
+        Dictionary<ulong, (int spot, int slot)> SpawnPlan()
+        {
+            var groups = new SortedDictionary<string, List<(string who, ulong id)>>(StringComparer.Ordinal);
+            void Add(ulong id, string name, string party)
+            {
+                string who = !string.IsNullOrEmpty(name) ? Key(name) : "~" + id;
+                string g = !string.IsNullOrEmpty(party) ? "p:" + Key(party) : "s:" + who;
+                if (!groups.TryGetValue(g, out var l)) groups[g] = l = new List<(string, ulong)>();
+                if (!l.Exists(x => x.id == id)) l.Add((who, id));
+            }
+            Add(LocalId, MyName(), _partyCode);
+            foreach (var p in _peers) Add(p, _names.TryGetValue(p, out var n) ? n : null, _peerParty.TryGetValue(p, out var pc) ? pc : null);
+            var plan = new Dictionary<ulong, (int spot, int slot)>();
+            int gi = 0;
+            foreach (var kv in groups)
+            {
+                kv.Value.Sort((a, b) => { int c = string.CompareOrdinal(a.who, b.who); return c != 0 ? c : a.id.CompareTo(b.id); });
+                for (int k = 0; k < kv.Value.Count; k++) plan[kv.Value[k].id] = (RaidStart.GroupSpawn + gi, k);
+                gi++;
+            }
+            return plan;
+        }
+
+        /// <summary>(3.84) My spot from the host's plan on the room ("id:spot:slot,..."), if it's there.</summary>
+        bool PlannedSpawn(out int spot, out int slot)
+        {
+            spot = -1; slot = 0;
+            string all = Prop("spawns");
+            if (string.IsNullOrEmpty(all) || LocalId == 0) return false;
+            foreach (var e in all.Split(','))
+            {
+                var f = e.Split(':');
+                if (f.Length == 3 && ulong.TryParse(f[0], out var id) && id == LocalId && int.TryParse(f[1], out spot) && int.TryParse(f[2], out slot)) return true;
+            }
+            spot = -1; slot = 0;
+            return false;
         }
 
         /// <summary>Everyone's spawn worked out the same way on every machine (same as with Photon).</summary>
@@ -1454,7 +1526,7 @@ namespace Rago
                     break;
                 }
                 case 2: break;   // the server says who the host is
-                case 3: SetName(from, text); break;
+                case 3: if (!(ServerNamesOn && _srvNames.ContainsKey(from)) && !Rago.Relay.NameFilter.Hidden(text)) SetName(from, text); break;   // (3.84) the server's name wins
                 case 4: _peerParty[from] = text; break;
                 case 5: if (_queueing && text == _partyCode) { _cancel = true; OnPartyQueueCancelled?.Invoke(); } break;
                 case 6:

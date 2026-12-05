@@ -5,7 +5,14 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
-            ("3.84", "Bans stick and Krampus", new[] {
+            ("3.84", "Season 5 wipe, drones, bans stick and Krampus", new[] {
+                "SEASON 5 - A FRESH START: everyone's loot, money and level are reset. You start again with $6,000 and the starter kit (your stash, gear, bunker upgrades, trader jobs and raid stats start over too). The player market is cleared. Your skins, DLC packs, pets and badges stay.",
+                "NO MORE SPAWNING INSIDE EACH OTHER: two players could start a raid on the exact same spot. The raid's host now hands out everyone's spawn, and when a raid has more players than the map has spawns, the extra ones start on clear ground a few metres away instead of on top of someone.",
+                "PLAYTIME FOR MODERATORS: the moderator pointer and the MOD tab (after FIND) now show how long a player has played, counted by the server.",
+                "NO MORE HIDDEN NAMES: hacked games were hiding their callsign on the kill feed. Every other player's name (name tape, kill feed, dog tag, raid summary) now comes from the server, and callsigns with hidden or invisible characters aren't allowed online.",
+                "FINDING PLAYERS (moderators): PLAYERS HERE on the MOD tab lists everyone in your raid or the Market to pick from, and the pointer and MOD tab show where a player is right now - which raid and map, the Market, their bunker or offline.",
+                "BAG DUPE FIXED: a gun or helmet taken off the side of someone's dropped backpack stayed on the bag for everyone else, so it could be taken twice. It's gone for everyone now.",
+                "GRENADE DRONES: a new quadcopter (Mara the Quartermaster sells them, or find one in safes and vaults). Let go of a grenade under it to load it, hold it and pull the trigger to fly it - left stick moves, right stick up / down and turn, its camera shows above your left hand. Trigger on an empty hand drops the grenade, B / Y lands. Crash it into something with a grenade loaded and it blows up. It can be shot down.",
                 "BANS STICK: uninstalling and reinstalling the game no longer gets a banned player back online. A ban now stays on your Meta account and your headset, not just this install of the game.",
                 "KRAMPUS: the North Pole boss is now called Krampus. Same house, same heavies, and he still drops the North Pole Keycard.",
             }),

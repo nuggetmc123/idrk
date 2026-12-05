@@ -28,7 +28,7 @@ namespace RagoServer
         // players straight back in. Meta = a one-way code of the player's Meta account ID (the game sends it); Hw = a one-way
         // code of the headset ID from Meta's store check (only when the store check is set up). Neither changes on a reinstall.
         sealed class Ban { public string Key, Device, Name, Reason, By, Ip = "", Meta = "", Hw = ""; public long Until; }   // Until: unix seconds, 0 = permanent; Ip: (3.76) also banned by internet address ("" = not)
-        sealed class Known { public string Key, Device, Name, Ip = "", Meta = "", Hw = ""; public long Seen; }   // Ip: (3.76) the address they last played from
+        sealed class Known { public string Key, Device, Name, Ip = "", Meta = "", Hw = ""; public long Seen, Played; }   // Ip: (3.76) the address they last played from; Played: (3.84) seconds online
         sealed class Request { public int Id; public byte Act; public string Key, Device, Name, Reason, By; public int Hours; public long At; }
 
         static readonly List<Ban> Bans = new List<Ban>();
@@ -52,7 +52,7 @@ namespace RagoServer
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Log("can't create the data folder " + _dataDir + ": " + e.Message); }
             foreach (var f in Lines("bans.tsv")) if (f.Length >= 6) Bans.Add(new Ban { Key = f[0], Device = f[1], Name = f[2], Until = long.TryParse(f[3], out var u) ? u : 0, Reason = f[4], By = f[5], Ip = f.Length >= 7 ? f[6] : "", Meta = f.Length >= 8 ? f[7] : "", Hw = f.Length >= 9 ? f[8] : "" });
             foreach (var f in Lines("mods.tsv")) if (f.Length >= 2) Mods[f[0]] = f[1];
-            foreach (var f in Lines("players.tsv")) if (f.Length >= 4) Players[f[0]] = new Known { Key = f[0], Device = f[1], Name = f[2], Seen = long.TryParse(f[3], out var s) ? s : 0, Ip = f.Length >= 5 ? f[4] : "", Meta = f.Length >= 6 ? f[5] : "", Hw = f.Length >= 7 ? f[6] : "" };
+            foreach (var f in Lines("players.tsv")) if (f.Length >= 4) Players[f[0]] = new Known { Key = f[0], Device = f[1], Name = f[2], Seen = long.TryParse(f[3], out var s) ? s : 0, Ip = f.Length >= 5 ? f[4] : "", Meta = f.Length >= 6 ? f[5] : "", Hw = f.Length >= 7 ? f[6] : "", Played = f.Length >= 8 && long.TryParse(f[7], out var pt) ? pt : 0 };
             foreach (var f in Lines("wipes.tsv")) if (f.Length >= 1 && f[0].Length > 0) Wipes.Add(f[0]);
             foreach (var f in Lines("requests.tsv"))
                 if (f.Length >= 9 && int.TryParse(f[0], out var id))
@@ -125,7 +125,25 @@ namespace RagoServer
         }
         static void SaveBans() => Save("bans.tsv", Bans.Select(b => string.Join("\t", Clean(b.Key), Clean(b.Device), Clean(b.Name), b.Until, Clean(b.Reason), Clean(b.By), Clean(b.Ip), Clean(b.Meta), Clean(b.Hw))));
         static void SaveMods() => Save("mods.tsv", Mods.Select(kv => Clean(kv.Key) + "\t" + Clean(kv.Value)));
-        static string[] PlayerLines() => Players.Values.Select(k => string.Join("\t", Clean(k.Key), Clean(k.Device), Clean(k.Name), k.Seen, Clean(k.Ip), Clean(k.Meta), Clean(k.Hw))).ToArray();
+        static string[] PlayerLines() => Players.Values.Select(k => string.Join("\t", Clean(k.Key), Clean(k.Device), Clean(k.Name), k.Seen, Clean(k.Ip), Clean(k.Meta), Clean(k.Hw), k.Played)).ToArray();
+
+        /// <summary>(3.84) Add the time since we last counted to the player's playtime (players.tsv column 8).</summary>
+        static void BankPlay(Client c)
+        {
+            if (c.PlayFrom <= 0 || string.IsNullOrEmpty(c.Key) || !Players.TryGetValue(c.Key, out var k)) return;
+            long d = Now - c.PlayFrom;
+            c.PlayFrom = Now;
+            if (d > 0) { k.Played += d; _playersDirty = true; }
+        }
+
+        /// <summary>(3.84) Total seconds a player has been on the server (counted since the 3.84 server), or -1 if unknown.</summary>
+        static long PlayedOf(string key)
+        {
+            if (string.IsNullOrEmpty(key) || !Players.TryGetValue(key, out var k)) return -1;
+            long live = 0;
+            foreach (var c in Clients.Values) if (c.Key == key && c.PlayFrom > 0) live = Math.Max(live, Now - c.PlayFrom);
+            return k.Played + live;
+        }
         static void SaveWipes() => Save("wipes.tsv", Wipes);
         static void SaveRequests() => Save("requests.tsv", Pending.Select(r => string.Join("\t", r.Id, r.Act, Clean(r.Key), Clean(r.Device), Clean(r.Name), r.Hours, Clean(r.Reason), Clean(r.By), r.At)));
         static void Note(string s) { History.Add(DateTime.UtcNow.ToString("MM-dd HH:mm") + "  " + s); while (History.Count > 60) History.RemoveAt(0); Log(s); }
@@ -235,7 +253,9 @@ namespace RagoServer
             {
                 Players.TryGetValue(c.Key, out var prev);
                 Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "",
-                    Meta = !string.IsNullOrEmpty(c.Meta) ? c.Meta : prev?.Meta ?? "", Hw = !string.IsNullOrEmpty(c.Hw) ? c.Hw : prev?.Hw ?? "" };
+                    Meta = !string.IsNullOrEmpty(c.Meta) ? c.Meta : prev?.Meta ?? "", Hw = !string.IsNullOrEmpty(c.Hw) ? c.Hw : prev?.Hw ?? "",
+                    Played = prev?.Played ?? 0 };
+                if (c.PlayFrom <= 0) c.PlayFrom = Now;   // (3.84) start counting their playtime (a re-sent hello keeps counting)
                 _playersDirty = true;
                 if (Mods.ContainsKey(c.Key)) Mods[c.Key] = c.Name;
                 if (Mods.ContainsKey(c.Key) || IsSpawner(c.Key)) Send(c, RoleFrame(c.Key));
@@ -287,7 +307,9 @@ namespace RagoServer
         /// OPERATOR2, 3... if their #tag is already taken with it - here and in their game.</summary>
         static bool CheckName(Client c)
         {
-            if (!NameFilter.Bad(c.Name) || !Players.ContainsKey(c.Key)) return false;
+            // (3.84) + callsigns that hide themselves (formatting tags, invisible characters): hacked games used them to stay
+            // off the kill feed
+            if (!(NameFilter.Bad(c.Name) || NameFilter.Hidden(c.Name)) || !Players.ContainsKey(c.Key)) return false;
             // (3.77) not renamed OPERATOR any more - that name is banned now. Their game (3.77+) makes them pick a new
             // callsign; older games are sent away to update
             if (VerNum(c.Ver) >= 3077) Send(c, new W(P.NameRefused).Str(BaseName(c.Name)).Str("that callsign isn't allowed").Frame());
@@ -351,14 +373,41 @@ namespace RagoServer
             target = (target ?? "").Trim(); if (target.Length == 0 || target.Length > 64) return;
             // (3.82) pointing at an undercover moderator: their made-up name gets a made-up level and money
             var uc = Clients.Values.FirstOrDefault(x => x.Shown.Length > 0 && Pub(x) != x.Name && string.Equals(Pub(x), target, StringComparison.OrdinalIgnoreCase));
-            if (uc != null) { SendCoverInfo(c, target, uc.Shown); return; }
+            if (uc != null) { SendCoverInfo(c, target, uc.Shown, Where(uc)); return; }
             var on = OnlineByName(target); var known = on == null ? KnownByName(target) : null;
             string key = on != null ? on.Key : known?.Key;
             var l = key == null ? null : LedgerFor(key);
             static int Cap(long v) => (int)Math.Clamp(v, 0, int.MaxValue);
             var w = new W(P.ModInfoIn).Str(target).Bool(l != null);
             if (l != null) w.I32(Cap(l.Money)).I32(Cap(l.Xp)).I32(Cap(l.Raids)).I32(Cap(l.Kills)).I32(l.T > 0 ? Cap(Now - l.T) : -1);
+            // (3.84) their playtime on the end (seconds, -1 = not known): games before 3.84 stop reading before it
+            long played = PlayedOf(key);
+            w.I32(played < 0 ? -1 : Cap(played));
+            // (3.84) and where they are right now, to help moderators find them
+            w.Str(on != null ? Where(on) : key == null ? "never played here" : "offline");
             Send(c, w.Frame());
+        }
+
+        /// <summary>(3.84) Where a player is right now, for the moderator tools: "in a raid: PINEWOOD (night), 6 players",
+        /// "in the Market, 12 players", "in their bunker", "queueing for UNDERGROUND".</summary>
+        static string Where(Client c)
+        {
+            var room = c.Room;
+            if (room == null) return "in their bunker";
+            string n = room.Name ?? "";
+            int people = room.Members.Count;
+            if (n.StartsWith("rago_party_", StringComparison.Ordinal)) return "in their bunker (in a party of " + people + ")";
+            if (n.StartsWith("RagoMarket", StringComparison.OrdinalIgnoreCase)) return "in the Market, " + people + " players";
+            if (n.StartsWith("rago_q_", StringComparison.Ordinal))
+            {
+                var parts = n.Substring(7).Split('_');
+                string map = parts.Length > 0 ? parts[0].ToUpperInvariant() : "?";
+                bool night = parts.Contains("n"), pve = parts.Contains("pve");
+                bool started = room.Props.ContainsKey("go") || (room.Props.TryGetValue("kind", out var k) && k.StartsWith("raid_started", StringComparison.Ordinal));
+                string what = map + (night ? " (night)" : "") + (pve ? " PvE" : "");
+                return started ? "in a raid: " + what + ", " + people + " players" : "queueing for " + what + " (" + people + " waiting)";
+            }
+            return "in room " + n + ", " + people + " players";
         }
 
         // ------------------------------------------------------------------------------------------- actions (owner)

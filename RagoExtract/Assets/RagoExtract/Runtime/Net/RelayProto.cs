@@ -48,7 +48,12 @@ namespace Rago.Relay
                           Host = 109, Pong = 110, PeerJoin = 111, PeerLeft = 112, Online = 113, FastIn = 114, Bye = 115,
                           Role = 116, Banned = 117, Wipe = 118, Kicked = 119, ModReply = 120, Found = 121,
                           ShopsIn = 122, BuyResult = 123, ShopSold = 124, UnlistResult = 125, EventIn = 126, Gift = 127, Rename = 128, WatchOn = 129, WatchOff = 130, Outdated = 131, CloudData = 132, NameRefused = 133, AttestAsk = 134,
-                          ModInfoIn = 135, Badges = 136;
+                          ModInfoIn = 135, Badges = 136,
+                          PeerName = 137;
+        // PeerName (3.84): the callsign the SERVER has for a player in your room (u64 id, name) - sent to the room when someone
+        // joins (for themselves too, which tells a game this server sends them) and whenever it changes (undercover on / off).
+        // Games show these on the name tape, the kill feed and dog tags instead of what the player's own game claims: a
+        // hacked game used to send a hidden or fake name. Older games ignore it.
         // Badges (3.80): who in your raid / Market REALLY has a name-tape badge - (count, then [u64 player id][u8 bits:
         // 1 owner, 2 moderator, 4 creator]), the whole room each time. The badge used to be whatever a player's own game
         // claimed, so a hacked copy could wear the MOD / CC / owner badge; games now only draw one the server backs up.

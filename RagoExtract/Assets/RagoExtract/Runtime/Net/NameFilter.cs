@@ -50,6 +50,26 @@ namespace Rago.Relay
 
         static bool HasDouble(string w) { for (int i = 1; i < w.Length; i++) if (w[i] == w[i - 1]) return true; return false; }
 
+        /// <summary>(3.84) A callsign that hides or disguises itself: anything but letters, numbers and _ (the callsign
+        /// keyboard has nothing else) - text-formatting tags that shrink it to nothing, invisible characters, look-alike
+        /// letters from other alphabets, spaces - or no letter / number at all. Hacked games used these to keep their name
+        /// off the kill feed. A #tag on the end is allowed (digits only).</summary>
+        public static bool Hidden(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return true;
+            int h = name.IndexOf('#');
+            string b = h >= 0 ? name.Substring(0, h) : name, tag = h >= 0 ? name.Substring(h + 1) : "";
+            if (b.Length < 1 || b.Length > 24 || tag.Length > 6) return true;
+            bool seen = false;
+            foreach (char ch in b)
+            {
+                bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+                if (ok) seen = true; else if (ch != '_') return true;
+            }
+            foreach (char ch in tag) if (ch < '0' || ch > '9') return true;
+            return !seen;
+        }
+
         /// <summary>Is this callsign (with or without its #tag) not allowed?</summary>
         public static bool Bad(string name)
         {

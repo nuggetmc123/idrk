@@ -48,7 +48,7 @@ namespace Rago
         /// <summary>The current season (1 = the first real one; everything before it was the test period). Raise it to wipe
         /// every account (money, level, stash, gear, bunker) the next time each player opens the game - paid DLC, callsign,
         /// friends and settings are kept. Saves from the test period have season 0.</summary>
-        public const int Season = 4;   // 2: full wipe in 3.06; 3: full wipe + skins (except the beta skin) in 3.22; 4: loot, level and money in 3.81 (skins, DLC, pets and badges kept)
+        public const int Season = 5;   // 2: full wipe in 3.06; 3: full wipe + skins (except the beta skin) in 3.22; 4: loot, level and money in 3.81 (skins, DLC, pets and badges kept); 5: the same again in 3.84
         public int season;
         public int dlcPaidCheck;   // 1 = packs claimed for free in the test period were taken back (bought ones come back from the store)
         public static bool SeasonWiped;   // this launch wiped the account: say so once you're in
@@ -329,7 +329,7 @@ namespace Rago
             {
                 // season 3 (3.22) also took the gun skins (Skin Wheel wins, DLC / South Pole unlocks) - except the BETA TESTER
                 // and creator skins. Packs bought with real money come straight back from the store (Dlc.Restore).
-                // Season 4 keeps every skin, pack, pet and badge.
+                // Seasons 4 and 5 keep every skin, pack, pet and badge.
                 try
                 {
                     if (p.skins != null) p.skins.RemoveAll(sk => sk != "beta" && sk != "creator");

@@ -25,6 +25,7 @@ namespace RagoServer
             public ulong Id; public uint Token; public string Name = "?", Ver = "", Key = "", Device = "", Ip = ""; public bool Refused;
             public string Meta = "", Hw = "";   // (3.84) one-way codes of the Meta account (from the game) and the headset (from the store check)
             public string Shown = "";   // (3.82) an undercover moderator's made-up callsign ("" = not undercover)
+            public long PlayFrom;       // (3.84) playtime: when their time online was last added to players.tsv (unix s; 0 = not counting)
             public TcpClient Tcp; public NetworkStream Stream;
             public Room Room; public IPEndPoint Udp;
             public readonly Channel<byte[]> Out = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
@@ -230,6 +231,7 @@ namespace RagoServer
             {
                 if (c.Closed) return;
                 c.Closed = true;
+                BankPlay(c);   // (3.84) add this visit to their playtime
                 LeaveRoom(c);
                 Clients.Remove(c.Id); ByToken.Remove(c.Token);
             }
@@ -245,6 +247,7 @@ namespace RagoServer
                 case P.Hello:
                 {
                     bool first = c.Name == "?";
+                    string wasPub = first ? null : Pub(c);
                     c.Name = r.Str(); c.Ver = r.Str();
                     if (r.More) { c.Key = Clean(r.Str()); c.Device = Clean(r.Str()); }
                     if (r.More) { var m = Clean(r.Str()); if (m.Length > 0) c.Meta = m.Length > 64 ? m.Substring(0, 64) : m; }   // (3.84) the Meta account code (3.84+ games, once Meta answered)
@@ -255,6 +258,7 @@ namespace RagoServer
                     SendEvent(c);   // a live event going on right now
                     if (first) Log(c + " connected, version " + c.Ver + " (" + Clients.Count + " online)");
                     if (first) AttestStart(c);   // (3.78) the store check (Attest.cs)
+                    if (wasPub != null && wasPub != Pub(c)) SendPeerName(c);   // (3.84) a new callsign mid-raid: everyone's game shows it
                     break;
                 }
                 case P.Attest:
@@ -320,6 +324,7 @@ namespace RagoServer
                     Send(c, w.Frame());
                     var pj = new W(P.PeerJoin).U64(c.Id).Str(Pub(c)).Frame();
                     foreach (var o in others) Send(o, pj);
+                    Send(c, new W(P.PeerName).U64(c.Id).Str(Pub(c)).Frame());   // (3.84) tells their game this server sends real names
                     SendBadges(room);   // (3.80) who here really has a badge
                     break;
                 }
@@ -469,7 +474,11 @@ namespace RagoServer
                 FlushFiles();
                 lock (Lock) AttestTimeouts();   // (3.78) asked for the store check, never answered
                 if (++tick % 60 == 0)   // every 5 minutes
-                    lock (Lock) Log("status: " + Clients.Count + " online, " + Rooms.Count + " rooms, in " + (_rxTcp + _rxUdp) / 1024 / 1024 + " MB, udp out " + _txUdp / 1024 / 1024 + " MB");
+                    lock (Lock)
+                    {
+                        foreach (var c in Clients.Values) BankPlay(c);   // (3.84) playtime survives a server restart (to the last 5 minutes)
+                        Log("status: " + Clients.Count + " online, " + Rooms.Count + " rooms, in " + (_rxTcp + _rxUdp) / 1024 / 1024 + " MB, udp out " + _txUdp / 1024 / 1024 + " MB");
+                    }
             }
         }
     }

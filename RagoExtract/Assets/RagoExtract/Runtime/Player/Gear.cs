@@ -680,7 +680,9 @@ namespace Rago
                 sl.radius = 0.22f; sl.fit = 0f;
                 sl.storeRot = Quaternion.identity;
                 sl.filter = it => ((it is Gun g && g.g.TwoHanded) || IsHelmet(it)) && (bp.Open || bp._filling);
-                sl.onChanged = s => { if (IsHelmet(s.item)) ClipHelmet(s, sx); };
+                // (3.84 dupe fix) a gun / helmet taken off (or put on) a side strap tells the other players too - only the
+                // inside of the bag did, so on everyone else's copy it was still there and the bag's owner could take it again
+                sl.onChanged = s => { if (IsHelmet(s.item)) ClipHelmet(s, sx); bp.ContentsChanged(); };
                 bp.Sides.Add(sl);
             }
             bp._openCols = new List<BoxCollider>(go.GetComponents<BoxCollider>());

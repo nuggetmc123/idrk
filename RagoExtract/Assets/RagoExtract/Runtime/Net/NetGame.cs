@@ -84,7 +84,7 @@ namespace Rago
                     Send(false, kv.Key);
         }
 
-        enum Msg : byte { Hello = 1, Pose, Fire, HitPlayer, Died, ItemTaken, ItemSpawned, NpcStates, NpcHit, NpcFire, NpcDied, Vault, Extracted, Bye, Voice, Blast, NpcVoice, Hidden, NpcSpawnAsk, NpcSpawned, LightState, AirDrop, CrateOpen, ItemRest, WindowBroken, Feed, LockBroken, Market, Door, Cart, CartSpawn, BagContents, Catchup }
+        enum Msg : byte { Hello = 1, Pose, Fire, HitPlayer, Died, ItemTaken, ItemSpawned, NpcStates, NpcHit, NpcFire, NpcDied, Vault, Extracted, Bye, Voice, Blast, NpcVoice, Hidden, NpcSpawnAsk, NpcSpawned, LightState, AirDrop, CrateOpen, ItemRest, WindowBroken, Feed, LockBroken, Market, Door, Cart, CartSpawn, BagContents, Catchup, Drone, DroneHit }   // (3.84) Drone = 34, DroneHit = 35 (grenade drones)
 
         public static void Ensure()
         {
@@ -204,6 +204,25 @@ namespace Rago
 
         /// <summary>(3.80) The server's list of who really has a badge changed: re-check every name tape.</summary>
         public void BadgesChanged() { foreach (var kv in Remotes) if (kv.Value != null) kv.Value.RecheckBadge(); }
+
+        /// <summary>(3.84) The name we show for another player (name tape, kill feed, dog tag, raid summary, mod pointer).
+        /// Their own game says who they are, but a hacked one sent hidden names (formatting that shrank it to nothing,
+        /// invisible characters) to stay off the kill feed. On our server we use the callsign the SERVER has for them; a
+        /// claimed name that hides itself is never shown.</summary>
+        static string TrustedName(ulong from, string claimed)
+        {
+            string srv = NetHub.Backend is RelayBackend rb ? rb.ServerName(from) : null;
+            bool hidden = Rago.Relay.NameFilter.Hidden(claimed);
+            if (srv != null && (RelayBackend.ServerNamesOn || hidden)) return srv;
+            if (!hidden) return claimed;
+            return srv ?? "UNNAMED#" + (from % 10000).ToString("0000");
+        }
+
+        /// <summary>(3.84) The server says this player's callsign changed (undercover on / off): show the new one.</summary>
+        public void PeerRenamed(ulong id, string name)
+        {
+            if (Remotes.TryGetValue(id, out var rp) && rp != null && !string.IsNullOrEmpty(name)) rp.DisplayName = name;
+        }
 
         /// <summary>Introduce yourself to everyone (after you stop spectating).</summary>
         public void Announce() { if (Live) SendHello(ulong.MaxValue); }
@@ -681,6 +700,23 @@ namespace Rago
         }
 
         /// <summary>A tester spawned a cart: everyone gets one in the same place.</summary>
+        /// <summary>(3.84) The grenade drone I'm flying: where it is, how it's moving, rotors on / grenade loaded (fast lane while
+        /// flying; reliable when it lands or its grenade changes, so everyone ends up with it in the same state).</summary>
+        public void DroneState(DroneItem d, bool fast)
+        {
+            if (!Live || d == null || d.netId == 0) return;
+            var w = W(Msg.Drone); w.Write(d.netId); V3(w, d.transform.position); Q(w, d.transform.rotation); V3(w, d.NetVelocity);
+            w.Write(d.NetFlags); w.Write(d.Payload ?? "");
+            Send(!fast);
+        }
+
+        /// <summary>(3.84) I shot someone else's drone: its pilot takes the damage (they run its flight).</summary>
+        public void DroneHit(int netId, float dmg)
+        {
+            if (!Live || netId == 0) return;
+            var w = W(Msg.DroneHit); w.Write(netId); w.Write(dmg); Send(true);
+        }
+
         public void CartSpawned(int id, Vector3 pos, float yaw, bool bike = false)
         {
             if (!Live) return;
@@ -763,6 +799,7 @@ namespace Rago
                         case Msg.Hello:
                             {
                                 string name = r.ReadString(); int seed = r.ReadInt32(); string look = "";
+                                name = TrustedName(from, name);   // (3.84) never a hidden / faked name
                                 if (r.BaseStream.Position < r.BaseStream.Length)
                                 {
                                     string ver = r.ReadString(), mid = r.ReadString(); int fp = r.ReadInt32();
@@ -950,6 +987,18 @@ namespace Rago
                                 if (cart != null) cart.NetState(from, cp, cr, drv, cv, ca, ct);
                                 break;
                             }
+                        case Msg.Drone:
+                            {
+                                int did = r.ReadInt32(); var dp = V3(r); var dr = Q(r); var dv = V3(r); byte df = r.ReadByte(); string dpay = r.ReadString();
+                                if (Items.TryGetValue(did, out var dit) && dit is DroneItem drone) drone.NetState(dp, dr, dv, df, dpay);
+                                break;
+                            }
+                        case Msg.DroneHit:
+                            {
+                                int did = r.ReadInt32(); float ddmg = r.ReadSingle();
+                                if (Items.TryGetValue(did, out var dit) && dit is DroneItem drone) drone.NetHit(ddmg);
+                                break;
+                            }
                         case Msg.CartSpawn:
                             {
                                 int cid = r.ReadInt16(); var cp = V3(r); float cy = r.ReadSingle();
@@ -1096,6 +1145,8 @@ namespace Rago
             if (Remotes.TryGetValue(id, out var rp) && rp != null) return rp;
             rp = RemotePlayer.Create(id, seed);
             rp.LastHeard = Time.time;
+            // (3.84) named by the server straight away: a hacked game that never says hello isn't a nameless "Operator"
+            if (NetHub.Backend is RelayBackend rb && rb.ServerName(id) is string sn) rp.DisplayName = sn;
             Remotes[id] = rp;
             return rp;
         }

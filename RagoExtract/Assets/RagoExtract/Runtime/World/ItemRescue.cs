@@ -32,6 +32,7 @@ namespace Rago
                 if (_next >= all.Count) _next = 0;
                 var it = all[_next++];
                 if (it == null || it.Held || it.slot != null || it.rb == null || !it.gameObject.activeInHierarchy) continue;
+                if (it is DroneItem dr && dr.Busy) { _stuck.Remove(it); _void.Remove(it); continue; }   // (3.84) a drone in the air is meant to be there
                 // frozen in mid-air: a loose item left kinematic (a distance-grab pull that got cut short, a mag that came
                 // off a gun the wrong way) hung there for good and couldn't be picked up - after a second it just drops
                 if (it.rb.isKinematic)

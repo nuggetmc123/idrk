@@ -26,7 +26,7 @@ namespace RagoServer
             {
                 int h = shown.IndexOf('#');
                 bool ok = shown.Length <= 24 && h >= 2 && h == shown.Length - 5 && shown.Substring(h + 1).All(char.IsDigit)
-                          && shown.Take(h).All(ch => char.IsLetterOrDigit(ch) || ch == '_') && !NameFilter.Bad(shown);
+                          && shown.Take(h).All(ch => char.IsLetterOrDigit(ch) || ch == '_') && !NameFilter.Bad(shown) && !NameFilter.Hidden(shown);
                 // never someone else's callsign
                 if (ok && Players.Values.Any(k => k.Key != c.Key && string.Equals(k.Name, shown, StringComparison.OrdinalIgnoreCase))) ok = false;
                 if (ok && Clients.Values.Any(x => x != c && string.Equals(Pub(x), shown, StringComparison.OrdinalIgnoreCase))) ok = false;
@@ -36,11 +36,20 @@ namespace RagoServer
             if (was == c.Shown) return;
             Log(c.Shown.Length > 0 ? "UNDERCOVER " + c.Name + " as " + c.Shown : "UNDERCOVER off: " + c.Name);
             if (c.Room != null) SendBadges(c.Room);   // the badge goes (or comes back) for everyone in the room
+            SendPeerName(c);   // (3.84) and the name everyone's game shows for them
+        }
+
+        /// <summary>(3.84) Tell everyone in this player's room (them too) the callsign the server has for them.</summary>
+        static void SendPeerName(Client c)
+        {
+            var room = c.Room; if (room == null) return;
+            var f = new W(P.PeerName).U64(c.Id).Str(Pub(c)).Frame();
+            foreach (var o in room.Members) Send(o, f);
         }
 
         /// <summary>The moderator's pointer on an undercover moderator: a made-up level, money and record that stay the
         /// same for that disguise (so pointing twice doesn't give it away).</summary>
-        static void SendCoverInfo(Client to, string target, string shown)
+        static void SendCoverInfo(Client to, string target, string shown, string where)
         {
             uint s = 2166136261;
             foreach (char ch in shown.ToUpperInvariant()) { s ^= ch; s *= 16777619; }
@@ -52,7 +61,8 @@ namespace RagoServer
             int raids = level * rng.Next(3, 9) + rng.Next(0, 10);
             int kills = (int)(raids * (0.4 + rng.NextDouble() * 2.2));
             int ago = 60 + new Random().Next(0, 1500);
-            Send(to, new W(P.ModInfoIn).Str(target).Bool(true).I32(money).I32((int)Math.Min(int.MaxValue, xp)).I32(raids).I32(kills).I32(ago).Frame());
+            int played = raids * rng.Next(900, 1800) + rng.Next(0, 3600);   // (3.84) a made-up playtime to match the made-up record
+            Send(to, new W(P.ModInfoIn).Str(target).Bool(true).I32(money).I32((int)Math.Min(int.MaxValue, xp)).I32(raids).I32(kills).I32(ago).I32(played).Str(where).Frame());
         }
     }
 }

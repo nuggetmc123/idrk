@@ -447,6 +447,8 @@ namespace Rago
             knife.heal = 45f;
             var hunt = M("knife_hunt", "Hunting Knife", ItemKind.Melee, U, 1100, 1, new Color(0.42f, 0.28f, 0.16f), "Longer, heavier blade. Hits harder.");
             hunt.heal = 62f;
+            // (3.84) the grenade drone (DroneItem): load a grenade, fly it by remote, drop it or crash it
+            M(DroneItem.Id, "Grenade Drone", ItemKind.Valuable, Rarity.Epic, 8000, 0, new Color(0.16f, 0.17f, 0.18f), "A small quadcopter. Let go of a grenade (pin in) under it to load it. Hold the drone and pull the trigger to fly it: left stick moves, right stick up / down and turn, its camera shows above your left hand. Trigger on an empty hand drops the grenade; B / Y lands. Crash it into something with a grenade loaded and it goes off. Desktop: W A S D, Space / Shift, mouse, click drops, F lands.");
             M("impact", "RGN Impact Grenade", ItemKind.Throwable, R, 1400, 2, new Color(0.22f, 0.27f, 0.2f), "Pull the pin and throw: it goes off the moment it hits something (or 8 s after the pin, whichever comes first). Don't drop it at your feet.");
             // more melee (damage in the "heal" slot, like the knives): shape picks the model
             void Mel(string id, string nm, Rarity r, int price, int shape, float dmg, Color col, string desc) { var m = M(id, nm, ItemKind.Melee, r, price, shape, col, desc); m.heal = dmg; }
