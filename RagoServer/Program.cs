@@ -23,6 +23,7 @@ namespace RagoServer
         sealed class Client
         {
             public ulong Id; public uint Token; public string Name = "?", Ver = "", Key = "", Device = "", Ip = ""; public bool Refused;
+            public string Meta = "", Hw = "";   // (3.84) one-way codes of the Meta account (from the game) and the headset (from the store check)
             public string Shown = "";   // (3.82) an undercover moderator's made-up callsign ("" = not undercover)
             public TcpClient Tcp; public NetworkStream Stream;
             public Room Room; public IPEndPoint Udp;
@@ -246,6 +247,7 @@ namespace RagoServer
                     bool first = c.Name == "?";
                     c.Name = r.Str(); c.Ver = r.Str();
                     if (r.More) { c.Key = Clean(r.Str()); c.Device = Clean(r.Str()); }
+                    if (r.More) { var m = Clean(r.Str()); if (m.Length > 0) c.Meta = m.Length > 64 ? m.Substring(0, 64) : m; }   // (3.84) the Meta account code (3.84+ games, once Meta answered)
                     if (c.Key.Length > 64) c.Key = c.Key.Substring(0, 64);
                     if (c.Device.Length > 64) c.Device = c.Device.Substring(0, 64);
                     if (!OnHello(c)) break;   // banned: told why, connection closing
@@ -296,6 +298,7 @@ namespace RagoServer
                 }
                 case P.ModInfo: OnModInfo(c, r.Str()); break;   // (3.80) the moderator's pointer: level and money
                 case P.Undercover: OnUndercover(c, r.Str()); break;   // (3.82) an undercover moderator's made-up callsign
+                case P.Account: OnAccount(c, Clean(r.Str())); break;   // (3.84) the Meta account code, after hello
                 case P.Join:
                 {
                     string name = r.Str(); int max = r.U8(); bool create = r.Bool(); var props = r.Dict();

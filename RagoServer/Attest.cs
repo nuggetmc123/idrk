@@ -112,11 +112,19 @@ namespace RagoServer
             string nonce = c.AttestNonce;
             _ = Task.Run(async () =>
             {
-                var (ok, unknown, why, device) = await AttestVerify(token, nonce);
+                var (ok, unknown, why, device, hw) = await AttestVerify(token, nonce);
                 lock (Lock)
                 {
                     if (c.Closed) return;
                     if (unknown) { _attUnknown++; c.AttestState = 4; Log("store check for " + c + " skipped: " + why); return; }
+                    // (3.84) Meta's headset ID: the same after a reinstall (even a factory reset), so bans stick to the headset
+                    if (hw.Length > 0 && !c.Refused)
+                    {
+                        c.Hw = hw;
+                        if (Players.TryGetValue(c.Key, out var k) && k.Hw != hw) { k.Hw = hw; _playersDirty = true; }
+                        var ban = BanFor(c);
+                        if (ban != null) { c.AttestState = 5; RefuseBanned(c, ban); return; }
+                    }
                     if (ok) { AttestPassed[c.Key] = (Now, c.Device); SaveAttest(); }
                     AttestResult(c, ok, why + (device.Length > 0 ? " [" + device + "]" : ""));
                 }
@@ -149,7 +157,7 @@ namespace RagoServer
         }
 
         /// <summary>Meta's verdict. unknown = Meta couldn't be asked (network / Meta down / our token wrong): never held against the player.</summary>
-        static async Task<(bool ok, bool unknown, string why, string device)> AttestVerify(string token, string nonce)
+        static async Task<(bool ok, bool unknown, string why, string device, string hw)> AttestVerify(string token, string nonce)
         {
             string body;
             try
@@ -161,20 +169,20 @@ namespace RagoServer
                     // some Graph endpoints want POST: try once more as a form post
                     var post = await MetaHttp.PostAsync(_metaVerifyUrl, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token, ["access_token"] = _metaToken }));
                     body = await post.Content.ReadAsStringAsync();
-                    if (!post.IsSuccessStatusCode && !body.Contains("\"data\"")) return (false, true, "Meta answered HTTP " + (int)post.StatusCode + ": " + Cut(body, 160), "");
+                    if (!post.IsSuccessStatusCode && !body.Contains("\"data\"")) return (false, true, "Meta answered HTTP " + (int)post.StatusCode + ": " + Cut(body, 160), "", "");
                 }
                 else body = await resp.Content.ReadAsStringAsync();
             }
-            catch (Exception e) { return (false, true, "couldn't reach Meta: " + Cut(e.Message, 120), ""); }
+            catch (Exception e) { return (false, true, "couldn't reach Meta: " + Cut(e.Message, 120), "", ""); }
 
             try
             {
                 var root = JsonNode.Parse(body);
-                if (root?["error"] != null) return (false, true, "Meta error (check the app token): " + Cut(root["error"]?["message"]?.ToString() ?? body, 160), "");
+                if (root?["error"] != null) return (false, true, "Meta error (check the app token): " + Cut(root["error"]?["message"]?.ToString() ?? body, 160), "", "");
                 var d = root?["data"]?[0];
                 string msg = d?["message"]?.ToString() ?? "";
                 string claims = d?["claims"]?.ToString();
-                if (string.IsNullOrEmpty(claims)) return (false, false, "Meta says: " + (msg.Length > 0 ? msg : "no claims"), "");   // invalid signature / token expired
+                if (string.IsNullOrEmpty(claims)) return (false, false, "Meta says: " + (msg.Length > 0 ? msg : "no claims"), "", "");   // invalid signature / token expired
                 string b64 = claims.Replace('-', '+').Replace('_', '/'); while (b64.Length % 4 != 0) b64 += "=";
                 var c = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(b64)));
                 string gotNonce = c?["request_details"]?["nonce"]?.ToString() ?? "";
@@ -185,15 +193,18 @@ namespace RagoServer
                 string devState = c?["device_state"]?["device_integrity_state"]?.ToString() ?? "";
                 bool banned = c?["device_ban"]?["is_banned"]?.ToString() == "true";
                 string device = "app " + appState + ", device " + devState + (ver.Length > 0 ? ", v" + ver : "");
-                if (gotNonce != nonce) return (false, false, "token for a different code (replayed?)", device);
-                if (ts > 0 && Math.Abs(Now - ts) > 600) return (false, false, "token is old (" + (Now - ts) + " s)", device);
-                if (!string.Equals(pkg, _metaPackage, StringComparison.Ordinal)) return (false, false, "different app (" + Cut(pkg, 60) + ")", device);
-                if (banned) return (false, false, "headset is banned by Meta", device);
-                if (appState != "StoreRecognized") return (false, false, "not the Meta store copy (" + appState + ") - modified or sideloaded", device);
-                if (devState != "Advanced" && devState != "Basic") return (false, false, "headset not trusted (" + devState + ")", device);
-                return (true, false, "store copy, " + devState + " headset", "");
+                // (3.84) the headset ID - only trusted once the code and app match (a genuine, fresh token from Meta)
+                string uid = c?["device_state"]?["unique_id"]?.ToString() ?? "";
+                string hw = uid.Length == 0 ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("rago-hw:" + uid))).Substring(0, 32).ToLowerInvariant();
+                if (gotNonce != nonce) return (false, false, "token for a different code (replayed?)", device, "");
+                if (ts > 0 && Math.Abs(Now - ts) > 600) return (false, false, "token is old (" + (Now - ts) + " s)", device, "");
+                if (!string.Equals(pkg, _metaPackage, StringComparison.Ordinal)) return (false, false, "different app (" + Cut(pkg, 60) + ")", device, "");
+                if (banned) return (false, false, "headset is banned by Meta", device, hw);
+                if (appState != "StoreRecognized") return (false, false, "not the Meta store copy (" + appState + ") - modified or sideloaded", device, hw);
+                if (devState != "Advanced" && devState != "Basic") return (false, false, "headset not trusted (" + devState + ")", device, hw);
+                return (true, false, "store copy, " + devState + " headset", "", hw);
             }
-            catch (Exception e) { return (false, true, "couldn't read Meta's answer: " + Cut(e.Message, 120), ""); }
+            catch (Exception e) { return (false, true, "couldn't read Meta's answer: " + Cut(e.Message, 120), "", ""); }
         }
 
         /// <summary>The owner panel's STORE CHECK section.</summary>

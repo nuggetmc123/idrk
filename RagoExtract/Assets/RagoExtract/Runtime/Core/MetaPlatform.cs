@@ -98,13 +98,33 @@ namespace Rago
                     Debug.Log("[Rago] Meta platform started");
                     _coreUp = true;
                     CheckOwned();
+                    FetchAccount();
                 });
             }
             catch (System.Exception e) { Debug.LogWarning("[Rago] Meta platform: " + e); }
 #endif
         }
 
+        /// <summary>(3.84) A one-way code of the player's Meta account ID ("" until Meta answers, or off the headset). The game
+        /// server uses it only so a ban stays on the account when the game is reinstalled; the ID itself never leaves the
+        /// headset. Never saved on the device.</summary>
+        public static string AccountCode { get; private set; } = "";
+
 #if RAGO_META_IAP
+        static void FetchAccount()
+        {
+            try
+            {
+                Oculus.Platform.Users.GetLoggedInUser().OnComplete(msg =>
+                {
+                    if (msg == null || msg.IsError || msg.Data == null || msg.Data.ID == 0) { Debug.LogWarning("[Rago] Meta account: " + (msg?.GetError()?.Message ?? "no answer")); return; }
+                    using (var sha = System.Security.Cryptography.SHA256.Create())
+                        AccountCode = System.BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes("rago-meta:" + msg.Data.ID))).Replace("-", "").Substring(0, 32).ToLowerInvariant();
+                });
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Rago] Meta account: " + e.Message); }
+        }
+
         /// <summary>The store's ownership check. A failed answer is asked again (it can be a slow network or the store
         /// still waking up); only after several failures in a row is the copy treated as not owned.</summary>
         static void CheckOwned()

@@ -24,7 +24,10 @@ namespace Rago.Relay
                           ShopPut = 13, ShopGet = 14, ShopBuy = 15, ShopUnlist = 16, EventReq = 17, WatchFrame = 18,
                           CloudGet = 19, CloudPut = 20, AcReport = 21, Attest = 22, ModInfo = 23,
                           SpawnLog = 24,   // (3.81) the tester spawn tools were used: Str what (e.g. "300 AP 5.56 ammo"), Str where (map / area)
-                          Undercover = 25;   // (3.82) an undercover moderator's made-up callsign (Str, "" = undercover off)
+                          Undercover = 25,   // (3.82) an undercover moderator's made-up callsign (Str, "" = undercover off)
+                          Account = 26;   // (3.84) the Meta account code (Str), when Meta answers after hello. An older server ignores it.
+        // Account (3.84): a one-way code of the player's Meta account ID, so a ban stays on the account after a reinstall. Also
+        // sent as hello's 5th string when it's already known.
         // Undercover (3.82): the server gives everyone else that callsign instead of the real one (room lists, invites and
         // whispers - so RECENT never shows who it really is) and the moderator pointer gets a made-up level and money for
         // it. Only taken from moderators and test accounts. An older server ignores it.

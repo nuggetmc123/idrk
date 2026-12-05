@@ -5,6 +5,9 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
+            ("3.84", "Bans stick", new[] {
+                "BANS STICK: uninstalling and reinstalling the game no longer gets a banned player back online. A ban now stays on your Meta account and your headset, not just this install of the game.",
+            }),
             ("3.83", "Same hills for everyone, sniper fixes and TastyPasty", new[] {
                 "SAME HILLS FOR EVERYONE: some players' games built the raid maps' hills (and the trees and cover after them) differently from everyone else's - on their screen the hills weren't there and other players floated in the air. Every game now builds exactly the same world.",
                 "SNIPERS: the Volga Bolt, Marsh M44 and Ranger Scout now have a scope rail - some of them showed a rail you couldn't put a sight on. Sniper rounds drop about a third as much as before and DMR rounds half as much, so long shots land where you aim.",

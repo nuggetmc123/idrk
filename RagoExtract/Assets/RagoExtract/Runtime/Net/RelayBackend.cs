@@ -387,8 +387,8 @@ namespace Rago
             _status = "Connecting to " + host + "...";
             _ready = true;
             _link = new RelayLink();
-            _helloName = MyName();
-            _link.Connect(host, port, _helloName, Ver, PlayerKey, DeviceId);
+            _helloName = MyName(); _helloAccount = MetaPlatform.AccountCode;
+            _link.Connect(host, port, _helloName, Ver, PlayerKey, DeviceId, _helloAccount);
             Log("connecting to " + host + ":" + port);
         }
 
@@ -422,13 +422,15 @@ namespace Rago
                 if (_cloudSynced && Profile.CloudDirty && _cloudPushT < 0f) _cloudPushT = now + 4f;
                 if (_cloudPushT >= 0f && now >= _cloudPushT) PushCloud();
                 // the profile (callsign) was picked after we connected: tell the server, so invites by callsign find us
-                if (MyName() != _helloName) { _helloName = MyName(); _link.Send(new W(P.Hello).Str(_helloName).Str(Ver).Str(PlayerKey).Str(DeviceId).Frame()); }
+                if (MyName() != _helloName) { _helloName = MyName(); _helloAccount = MetaPlatform.AccountCode; _link.Send(new W(P.Hello).Str(_helloName).Str(Ver).Str(PlayerKey).Str(DeviceId).Str(_helloAccount).Frame()); }
+                // (3.84) Meta told us the account after we connected: just that (a hello again would re-fetch the cloud save)
+                if (_welcomed && MetaPlatform.AccountCode != _helloAccount) { _helloAccount = MetaPlatform.AccountCode; _link.Send(new W(P.Account).Str(_helloAccount).Frame()); }
             }
             if (!InSession) return;
             Tick(now);
         }
         float _keepT, _serverRtt;
-        string _helloName;
+        string _helloName, _helloAccount = "";
 
         // (3.73) CLOUD SAVE: the profile lives on the server. We fetch it on connect; if the server's copy is newer we take
         // it (and reload the bunker), otherwise we push ours up. Later saves push up, a few seconds after the last change.

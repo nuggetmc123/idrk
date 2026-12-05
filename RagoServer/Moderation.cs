@@ -24,8 +24,11 @@ namespace RagoServer
     static partial class Program
     {
         // ------------------------------------------------------------------------------------------- records
-        sealed class Ban { public string Key, Device, Name, Reason, By, Ip = ""; public long Until; }   // Until: unix seconds, 0 = permanent; Ip: (3.76) also banned by internet address ("" = not)
-        sealed class Known { public string Key, Device, Name, Ip = ""; public long Seen; }   // Ip: (3.76) the address they last played from
+        // (3.84) Meta / Hw: reinstalling the game makes a new player key (and can make a new device code), which got banned
+        // players straight back in. Meta = a one-way code of the player's Meta account ID (the game sends it); Hw = a one-way
+        // code of the headset ID from Meta's store check (only when the store check is set up). Neither changes on a reinstall.
+        sealed class Ban { public string Key, Device, Name, Reason, By, Ip = "", Meta = "", Hw = ""; public long Until; }   // Until: unix seconds, 0 = permanent; Ip: (3.76) also banned by internet address ("" = not)
+        sealed class Known { public string Key, Device, Name, Ip = "", Meta = "", Hw = ""; public long Seen; }   // Ip: (3.76) the address they last played from
         sealed class Request { public int Id; public byte Act; public string Key, Device, Name, Reason, By; public int Hours; public long At; }
 
         static readonly List<Ban> Bans = new List<Ban>();
@@ -47,9 +50,9 @@ namespace RagoServer
             _dataDir = Environment.GetEnvironmentVariable("STATE_DIRECTORY") ?? Environment.GetEnvironmentVariable("RAGO_DATA") ?? Path.Combine(AppContext.BaseDirectory, "data");
             if (_dataDir.Contains(':') && !Directory.Exists(_dataDir)) _dataDir = _dataDir.Split(':')[0];
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Log("can't create the data folder " + _dataDir + ": " + e.Message); }
-            foreach (var f in Lines("bans.tsv")) if (f.Length >= 6) Bans.Add(new Ban { Key = f[0], Device = f[1], Name = f[2], Until = long.TryParse(f[3], out var u) ? u : 0, Reason = f[4], By = f[5], Ip = f.Length >= 7 ? f[6] : "" });
+            foreach (var f in Lines("bans.tsv")) if (f.Length >= 6) Bans.Add(new Ban { Key = f[0], Device = f[1], Name = f[2], Until = long.TryParse(f[3], out var u) ? u : 0, Reason = f[4], By = f[5], Ip = f.Length >= 7 ? f[6] : "", Meta = f.Length >= 8 ? f[7] : "", Hw = f.Length >= 9 ? f[8] : "" });
             foreach (var f in Lines("mods.tsv")) if (f.Length >= 2) Mods[f[0]] = f[1];
-            foreach (var f in Lines("players.tsv")) if (f.Length >= 4) Players[f[0]] = new Known { Key = f[0], Device = f[1], Name = f[2], Seen = long.TryParse(f[3], out var s) ? s : 0, Ip = f.Length >= 5 ? f[4] : "" };
+            foreach (var f in Lines("players.tsv")) if (f.Length >= 4) Players[f[0]] = new Known { Key = f[0], Device = f[1], Name = f[2], Seen = long.TryParse(f[3], out var s) ? s : 0, Ip = f.Length >= 5 ? f[4] : "", Meta = f.Length >= 6 ? f[5] : "", Hw = f.Length >= 7 ? f[6] : "" };
             foreach (var f in Lines("wipes.tsv")) if (f.Length >= 1 && f[0].Length > 0) Wipes.Add(f[0]);
             foreach (var f in Lines("requests.tsv"))
                 if (f.Length >= 9 && int.TryParse(f[0], out var id))
@@ -120,20 +123,57 @@ namespace RagoServer
             }
             catch (Exception e) { Log("couldn't save " + file + ": " + e.Message); }
         }
-        static void SaveBans() => Save("bans.tsv", Bans.Select(b => string.Join("\t", Clean(b.Key), Clean(b.Device), Clean(b.Name), b.Until, Clean(b.Reason), Clean(b.By), Clean(b.Ip))));
+        static void SaveBans() => Save("bans.tsv", Bans.Select(b => string.Join("\t", Clean(b.Key), Clean(b.Device), Clean(b.Name), b.Until, Clean(b.Reason), Clean(b.By), Clean(b.Ip), Clean(b.Meta), Clean(b.Hw))));
         static void SaveMods() => Save("mods.tsv", Mods.Select(kv => Clean(kv.Key) + "\t" + Clean(kv.Value)));
-        static string[] PlayerLines() => Players.Values.Select(k => string.Join("\t", Clean(k.Key), Clean(k.Device), Clean(k.Name), k.Seen, Clean(k.Ip))).ToArray();
+        static string[] PlayerLines() => Players.Values.Select(k => string.Join("\t", Clean(k.Key), Clean(k.Device), Clean(k.Name), k.Seen, Clean(k.Ip), Clean(k.Meta), Clean(k.Hw))).ToArray();
         static void SaveWipes() => Save("wipes.tsv", Wipes);
         static void SaveRequests() => Save("requests.tsv", Pending.Select(r => string.Join("\t", r.Id, r.Act, Clean(r.Key), Clean(r.Device), Clean(r.Name), r.Hours, Clean(r.Reason), Clean(r.By), r.At)));
         static void Note(string s) { History.Add(DateTime.UtcNow.ToString("MM-dd HH:mm") + "  " + s); while (History.Count > 60) History.RemoveAt(0); Log(s); }
 
         // ------------------------------------------------------------------------------------------- game side
-        static Ban BanFor(string key, string device, string ip = null)
+        static Ban BanFor(string key, string device, string ip = null, string meta = null, string hw = null)
         {
             long now = Now;
             Bans.RemoveAll(b => b.Until != 0 && b.Until < now);
             return Bans.FirstOrDefault(b => (!string.IsNullOrEmpty(key) && b.Key == key) || (!string.IsNullOrEmpty(device) && b.Device == device)
-                || (!string.IsNullOrEmpty(ip) && !string.IsNullOrEmpty(b.Ip) && b.Ip == ip));   // (3.76) an IP ban catches their new accounts too
+                || (!string.IsNullOrEmpty(ip) && !string.IsNullOrEmpty(b.Ip) && b.Ip == ip)   // (3.76) an IP ban catches their new accounts too
+                || (!string.IsNullOrEmpty(meta) && b.Meta == meta) || (!string.IsNullOrEmpty(hw) && b.Hw == hw));   // (3.84) same Meta account / same headset
+        }
+        static Ban BanFor(Client c) => BanFor(c.Key, c.Device, c.Ip, c.Meta, c.Hw);
+
+        /// <summary>(3.84) What the ban matched on, for the log.</summary>
+        static string BanMatch(Ban b, Client c) =>
+            b.Key == c.Key ? "account" : !string.IsNullOrEmpty(c.Meta) && b.Meta == c.Meta ? "Meta account" : !string.IsNullOrEmpty(c.Hw) && b.Hw == c.Hw ? "headset (store check)"
+            : !string.IsNullOrEmpty(c.Device) && b.Device == c.Device ? "device" : "IP";
+
+        /// <summary>(3.84) A banned player turned up: the ban learns any of their IDs it didn't have yet (their Meta account
+        /// and headset), so a reinstall - or a ban made before 3.84 - can't get them back in later. Returns true if it changed.</summary>
+        static bool BanLearn(Ban b, string meta, string hw)
+        {
+            bool ch = false;
+            if (string.IsNullOrEmpty(b.Meta) && !string.IsNullOrEmpty(meta)) { b.Meta = meta; ch = true; }
+            if (string.IsNullOrEmpty(b.Hw) && !string.IsNullOrEmpty(hw)) { b.Hw = hw; ch = true; }
+            return ch;
+        }
+
+        /// <summary>(3.84) The game learned its Meta account after hello (under the lock): remember it, and refuse if banned.</summary>
+        static void OnAccount(Client c, string meta)
+        {
+            if (c.Refused || string.IsNullOrEmpty(c.Key) || meta.Length == 0 || meta.Length > 64 || meta == c.Meta) return;
+            c.Meta = meta;
+            if (Players.TryGetValue(c.Key, out var k) && k.Meta != meta) { k.Meta = meta; _playersDirty = true; }
+            var ban = BanFor(c);
+            if (ban != null) RefuseBanned(c, ban);
+        }
+
+        /// <summary>(3.84) Refuse a banned client (under the lock) - at hello, or later once the store check gave its headset ID.</summary>
+        static void RefuseBanned(Client c, Ban ban)
+        {
+            if (BanLearn(ban, c.Meta, c.Hw)) SaveBans();
+            Send(c, new W(P.Banned).Str(BanText(ban)).Frame());
+            LeaveRoom(c); c.Refused = true;
+            c.Out.Writer.TryComplete();   // the writer sends that, then the connection closes
+            Log(c + " is banned - refused" + (ban.Key != c.Key ? " (ban on " + ban.Name + " - same " + BanMatch(ban, c) + ")" : ""));
         }
 
         static string BanText(Ban b) => (string.IsNullOrEmpty(b.Reason) ? "no reason given" : b.Reason) + (b.Until == 0 ? " (permanent)" : " (until " + DateTimeOffset.FromUnixTimeSeconds(b.Until).UtcDateTime.ToString("yyyy-MM-dd HH:mm") + " UTC)");
@@ -164,15 +204,10 @@ namespace RagoServer
                 Log(c + " connected without a player key (modified game?) from " + c.Ip + " - refused");
                 return false;
             }
-            var ban = BanFor(c.Key, c.Device, c.Ip);
-            if (ban != null)
-            {
-                Send(c, new W(P.Banned).Str(BanText(ban)).Frame());
-                c.Refused = true;
-                c.Out.Writer.TryComplete();   // the writer sends that, then the connection closes
-                Log(c + " is banned - refused" + (ban.Key != c.Key ? " (ban on " + ban.Name + " - same " + (ban.Device == c.Device && !string.IsNullOrEmpty(c.Device) ? "device" : "IP") + ")" : ""));
-                return false;
-            }
+            // (3.84) the headset ID from an earlier store check on this account (the check itself runs after hello)
+            if (string.IsNullOrEmpty(c.Hw) && !string.IsNullOrEmpty(c.Key) && Players.TryGetValue(c.Key, out var was)) c.Hw = was.Hw ?? "";
+            var ban = BanFor(c);
+            if (ban != null) { RefuseBanned(c, ban); return false; }
             // (3.77) the OPERATOR ban (see BanOperatorsOnce)
             if (c.Ver != "check" && IsOperatorName(c.Name))
             {
@@ -198,7 +233,9 @@ namespace RagoServer
             }
             if (!string.IsNullOrEmpty(c.Key))
             {
-                Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "" };
+                Players.TryGetValue(c.Key, out var prev);
+                Players[c.Key] = new Known { Key = c.Key, Device = c.Device, Name = c.Name, Seen = Now, Ip = c.Ip ?? "",
+                    Meta = !string.IsNullOrEmpty(c.Meta) ? c.Meta : prev?.Meta ?? "", Hw = !string.IsNullOrEmpty(c.Hw) ? c.Hw : prev?.Hw ?? "" };
                 _playersDirty = true;
                 if (Mods.ContainsKey(c.Key)) Mods[c.Key] = c.Name;
                 if (Mods.ContainsKey(c.Key) || IsSpawner(c.Key)) Send(c, RoleFrame(c.Key));
@@ -329,8 +366,13 @@ namespace RagoServer
         {
             Bans.RemoveAll(b => b.Key == key);
             var ban = new Ban { Key = key, Device = device, Name = name, Until = hours <= 0 ? 0 : Now + hours * 3600L, Reason = Clean(reason), By = by, Ip = ip ?? "" };
+            // (3.84) their Meta account and headset too, so reinstalling doesn't get them back in
+            var live = Clients.Values.FirstOrDefault(x => x.Key == key);
+            Players.TryGetValue(key ?? "", out var kn);
+            BanLearn(ban, !string.IsNullOrEmpty(live?.Meta) ? live.Meta : kn?.Meta, !string.IsNullOrEmpty(live?.Hw) ? live.Hw : kn?.Hw);
             Bans.Add(ban); SaveBans();
-            foreach (var c in Clients.Values.Where(x => x.Key == key || (!string.IsNullOrEmpty(device) && x.Device == device) || (!string.IsNullOrEmpty(ban.Ip) && x.Ip == ban.Ip)).ToList())
+            foreach (var c in Clients.Values.Where(x => x.Key == key || (!string.IsNullOrEmpty(device) && x.Device == device) || (!string.IsNullOrEmpty(ban.Ip) && x.Ip == ban.Ip)
+                         || (!string.IsNullOrEmpty(ban.Meta) && x.Meta == ban.Meta) || (!string.IsNullOrEmpty(ban.Hw) && x.Hw == ban.Hw)).ToList())
             { Send(c, new W(P.Banned).Str(BanText(ban)).Frame()); LeaveRoom(c); c.Refused = true; c.Out.Writer.TryComplete(); }
             Note("BANNED " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " + their IP") + " " + (hours <= 0 ? "permanently" : "for " + hours + " h") + " - " + ban.Reason + " (by " + by + ")");
             return "Banned " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " (and their internet address)");

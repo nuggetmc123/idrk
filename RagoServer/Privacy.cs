@@ -171,10 +171,10 @@ namespace RagoServer
 <p>On Meta Quest the game uses these features of the Meta Horizon platform:</p>
 <div class=scroll><table>
 <thead><tr><th scope=col>Meta data</th><th scope=col>What we use it for</th><th scope=col>Stored by us?</th></tr></thead><tbody>
-<tr><td><b>User ID</b></td><td>To check which add-ons (DLC) you own, so we can unlock them, including after a reinstall.</td><td>No. It is used on your headset at the time and not sent to or kept on our server.</td></tr>
+<tr><td><b>User ID</b></td><td>To check which add-ons (DLC) you own, so we can unlock them, including after a reinstall. A one-way scrambled code made from it is sent to our server so a ban for cheating stays on your account if the game is reinstalled.</td><td>The ID itself never leaves your headset. Only the scrambled code is kept, with your player record, until you ask us to delete it (or while a ban on it lasts).</td></tr>
 <tr><td><b>In-app purchases and downloadable content</b></td><td>To let you buy DLC packs through Meta's checkout and to unlock the packs you own. Meta handles the payment.</td><td>No payment details ever reach us. Which packs you own is saved in your game save so they stay unlocked.</td></tr>
 <tr><td><b>User age group</b></td><td>To give younger players a restricted experience (for example, no voice chat with strangers).</td><td>No. It is checked on your headset when needed.</td></tr>
-<tr><td><b>Entitlement and app integrity check</b></td><td>To confirm the game is a genuine copy from the Meta Horizon Store, to stop cheating with modified copies.</td><td>Only a short record that the check passed (your player ID, the time and a device code), kept for 12 hours.</td></tr>
+<tr><td><b>Entitlement and app integrity check</b></td><td>To confirm the game is a genuine copy from the Meta Horizon Store, to stop cheating with modified copies.</td><td>A short record that the check passed (your player ID, the time and a device code), kept for 12 hours, and a one-way scrambled code of the headset ID Meta includes in the check, kept with your player record so a ban stays on the headset after a reinstall.</td></tr>
 </tbody></table></div>
 <p>We use Meta platform data <b>only</b> to provide these features of the game. We do not sell it, use it for advertising or to build profiles, share it with data brokers, or use it for anything other than what is described here.</p>
 </section>
