@@ -311,10 +311,13 @@ namespace Rago
         }
 
         /// <summary>Each map boss's own gun and armour (boss-only items: the only way to get them is to kill the boss).</summary>
+        /// <summary>(3.84) The North Pole boss: KRAMPUS (he was "Evil Santa" - older games still send that name).</summary>
+        static bool IsKrampus(string lower) => lower.Contains("krampus") || lower.Contains("santa");
+
         public static Outfit BossOutfit(string boss)
         {
             string b = boss.ToLowerInvariant();
-            return b.Contains("kessler") ? Outfit.BossKessler : b.Contains("harbor") ? Outfit.BossHarbor : b.Contains("warden") ? Outfit.BossWarden : b.Contains("banker") ? Outfit.BossBanker : b.Contains("courier") ? Outfit.BossCourier : b.Contains("santa") ? Outfit.BossSanta : b.Contains("swamp") ? Outfit.BossCroc : Outfit.RaiderHeavy;
+            return b.Contains("kessler") ? Outfit.BossKessler : b.Contains("harbor") ? Outfit.BossHarbor : b.Contains("warden") ? Outfit.BossWarden : b.Contains("banker") ? Outfit.BossBanker : b.Contains("courier") ? Outfit.BossCourier : IsKrampus(b) ? Outfit.BossSanta : b.Contains("swamp") ? Outfit.BossCroc : Outfit.RaiderHeavy;
         }
 
         ItemData _gunData;
@@ -342,7 +345,7 @@ namespace Rago
             else if (b.Contains("warden")) { gun = "boss_longbow"; helmet = "boss_helm_warden"; vest = "boss_vest_warden"; }
             else if (b.Contains("banker")) { gun = "boss_parachute"; helmet = "boss_helm_banker"; vest = "boss_vest_banker"; }
             else if (b.Contains("courier")) { gun = "boss_tommy"; helmet = "boss_helm_courier"; vest = "boss_vest_courier"; }
-            else if (b.Contains("santa")) { gun = "hailstorm"; helmet = null; vest = "vest_heavy"; }   // his hat stays on
+            else if (IsKrampus(b)) { gun = "hailstorm"; helmet = null; vest = "vest_heavy"; }   // his hat stays on
             else if (b.Contains("swamp")) { gun = "hailstorm"; helmet = null; vest = "vest_heavy"; }   // (3.65) the Swamp King: his crown stays on
             else { gun = "grizzly"; helmet = "helm_ronin"; vest = "vest_heavy"; }
         }
@@ -1158,15 +1161,15 @@ namespace Rago
                     var it = ItemFactory.Spawn(def.id, Rig.chest.position + Vector3.up * 0.35f + Random.insideUnitSphere * 0.25f, Random.rotation);
                     if (it != null) { it.netId = 90000 + Id * 4 + 1 + i; NetGame.I?.Register(it); }
                 }
-                // Evil Santa drops a present with a North Pole Keycard in it (made the same on every machine, so it opens for everyone)
-                if (BossName.ToLowerInvariant().Contains("santa"))
+                // Krampus drops a present with a North Pole Keycard in it (made the same on every machine, so it opens for everyone)
+                if (IsKrampus(BossName.ToLowerInvariant()))
                 {
-                    var card = ItemFactory.Spawn(new ItemData("key_xmas"), Rig.chest.position + Vector3.up * 0.4f, Random.rotation);   // Evil Santa always carries a North Pole Keycard
+                    var card = ItemFactory.Spawn(new ItemData("key_xmas"), Rig.chest.position + Vector3.up * 0.4f, Random.rotation);   // Krampus always carries a North Pole Keycard
                     if (card != null) { card.netId = 90000 + Id * 4 + 3; NetGame.I?.Register(card); }
                 }
                 // (3.70) other bosses sometimes carry a Swamp Keycard (it unlocks the Swamp)
                 string bn = BossName.ToLowerInvariant();
-                if (!bn.Contains("santa") && !bn.Contains("swamp") && rng.Chance(0.4f))
+                if (!IsKrampus(bn) && !bn.Contains("swamp") && rng.Chance(0.4f))
                 {
                     var sk = ItemFactory.Spawn(new ItemData("key_swamp"), Rig.chest.position + Vector3.up * 0.45f, Random.rotation);
                     if (sk != null) { sk.netId = 90000 + Id * 4 + 3; NetGame.I?.Register(sk); }

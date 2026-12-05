@@ -303,7 +303,7 @@ namespace Rago
         // ------------------------------------------------------------------------------- tester tools
         static int _npcKind, _ammoKind;
         static readonly string[] AmmoKinds = { "STANDARD", "AP", "INCENDIARY" };
-        static readonly string[] NpcKinds = { "Raider", "Heavy raider", "Doctor Kessler", "The Harbormaster", "The Courier", "Evil Santa", "The Warden", "The Banker" };
+        static readonly string[] NpcKinds = { "Raider", "Heavy raider", "Doctor Kessler", "The Harbormaster", "The Courier", "Krampus", "The Warden", "The Banker" };
 
 
         void DrawTester()

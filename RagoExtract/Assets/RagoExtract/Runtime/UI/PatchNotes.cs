@@ -5,8 +5,9 @@ namespace Rago
     {
         public static readonly (string version, string title, string[] lines)[] All =
         {
-            ("3.84", "Bans stick", new[] {
+            ("3.84", "Bans stick and Krampus", new[] {
                 "BANS STICK: uninstalling and reinstalling the game no longer gets a banned player back online. A ban now stays on your Meta account and your headset, not just this install of the game.",
+                "KRAMPUS: the North Pole boss is now called Krampus. Same house, same heavies, and he still drops the North Pole Keycard.",
             }),
             ("3.83", "Same hills for everyone, sniper fixes and TastyPasty", new[] {
                 "SAME HILLS FOR EVERYONE: some players' games built the raid maps' hills (and the trees and cover after them) differently from everyone else's - on their screen the hills weren't there and other players floated in the air. Every game now builds exactly the same world.",

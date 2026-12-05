@@ -88,7 +88,7 @@ namespace Rago
         WorldButton _deploy; bool _deployQueued;
 
         /// <summary>The map's boss (each turns up in about 1 raid in 4 with heavy guards - every raid during BOSS HUNT).</summary>
-        static string BossOf(string id) => id == "dockyard" ? "THE HARBORMASTER" : id == "underground" ? "DOCTOR KESSLER" : id == "pinewood" ? "THE WARDEN" : id == "oldtown" ? "THE BANKER" : id == "northpole" ? "EVIL SANTA (1 raid in 3)" : id == "swamp" ? "THE SWAMP KING (every raid)" : "THE COURIER (air drops)";   // (3.77) the Warden and the Banker are back
+        static string BossOf(string id) => id == "dockyard" ? "THE HARBORMASTER" : id == "underground" ? "DOCTOR KESSLER" : id == "pinewood" ? "THE WARDEN" : id == "oldtown" ? "THE BANKER" : id == "northpole" ? "KRAMPUS (1 raid in 3)" : id == "swamp" ? "THE SWAMP KING (every raid)" : "THE COURIER (air drops)";   // (3.77) the Warden and the Banker are back
 
         static string Facts(string id)
         {

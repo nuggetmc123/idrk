@@ -89,7 +89,7 @@ namespace Rago
             Sleigh(house + new Vector3(-12, 0, -4), 20f);
             // (3.76) EVIL SANTA IS BACK: he holds his house in about 1 North Pole raid in 3, with two heavies, and drops
             // the North Pole Keycard (and boss loot) when he dies
-            Boss(house + new Vector3(0, 0.1f, 0), "Evil Santa", 0.35f);
+            Boss(house + new Vector3(0, 0.1f, 0), "Krampus", 0.35f);   // (3.84) was "Evil Santa"
 
             // ---- igloos, snowmen, ice blocks and more presents scattered about
             for (int i = 0; i < 6; i++)
