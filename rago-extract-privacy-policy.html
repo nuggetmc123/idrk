@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy Policy - Rago Extract</title>
+<meta name="description" content="How the VR game Rago Extract collects, uses and protects your information, including Meta platform data.">
+<link rel="canonical" href="https://idrk.dev/rago-extract-privacy-policy.html">
+<style>
+:root {
+  color-scheme: light;
+  --ink: #1b1f24;
+  --dim: #59626c;
+  --line: #dde2e7;
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --accent: #b4122f;
+  --accent-ink: #8e0e25;
+  --head: #14171b;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-ink); }
+
+/* site header */
+.top { background: var(--head); color: #fff; }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 14px; }
+.brand { color: #fff; text-decoration: none; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: 18px; }
+.brand span { color: #ff4d6a; }
+.brand img { width: 30px; height: 30px; border-radius: 7px; vertical-align: middle; margin-right: 10px; }
+.top nav a { color: #d7dbe0; text-decoration: none; margin-left: 18px; font-size: 15px; }
+.top nav a:hover, .top nav a[aria-current=page] { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+
+.wrap { max-width: 860px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+main.wrap { padding-top: 30px; padding-bottom: 60px; }
+
+/* home hero */
+.hero { background: linear-gradient(160deg, #1d2127 0%, #2a1016 100%); color: #fff; }
+.hero .wrap { padding-top: 56px; padding-bottom: 56px; }
+.hero h1 { font-size: 44px; line-height: 1.1; margin: 0 0 12px; letter-spacing: .02em; }
+.hero p { font-size: 18px; color: #e3e6ea; max-width: 620px; margin: 0; }
+
+/* page title */
+.kicker { margin: 0; color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+h1 { font-size: 34px; line-height: 1.2; margin: 4px 0 8px; }
+.meta { color: var(--dim); font-size: 14px; margin: 0 0 18px; }
+h2 { font-size: 22px; margin: 36px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
+h3 { font-size: 17px; margin: 18px 0 6px; }
+
+.toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 20px; }
+.toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 30px; }
+.toc li { font-size: 15px; break-inside: avoid; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 22px 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.card h2, .card h3 { margin-top: 0; border: 0; padding: 0; font-size: 18px; }
+.card p { margin: 0 0 10px; color: var(--dim); }
+.card a.go { font-weight: 700; text-decoration: none; }
+
+.callout { background: #fff6f7; border: 1px solid #f3c7cf; border-radius: 12px; padding: 14px 18px; }
+.callout p { margin: 0; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { background: #eef1f4; font-weight: 700; }
+tr:last-child td { border-bottom: 0; }
+ol.steps li { margin: 6px 0; }
+
+/* contact form */
+form.card { display: grid; gap: 12px; max-width: 580px; }
+label { display: grid; gap: 4px; font-weight: 700; font-size: 15px; }
+.opt { font-weight: 400; color: var(--dim); font-size: 13px; }
+input, select, textarea { font: inherit; font-weight: 400; padding: 9px 11px; border: 1px solid #c3c9d0; border-radius: 8px; background: #fff; color: var(--ink); width: 100%; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; font-weight: 700; padding: 10px 20px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; justify-self: start; }
+button:hover { background: var(--accent-ink); }
+.small { font-size: 13px; color: var(--dim); margin: 0; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* footer */
+footer { border-top: 1px solid var(--line); background: var(--card); }
+footer .wrap { padding-top: 18px; padding-bottom: 24px; font-size: 14px; color: var(--dim); display: flex; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
+footer a { color: var(--dim); margin-right: 14px; }
+
+@media (max-width: 640px) {
+  h1 { font-size: 28px; }
+  .hero h1 { font-size: 34px; }
+  .toc ol { columns: 1; }
+  .top nav a { margin-left: 0; margin-right: 14px; }
+  th, td { padding: 8px; font-size: 14px; }
+}
+@media print {
+  .top nav, form, .toc, footer { display: none; }
+  body { background: #fff; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/rago-site/index.html">Rago <span>Extract</span></a>
+  <nav aria-label="Site">
+    <a href="/rago-site/index.html">Home</a>
+    <a href="https://idrk.dev/rago-extract-privacy-policy.html" aria-current="page">Privacy policy</a>
+    <a href="/rago-site/delete-data.html">Delete your data</a>
+    <a href="/rago-site/terms.html">Terms</a>
+    <a href="https://discord.gg/yzXkXEA4gF" target="_blank" rel="noopener">Discord</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<p class="kicker">Rago Extract</p>
+<h1>Privacy Policy</h1>
+<p class="meta">Effective date: December 6, 2026 &middot; Applies to the Rago Extract app for Meta Quest and its game server at game.idrk.dev</p>
+
+<nav class="toc" aria-label="On this page"><ol>
+  <li><a href="#who">Who we are</a></li>
+  <li><a href="#summary">Summary</a></li>
+  <li><a href="#collect">Information we collect</a></li>
+  <li><a href="#meta">Meta platform data</a></li>
+  <li><a href="#use">How we use it</a></li>
+  <li><a href="#share">Who we share it with</a></li>
+  <li><a href="#keep">How long we keep it</a></li>
+  <li><a href="#rights">Your rights and deleting your data</a></li>
+  <li><a href="#children">Children</a></li>
+  <li><a href="#security">Security</a></li>
+  <li><a href="#where">Where your data is stored</a></li>
+  <li><a href="#changes">Changes</a></li>
+  <li><a href="#contact">Contact us</a></li>
+</ol></nav>
+
+<section id="who"><h2>1. Who we are</h2>
+<p>Rago Extract is a multiplayer VR extraction shooter. It is developed and run by the independent developer of Rago Extract ("we", "us"), who is responsible for the information described here. You can reach us with the <a href="#contact">contact form</a> at the bottom of this page, or by messaging us in the official <a href="https://discord.gg/yzXkXEA4gF" target="_blank" rel="noopener">Rago Extract Discord server</a>. We answer every privacy request within 30 days.</p>
+</section>
+
+<section id="summary"><h2>2. Summary</h2>
+<ul>
+  <li>We only use what the game needs to work: your in-game callsign, a random player ID, a device ID, your game progress, and what you do in multiplayer.</li>
+  <li>Voice chat and your movements are passed live to other players in your game. <b>We never record or store voice chat.</b></li>
+  <li>We don't show ads, don't sell or rent your data, and don't use analytics, advertising or tracking tools.</li>
+  <li>Purchases are handled by Meta. <b>We never see your payment details.</b></li>
+  <li>You can ask us for a copy of your data, or to delete it, at any time. See <a href="/rago-site/delete-data.html">Delete your data</a>.</li>
+</ul>
+</section>
+
+<section id="collect"><h2>3. Information we collect</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Information</th><th scope="col">Why we need it</th><th scope="col">How long we keep it</th></tr></thead>
+<tbody>
+<tr><td><b>Callsign</b> (the name you choose in the game)</td><td>So other players can see, find and invite you, and for the player market.</td><td>Until you ask us to delete it.</td></tr>
+<tr><td><b>Player ID</b> (a random code the game creates on your headset) and a <b>device ID</b> (a one-way scrambled code from your device)</td><td>To recognise your account between sessions, keep your progress and black-market shop, and enforce bans on cheaters.</td><td>Until you ask us to delete it. Ban records are kept while the ban lasts.</td></tr>
+<tr><td><b>IP address</b> and game version</td><td>To connect you to the game server and other players, protect the server from abuse, and let a ban cover a cheater's connection.</td><td>Server logs: no more than 30 days. Your most recent IP address is kept with your player record until you ask us to delete it.</td></tr>
+<tr><td><b>Your game save</b> (stash, money, level, gear, bunker, raid stats)</td><td>So your progress can be restored if your device is reset, and checked for cheating. Moderators can see your level and money to keep the game fair.</td><td>Until you ask us to delete it, or until your progress is reset (for example a new season).</td></tr>
+<tr><td><b>Voice chat</b> (microphone, only when voice chat is on)</td><td>Your voice is sent live to nearby players in the same game.</td><td><b>Never stored.</b> It is passed on and gone.</td></tr>
+<tr><td><b>Head and hand positions</b></td><td>Sent live to other players in your game so they can see your body and what you're doing.</td><td>Never stored.</td></tr>
+<tr><td><b>Black-market listings, trades and sales</b></td><td>To keep your shop open while you're offline and pay you for sales.</td><td>Until the listing is sold or removed. A record of sold items is kept so nothing can be bought twice.</td></tr>
+<tr><td><b>Moderation records</b> (bans, wipes and kicks, with the reason)</td><td>To keep the game fair and safe.</td><td>While they are relevant (a ban: while it lasts).</td></tr>
+<tr><td><b>Messages you send us</b> (your callsign, message, and an email address if you choose to give one)</td><td>To answer you and carry out your request.</td><td>Up to 12 months after your request is closed.</td></tr>
+</tbody></table></div>
+<p>Settings, and any videos you record with the in-game camera, are saved <b>only on your own device</b> and are never uploaded by us. This website uses no cookies and no advertising or tracking tools. It is delivered through Cloudflare, which counts page visits without cookies and without identifying you.</p>
+</section>
+
+<section id="meta"><h2>4. Meta platform data</h2>
+<p>On Meta Quest the game uses these features of the Meta Horizon platform:</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Meta data</th><th scope="col">What we use it for</th><th scope="col">Stored by us?</th></tr></thead>
+<tbody>
+<tr><td><b>User ID</b></td><td>To check which add-ons (DLC) you own, so we can unlock them, including after a reinstall. A one-way scrambled code made from it is sent to our server so a ban for cheating stays on your account if the game is reinstalled.</td><td>The ID itself never leaves your headset. Only the scrambled code is kept, with your player record, until you ask us to delete it (or while a ban on it lasts).</td></tr>
+<tr><td><b>In-app purchases and downloadable content</b></td><td>To let you buy DLC packs through Meta's checkout and to unlock the packs you own. Meta handles the payment.</td><td>No payment details ever reach us. Which packs you own is saved in your game save so they stay unlocked.</td></tr>
+<tr><td><b>User age group</b></td><td>To give younger players a restricted experience (for example, no voice chat with strangers).</td><td>No. It is checked on your headset when needed.</td></tr>
+<tr><td><b>Entitlement and app integrity check</b></td><td>To confirm the game is a genuine copy from the Meta Horizon Store, to stop cheating with modified copies.</td><td>A short record that the check passed (your player ID, the time and a device code), kept for 12 hours, and a one-way scrambled code of the headset ID Meta includes in the check, kept with your player record so a ban stays on the headset after a reinstall.</td></tr>
+</tbody></table></div>
+<p>We use Meta platform data <b>only</b> to provide these features of the game. We do not sell it, use it for advertising or to build profiles, share it with data brokers, or use it for anything other than what is described here.</p>
+</section>
+
+<section id="use"><h2>5. How we use your information</h2>
+<ul>
+  <li>To run the game: connect you to the server, let you play with other people, and save your progress.</li>
+  <li>To run the player market, parties and friends lists.</li>
+  <li>To keep the game fair and safe: detect cheating, and let moderators act on reports.</li>
+  <li>To answer your messages and requests.</li>
+</ul>
+<p>Where the law asks for a reason (a "legal basis"), we rely on what is necessary to provide the game you asked for, our legitimate interest in keeping it fair and secure, and your consent for voice chat (which you can turn off at any time).</p>
+</section>
+
+<section id="share"><h2>6. Who we share it with</h2>
+<ul>
+  <li><b>Other players</b> see your callsign, your voice (when you use voice chat), your movements and your shop listings while you play or trade with them.</li>
+  <li><b>Hetzner Online GmbH</b> hosts our game server in the European Union. It runs the server for us and does not use your data for anything else.</li>
+  <li><b>Meta</b> handles your platform account and purchases under its own privacy policy.</li>
+  <li><b>Authorities</b>, only if the law requires it, and only the minimum needed.</li>
+</ul>
+<p>We do not sell, rent or trade your information, and we don't share it with advertisers or data brokers.</p>
+</section>
+
+<section id="keep"><h2>7. How long we keep it</h2>
+<p>We keep information only as long as described in the tables above. When you ask us to delete your data, we delete it within 30 days. Anything on your own device stays there until you uninstall the game or delete it.</p>
+</section>
+
+<section id="rights"><h2>8. Your rights and how to delete your data</h2>
+<p>You can ask us at any time to:</p>
+<ul>
+  <li><b>Get a copy</b> of the information we hold about you.</li>
+  <li><b>Delete</b> your information.</li>
+  <li><b>Correct</b> it, or object to how we use it.</li>
+</ul>
+<p>The steps are on the <a href="/rago-site/delete-data.html">Delete your data</a> page: send the <a href="#contact">form below</a> with <b>Delete my data</b> and your callsign, and we delete your player record, game save, black-market shop and messages within 30 days.</p>
+<p>Records of bans for cheating may be kept for as long as the ban lasts, so the same person can't simply start again. Voice chat and movements are never stored, so there is nothing to delete. To remove what is saved on your headset, uninstall the game.</p>
+<p>Depending on where you live (for example the EU, the UK or California) you may have further rights, and you can complain to your local data protection authority. We'd appreciate the chance to help first.</p>
+</section>
+
+<section id="children"><h2>9. Children</h2>
+<p>Rago Extract is a shooter with realistic weapons, meant for teens and adults. It is not directed at children under 13, and we don't knowingly collect personal information from children under 13. Meta tells the game a player's age group, and younger players get a restricted experience. If you believe a child under 13 has used the game, contact us and we will delete their information.</p>
+</section>
+
+<section id="security"><h2>10. Security</h2>
+<p>We keep as little information as we can. Connections to the game server's web pages are encrypted (HTTPS), game saves are sealed so they can't be edited, and only the owner and approved moderators can act on accounts, through a password-protected panel. No system is perfectly secure, but we work to protect your information.</p>
+</section>
+
+<section id="where"><h2>11. Where your data is stored</h2>
+<p>Our game server is in the European Union. If you play from somewhere else, your information is sent there to run the game, and is protected as described in this policy.</p>
+</section>
+
+<section id="changes"><h2>12. Changes to this policy</h2>
+<p>If we change this policy we will update this page and the effective date at the top. Important changes will also be mentioned in the game's patch notes.</p>
+</section>
+
+<section id="contact"><h2>13. Contact us</h2>
+<p>Questions, requests for your data, or deleting your data: use this form. We answer within 30 days.</p>
+<form class="card" method="post" action="https://game.idrk.dev/privacy">
+  <label>What is it about?
+    <select name="kind">
+      <option value="question">A question about privacy</option>
+      <option value="access">Send me a copy of my data</option>
+      <option value="delete">Delete my data</option>
+      <option value="other">Something else</option>
+    </select>
+  </label>
+  <label>Your callsign <span class="opt">(needed to find your account, e.g. GHOST#0193)</span><input name="callsign" maxlength="40" autocomplete="off"></label>
+  <label>Your email address <span class="opt">(optional - only if you want a reply by email)</span><input name="email" type="email" maxlength="120" autocomplete="email"></label>
+  <label>Message<textarea name="message" rows="5" maxlength="2000"></textarea></label>
+  <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+  <button type="submit">Send</button>
+  <p class="small">What you send here goes to the game server and is used only to answer you, as described in section 3.</p>
+</form>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <span>&copy; 2026 Rago Extract</span>
+  <span><a href="https://idrk.dev/rago-extract-privacy-policy.html">Privacy</a><a href="/rago-site/delete-data.html">Delete your data</a><a href="/rago-site/terms.html">Terms</a></span>
+</div></footer>
+</body>
+</html>
