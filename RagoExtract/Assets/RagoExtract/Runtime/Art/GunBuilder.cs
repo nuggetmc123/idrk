@@ -166,36 +166,31 @@ namespace Rago
         // ------------------------------------------------------------------ shared parts
         static void PistolGrip(MB mb, int sub, float angle = 18f, float len = 0.1f, float width = 0.032f, float topY = 0.03f, float topZ = 0f)
         {
+            // (3.84) shaped like a real rifle grip: about 5 cm front to back (it was 6 cm and a straight-sided slab), a
+            // rounded backstrap that fills your palm, a front strap with a finger swell and the nub between the middle and
+            // ring fingers, a rounded bottom, and edges rounded off so it's oval in section, not a box. The grid of little
+            // square studs on its sides is now a stippled panel set into each side.
+            float a = angle * Mathf.Deg2Rad;
+            Vector2 down = new Vector2(-Mathf.Sin(a), -Mathf.Cos(a)), fwd = new Vector2(Mathf.Cos(a), -Mathf.Sin(a));
+            Vector2 top = new Vector2(topZ - 0.004f, topY);
+            Vector2 P(float u, float w) => top + down * u + fwd * w;   // u: down the grip, w: forward (+) / back (-) of its axis
             var poly = new List<Vector2>
             {
-                new Vector2(topZ + 0.03f, topY), new Vector2(topZ - 0.03f, topY),
+                P(-0.022f, 0.021f), P(-0.022f, -0.029f),                                   // well up inside the receiver: no gap under it
+                P(-0.004f, -0.034f), P(0.01f, -0.0285f),                                    // the beavertail hump where the web of your hand sits
+                P(len * 0.35f, -0.0265f), P(len * 0.7f, -0.025f), P(len - 0.012f, -0.0235f),   // backstrap
+                P(len - 0.004f, -0.021f), P(len, -0.015f), P(len + 0.002f, -0.006f), P(len + 0.002f, 0.006f),   // rounded bottom
+                P(len, 0.014f), P(len - 0.006f, 0.019f),
+                P(len * 0.84f, 0.0212f), P(len * 0.74f, 0.0198f),                        // little-finger swell, ring-finger groove
+                P(len * 0.62f, 0.0228f),                                                  // the nub between middle and ring fingers
+                P(len * 0.5f, 0.0195f), P(len * 0.34f, 0.0205f), P(len * 0.18f, 0.0193f), // middle finger, index finger under the guard
+                P(0.006f, 0.0188f), P(-0.01f, 0.021f),
             };
-            float a = angle * Mathf.Deg2Rad;
-            Vector2 down = new Vector2(-Mathf.Sin(a), -Mathf.Cos(a));
-            Vector2 b0 = new Vector2(topZ - 0.03f, topY) + down * len;
-            Vector2 b1 = new Vector2(topZ + 0.022f, topY) + down * len;
-            poly.Add(b0 + new Vector2(-0.004f, 0.01f));
-            poly.Add(b0 + new Vector2(0.004f, -0.002f));
-            poly.Add(b1 + new Vector2(0.0f, -0.002f));
-            // finger grooves on front strap
-            for (int i = 1; i <= 3; i++)
-            {
-                Vector2 p = Vector2.Lerp(b1, new Vector2(topZ + 0.03f, topY), i / 4f);
-                poly.Add(p + new Vector2(i % 2 == 0 ? 0.004f : -0.001f, 0));
-            }
-            mb.Sub(sub).Extrude(poly, width, W, 0.005f);
-            // texture panels on both sides, a base cap and a beavertail where the web of your hand sits
+            mb.Sub(sub).Extrude(poly, width, W, width * 0.36f);
+            // a thin base cap (the grip's own stippled finish does the texture - no studs, no stuck-on panels)
             var q = Quaternion.Euler(angle, 0, 0);
-            Vector3 mid = new Vector3(0, topY, topZ - 0.004f) + q * new Vector3(0, -len * 0.5f, 0);
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                mb.Sub(DARK).Box(mid + new Vector3(sx * (width * 0.5f + 0.0006f), 0, 0), new Vector3(0.0012f, len * 0.62f, 0.036f), W, 0.0005f, 1, q);
-                for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++)
-                    mb.Sub(sub).Box(mid + q * new Vector3(sx * (width * 0.5f + 0.0012f), -len * 0.24f + r * len * 0.16f, -0.012f + c * 0.012f), new Vector3(0.0012f, 0.0035f, 0.0035f), W, 0.0005f, 1, q);
-            }
-            Vector3 bot = new Vector3(0, topY, topZ - 0.004f) + q * new Vector3(0, -len - 0.002f, 0);
-            mb.Sub(sub).Box(bot, new Vector3(width + 0.003f, 0.006f, 0.054f), W, 0.002f, 1, q);
-            mb.Sub(sub).Box(new Vector3(0, topY + 0.001f, topZ - 0.038f), new Vector3(width * 0.85f, 0.008f, 0.022f), W, 0.003f, 1, Quaternion.Euler(-12, 0, 0));
+            Vector2 bc = P(len + 0.001f, 0f);
+            mb.Sub(sub).Box(new Vector3(0, bc.y, bc.x), new Vector3(width * 0.8f, 0.004f, 0.03f), W, 0.0015f, 1, q);
         }
 
         /// <summary>A cross pin (takedown / trigger pin) showing on both sides.</summary>
@@ -1614,8 +1609,15 @@ namespace Rago
                     mb.Sub(0).Box(new Vector3(0, -0.005f, 0), new Vector3(0.022f, 0.01f, 0.035f), W, 0.002f);   // clamp
                     if (a.model == 0)
                     {
-                        mb.Sub(0).Cyl(new Vector3(0, -0.008f, 0), new Vector3(0, -0.085f, -0.006f), 0.0135f, 0.0145f, 14, W);
-                        for (int i = 0; i < 5; i++) mb.Sub(1).Cyl(new Vector3(0, -0.025f - i * 0.012f, -0.001f * i), new Vector3(0, -0.029f - i * 0.012f, -0.001f * i), 0.0148f, 0.0148f, 14, W);
+                        // (3.84) a shaped vertical grip (it was a plain tube with rings): a slight waist for the fingers, a
+                        // flared bottom that stops your hand sliding off, a rounded end cap, raked back a little, with
+                        // three rubber grip bands
+                        var vq = Quaternion.Euler(4.5f, 0, 0);
+                        mb.Sub(0).Lathe(Vector3.zero, vq, new List<Vector2> {
+                            new Vector2(0f, -0.09f), new Vector2(0.009f, -0.0892f), new Vector2(0.0142f, -0.0865f), new Vector2(0.0156f, -0.081f),
+                            new Vector2(0.0148f, -0.072f), new Vector2(0.0135f, -0.058f), new Vector2(0.014f, -0.042f), new Vector2(0.0138f, -0.024f),
+                            new Vector2(0.0126f, -0.008f) }, 16, W);
+                        for (int i = 0; i < 3; i++) { float y = -0.03f - i * 0.011f; mb.Sub(1).Cyl(vq * new Vector3(0, y, 0), vq * new Vector3(0, y - 0.004f, 0), 0.0143f, 0.0143f, 16, W); }
                     }
                     else if (a.model == 1)
                     {
@@ -1637,8 +1639,11 @@ namespace Rago
                     }
                     else
                     {
-                        mb.Sub(0).Cyl(new Vector3(0, -0.008f, 0), new Vector3(0, -0.048f, 0), 0.014f, 0.016f, 14, W);
-                        mb.Sub(1).Cyl(new Vector3(0, -0.046f, 0), new Vector3(0, -0.052f, 0), 0.017f, 0.017f, 14, W);
+                        // (3.84) a stubby grip with a rounded, flared base (it was a cone with a disc on the end)
+                        mb.Sub(0).Lathe(Vector3.zero, Quaternion.identity, new List<Vector2> {
+                            new Vector2(0f, -0.055f), new Vector2(0.011f, -0.0542f), new Vector2(0.0162f, -0.0512f), new Vector2(0.0172f, -0.0465f),
+                            new Vector2(0.0158f, -0.04f), new Vector2(0.0145f, -0.026f), new Vector2(0.0136f, -0.008f) }, 16, W);
+                        mb.Sub(1).Cyl(new Vector3(0, -0.044f, 0), new Vector3(0, -0.047f, 0), 0.0171f, 0.0171f, 16, W);
                     }
                     break;
             }

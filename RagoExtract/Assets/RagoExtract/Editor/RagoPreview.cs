@@ -60,6 +60,7 @@ namespace Rago.EditorTools
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "done.txt"), result); } catch { }
         }
 
+        static bool _gripFocus;
         static int CellW = 480, CellH = 270, Cols = 3, PerSheet = 12;
 
         /// <summary>Renders the sheets; returns a short log (what is on which sheet, any errors).</summary>
@@ -67,6 +68,8 @@ namespace Rago.EditorTools
         {
             Directory.CreateDirectory(outDir);
             // a short list gets big pictures, one per row, to check the detail
+            // "@grip" in the list: close-ups of each gun's grip instead of the whole gun
+            _gripFocus = only != null && only.Remove("@grip");
             bool big = only != null && only.Count <= 4;
             CellW = big ? 1440 : 480; CellH = big ? 640 : 270; Cols = big ? 1 : 3; PerSheet = big ? 4 : 12;
             Db.Init();
@@ -95,6 +98,10 @@ namespace Rago.EditorTools
                 var armor = new List<ArmorDef>();
                 foreach (var a in Db.Armor) if (only == null || only.Contains(a.id)) armor.Add(a);
                 Sheets(pru, outDir, "armor", armor, a => a.id, a => BuildArmor(a), new[] { new Vector3(0.45f, 0.25f, 1f), new Vector3(-0.45f, 0.25f, -1f) }, log);
+                // gun attachments (muzzle devices, lights / lasers, foregrips): from the side and from the front-right
+                var att = new List<AttachDef>();
+                foreach (var a in Db.Attachments) if (only == null || only.Contains(a.id)) att.Add(a);
+                Sheets(pru, outDir, "attach", att, a => a.id, a => { var h = new GameObject("preview_" + a.id); GunBuilder.BuildAttachment(a, h.transform); return h; }, new[] { new Vector3(1f, 0.05f, 0f), new Vector3(0.6f, 0.3f, 0.75f) }, log);
             }
             finally { pru.Cleanup(); }
             return log.ToString();
@@ -138,7 +145,7 @@ namespace Rago.EditorTools
                     {
                         go = build(it);
                         pru.AddSingleGO(go);
-                        var b = WorldBounds(go);
+                        var b = _gripFocus && name.StartsWith("guns") ? new Bounds(new Vector3(0, -0.02f, -0.01f), Vector3.one * 0.13f) : WorldBounds(go);
                         int cw = CellW / views.Length;
                         for (int v = 0; v < views.Length; v++)
                         {

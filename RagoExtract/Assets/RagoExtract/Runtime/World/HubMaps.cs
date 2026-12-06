@@ -29,7 +29,7 @@ namespace Rago
                 if (it == null || it.Gone || it.Held || it.slot != null || it is Magazine) continue;
                 if (it is SightItem si && si.onGun != null) continue;
                 if (it is AttachItem ai && ai.onGun != null) continue;
-                        if (it is CamItem ci && ci.onGun != null) continue;
+                        if (it is CamItem ci && ci.Mounted) continue;
                 if (it.transform.parent != null && it.transform.parent != root) continue;   // in a bag, on a gun, carried
                 ItemData d = null;
                 try { d = it.Save(); } catch (System.Exception e) { Debug.LogWarning("[Rago] floor save: " + e.Message); }

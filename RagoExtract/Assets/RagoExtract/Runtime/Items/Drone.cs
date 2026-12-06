@@ -113,11 +113,47 @@ namespace Rago
 
         public Vector3 BayPoint => transform.TransformPoint(new Vector3(0, -0.05f, 0));
 
-        public override ItemData Save() { var d = base.Save(); d.contents = _payload ?? ""; return d; }
+        public override ItemData Save() { var d = base.Save(); d.contents = _payload ?? ""; d.cam = camAtt != null; return d; }
         public override void Load(ItemData d)
         {
             _payload = d != null && !string.IsNullOrEmpty(d.contents) && Db.Get(d.contents) is SimpleDef sd && sd.kind == ItemKind.Throwable ? d.contents : "";
             ShowPayload();
+            if (d != null && d.cam && camAtt == null && ItemFactory.Spawn("cc_cam", transform.position, transform.rotation) is CamItem ci) ci.MountOnDrone(this);
+        }
+
+        // ------------------------------------------------------------------------------------------------ (3.84) the camera
+        /// <summary>A CAMERA clipped under the nose (let go of one next to the drone). It records while you fly.</summary>
+        public CamItem camAtt;
+        public Transform CamMount => _frame != null ? _frame : transform;
+        public bool Broken => _dead;
+        bool _autoRec;   // the flight started the recording (so landing ends it)
+
+        /// <summary>Launching with a camera on: start recording, unless it already is.</summary>
+        void CamOnLaunch(PlayerRig pl)
+        {
+            _autoRec = false;
+            if (camAtt == null || CreatorCamRecorder.Active) return;
+            camAtt.ToggleRec(pl, true);
+            _autoRec = camAtt.Rec;
+        }
+
+        /// <summary>Landed: a recording the flight started ends here (one you started by hand keeps going).</summary>
+        void CamOnLand(PlayerRig pl)
+        {
+            if (_autoRec && camAtt != null && camAtt.Rec && CreatorCamRecorder.Active && pl != null) camAtt.ToggleRec(pl, true);
+            _autoRec = false;
+        }
+
+        /// <summary>Wrecked: the camera falls off, and if it was filming the video ends and is saved.</summary>
+        void CamOnCrash()
+        {
+            _autoRec = false;
+            if (camAtt == null) return;
+            var c = camAtt;
+            var pl = RagoGame.I != null ? RagoGame.I.Player : null;
+            if (c.Rec && CreatorCamRecorder.Active && pl != null) c.ToggleRec(pl, true);
+            c.DropOffDrone();
+            if (c.rb != null) c.rb.SetVel(Random.insideUnitSphere * 1.5f + Vector3.up * 2f);
         }
         public override string Label => def.name + (string.IsNullOrEmpty(_payload) ? "  (empty)" : "  (" + (Db.Get(_payload)?.name ?? _payload) + ")");
         public override int Value => base.Value + (string.IsNullOrEmpty(_payload) ? 0 : (Db.Get(_payload)?.price ?? 0));
@@ -194,10 +230,11 @@ namespace Rago
             Piloted = this;
             _deskYaw = Desktop.Yaw;
             MakeView();
+            CamOnLaunch(pl);
             Sfx.Play(Synth.Beep(), transform.position, 0.4f, 1.5f, 0.5f, 6f);
-            pl.Toast(XRInputs.VR
+            pl.Toast((_autoRec ? "REC - recording from the drone's camera.  " : "") + (XRInputs.VR
                 ? "FLYING: left stick moves, right stick up/down + turn. Empty hand TRIGGER drops the grenade, B / Y lands"
-                : "FLYING: W A S D move, Space up, Shift down, mouse turns. Click drops the grenade, F lands");
+                : "FLYING: W A S D move, Space up, Shift down, mouse turns. Click drops the grenade, F lands"));
         }
 
         public override void OnRelease(Hand h, Vector3 vel, Vector3 angVel)
@@ -299,6 +336,7 @@ namespace Rago
             _flying = false; _landing = false;
             if (Piloted == this) Piloted = null;
             DropView();
+            CamOnLand(RagoGame.I != null ? RagoGame.I.Player : null);
             rb.useGravity = true; rb.freezeRotation = false;
             if (netId != 0 && NetGame.Live) NetGame.I.DroneState(this, false);
         }
@@ -338,6 +376,7 @@ namespace Rago
             string nade = _payload; _payload = "";
             if (Piloted == this) { Piloted = null; RagoGame.I?.Player?.Toast(string.IsNullOrEmpty(nade) ? "Drone crashed" : "BOOM - drone down"); }
             DropView();
+            CamOnCrash();
             try { Fx.Impact(p, Vector3.up, Vector3.down, Synth.Surface.Metal, null, 2f); Sfx.Play(Synth.Impact(Synth.Surface.Metal, 0), p, 1f, 0.7f, 2f, 30f); } catch { }
             try { if (!string.IsNullOrEmpty(nade) && !(RagoGame.I != null && RagoGame.I.SafeZone)) Blast.Detonate(p, nade == "flash", 0, true); }
             finally { Consumed = true; if (primaryHand != null) primaryHand.ForceRelease(true); if (slot != null) slot.Release(this); Destroy(gameObject); }
@@ -366,7 +405,7 @@ namespace Rago
                 if (d == null || d._dead || d._remote || d.Held || d.slot != null) continue;
                 if ((d.transform.position - p).sqrMagnitude > 5.5f * 5.5f) continue;
                 if (d._flying) d.Crash();
-                else { d._dead = true; d.Consumed = true; Destroy(d.gameObject); }
+                else { d._dead = true; d.CamOnCrash(); d.Consumed = true; Destroy(d.gameObject); }
             }
         }
 

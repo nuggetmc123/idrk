@@ -79,21 +79,62 @@ namespace Rago
             return b.Contains(g.transform.InverseTransformPoint(transform.position));
         }
 
-        public void ToggleRec(PlayerRig pl)
+        // ---- (3.84) on a drone: let go of it next to a drone (on the ground or in your other hand) and it clips under the
+        // nose, lens forward, tipped down a little. Saved with the drone. Fly the drone and it records from the air.
+        public DroneItem onDrone;
+        public bool Mounted => onGun != null || onDrone != null;
+        static readonly Vector3 DroneSpot = new Vector3(0f, -0.026f, 0.072f);
+
+        public void MountOnDrone(DroneItem d)
+        {
+            if (d == null) return;
+            onDrone = d; d.camAtt = this;
+            SetMounted(true);
+            SetCollidersTrigger(true);
+            transform.SetParent(d.CamMount, false);
+            transform.localPosition = DroneSpot;
+            transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+            transform.localScale = Vector3.one * GunScale;
+        }
+
+        /// <summary>Off the drone and falling (it crashed or was blown up).</summary>
+        public void DropOffDrone()
+        {
+            if (onDrone == null) return;
+            onDrone.camAtt = null; onDrone = null;
+            transform.SetParent(null, true);
+            transform.localScale = Vector3.one;
+            SetMounted(false);
+            if (rb != null) { rb.isKinematic = false; rb.interpolation = RigidbodyInterpolation.Interpolate; }
+            SetCollidersTrigger(false);
+        }
+
+        bool NearDrone(DroneItem d) =>
+            d != null && d.camAtt == null && !d.Busy && !d.Broken && (d.transform.position - transform.position).sqrMagnitude < 0.25f * 0.25f;
+
+        /// <summary>A camera on a drone within reach of p (to press RECORD with an empty hand), or null.</summary>
+        public static CamItem DroneCamAt(Vector3 p)
+        {
+            foreach (var d in DroneItem.Drones)
+                if (d != null && d.camAtt != null && !d.Busy && Vector3.Distance(p, d.camAtt.transform.position) < 0.09f) return d.camAtt;
+            return null;
+        }
+
+        public void ToggleRec(PlayerRig pl, bool quiet = false)
         {
             Rec = !CreatorCamRecorder.Active;
             CreatorCamRecorder.Set(pl, Rec, transform);
             var old = transform.Find("CamModel"); if (old != null) Destroy(old.gameObject);
             Model(transform, Rec);
             Sfx.Play(Synth.Beep(), transform.position, 0.3f, Rec ? 1.4f : 0.9f, 0.3f, 4f);
-            pl.Toast(Rec ? "REC - recording from your gun" : "Recording stopped");
+            if (!quiet) pl.Toast(Rec ? "REC - recording from your " + (onDrone != null ? "drone" : "gun") : "Recording stopped");
         }
 
         /// <summary>(3.58) While it records it stays put on the gun - stop recording first to take it off (reaching to
         /// press RECORD kept pulling it off).</summary>
         public override bool CanGrab(Hand h)
         {
-            if (onGun != null && Rec && CreatorCamRecorder.Active)
+            if (Mounted && Rec && CreatorCamRecorder.Active)
             {
                 if (Time.time - _lockToastT > 3f) { _lockToastT = Time.time; RagoGame.I?.Player?.Toast("Recording - trigger on the camera to stop, then take it off"); }
                 return false;
@@ -110,6 +151,12 @@ namespace Rago
                 transform.localScale = Vector3.one;   // full size again in your hand
                 Sfx.Play(Synth.MagOut(), transform.position, 0.4f, 1.5f, 0.5f, 6f);
             }
+            else if (onDrone != null)
+            {
+                onDrone.camAtt = null; onDrone = null; SetMounted(false);
+                transform.localScale = Vector3.one;
+                Sfx.Play(Synth.MagOut(), transform.position, 0.4f, 1.5f, 0.5f, 6f);
+            }
             base.OnGrab(h);
         }
 
@@ -122,6 +169,15 @@ namespace Rago
                 foreach (var hh in new[] { pl.HandL, pl.HandR })
                     if (hh != null && hh.Held is Gun g && g.camAtt == null && g.rig != null && NearGun(g))
                     { MountOn(g, g.transform.InverseTransformPoint(transform.position)); h.Haptic(0.4f, 0.08f); pl.Toast("Camera on your gun - an empty hand on it + trigger to RECORD"); return true; }
+                // (3.84) a drone (in your other hand or on the ground), the camera let go next to it
+                foreach (var d in DroneItem.Drones)
+                    if (NearDrone(d))
+                    {
+                        MountOnDrone(d); h.Haptic(0.4f, 0.08f);
+                        Sfx.Play(Synth.MagIn(), transform.position, 0.4f, 1.5f, 0.5f, 6f);
+                        pl.Toast("Camera on your drone - it records while you fly it (or an empty hand on it + trigger to RECORD)");
+                        return true;
+                    }
                 if (pl.Gear.TryWearCam(this, h)) return true;
             }
             return base.TrySlot(h);
@@ -266,6 +322,7 @@ namespace Rago
             Vector3 wantP = _src != null ? _src.position + _src.forward * (_src == _head ? 0f : 0.17f) + _src.up * 0.08f : _head.position + _head.up * 0.06f;
             Quaternion wantR = _src != null ? _src.rotation : _head.rotation;
             if (_src != null && _src.GetComponentInParent<Gun>() != null) { wantP = _src.position + _src.forward * 0.04f; wantR = _src.rotation; }   // on a gun: straight down the barrel
+            else if (_src != null && _src.GetComponentInParent<DroneItem>() != null) { wantP = _src.position + _src.forward * 0.03f; wantR = _src.rotation; }   // (3.84) under a drone's nose: through its lens
             // (3.84) locked to what it's on: the picture moves exactly with the gun, the helmet or the chest rig, like a real
             // camera bolted to it (it used to trail behind, smoothed, and kept the horizon level)
             _pos = wantP; _rot = wantR;

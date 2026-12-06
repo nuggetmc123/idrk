@@ -302,6 +302,12 @@ namespace Rago
                 cg.camAtt.ToggleRec(rig);
                 Haptic(0.5f, 0.08f);
             }
+            // (3.84) a camera on a drone (in your other hand or on the ground): an empty hand on it + trigger = RECORD / stop
+            else if (Held == null && Racking == null && input.TriggerDown && !DroneItem.Piloting && CamItem.DroneCamAt(TrackedPosition) is CamItem dc)
+            {
+                dc.ToggleRec(rig);
+                Haptic(0.5f, 0.08f);
+            }
             // rack with the free hand on the slide / charging handle: hold the TRIGGER (or grip), pull back, let go
             if (Racking == null && Held == null && _interact == null && input.TriggerDown && Other.Held is Gun rg && !Other.HeldAsSecondary && rg.TryStartRack(this))
             {
@@ -858,7 +864,7 @@ namespace Rago
                         if (it is Magazine mm && mm.inGun != null) continue;
                         if (it is SightItem si && si.onGun != null) continue;
                         if (it is AttachItem ai && ai.onGun != null) continue;
-                        if (it is CamItem ci && ci.onGun != null) continue;
+                        if (it is CamItem ci && ci.Mounted) continue;
                         best = it; break;
                     }
                     var lc = c.GetComponentInParent<LootCrate>();
