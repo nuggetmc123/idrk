@@ -297,7 +297,8 @@ namespace RagoServer
                 case P.ModReq:
                 {
                     byte act = r.U8(); string target = r.Str(), reason = r.Str(); int hours = r.I32();
-                    OnModRequest(c, act, target, reason, hours);
+                    bool withIp = r.More && r.Bool();   // (3.84) "+ IP" ticked in the MOD tab (games before 3.84 don't send it)
+                    OnModRequest(c, act, target, reason, hours, withIp);
                     break;
                 }
                 case P.ModInfo: OnModInfo(c, r.Str()); break;   // (3.80) the moderator's pointer: level and money

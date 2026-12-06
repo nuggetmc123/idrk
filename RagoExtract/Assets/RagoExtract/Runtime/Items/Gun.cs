@@ -764,6 +764,27 @@ namespace Rago
             }
         }
 
+        Bounds _rackBounds; bool _rackBoundsSet;
+        /// <summary>(3.84) Where the racking hand takes hold, for drawing it: side 0 = over the top (a pistol slide, a
+        /// charging handle on top), with `at` on top of it; side +1 / -1 = a handle sticking out of the gun's right / left
+        /// side (AK, side charging handles, bolt knobs), with `at` at its outer end.</summary>
+        public void RackHold(out Vector3 at, out int side)
+        {
+            side = 0; at = RackPoint;
+            if (rig == null || rig.slide == null) return;
+            if (!_rackBoundsSet)
+            {
+                _rackBoundsSet = true;
+                var mf = rig.slide.GetComponent<MeshFilter>();
+                _rackBounds = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds : new Bounds(Vector3.zero, Vector3.one * 0.02f);
+            }
+            var b = _rackBounds;
+            const float Out = 0.017f;   // further out than half a slide / receiver top: a handle on the side
+            if (b.max.x > Out && b.max.x >= -b.min.x) { side = 1; at = rig.slide.TransformPoint(new Vector3(b.max.x, b.center.y, b.center.z)); }
+            else if (b.min.x < -Out) { side = -1; at = rig.slide.TransformPoint(new Vector3(b.min.x, b.center.y, b.center.z)); }
+            else at = rig.slide.TransformPoint(new Vector3(b.center.x, b.max.y, b.center.z));
+        }
+
         public override void AnyUpdate()
         {
             if (rig == null) return;

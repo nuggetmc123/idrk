@@ -525,6 +525,7 @@ namespace Rago
         string _modAsk = ""; float _modAskT;   // (3.84) who the MOD tab last asked the server about, and when
         static int _evKind = 1, _evLen = 1;
         int _modReason, _modLen = 3;
+        bool _modIp;   // (3.84) the next ban also blocks their internet address
         static readonly string[] ModReasons = { "Cheating", "Exploiting a bug", "Harassment", "Hate speech", "Spamming", "Griefing", "Other" };
         static readonly string[] ModLens = { "1 HOUR", "6 HOURS", "12 HOURS", "1 DAY", "3 DAYS", "7 DAYS", "14 DAYS", "30 DAYS", "90 DAYS", "PERMANENT" };
         static readonly int[] ModHours = { 1, 6, 12, 24, 72, 168, 336, 720, 2160, 0 };
@@ -597,7 +598,15 @@ namespace Rago
             Line("Ban length:", y);
             Btn("<", -0.22f, y, 0.07f, () => _modLen = (_modLen + ModLens.Length - 1) % ModLens.Length);
             Line(ModLens[_modLen], y, 0.028f, Color.white, -0.17f);
-            Btn(">", 0.2f, y, 0.07f, () => _modLen = (_modLen + 1) % ModLens.Length); y -= 0.085f;
+            Btn(">", 0.2f, y, 0.07f, () => _modLen = (_modLen + 1) % ModLens.Length);
+            // (3.84) + IP: the ban also blocks the internet address they play from (catches new accounts - and anyone on that wifi)
+            Btn(_modIp ? "+ IP: ON" : "+ IP: OFF", 0.4f, y, 0.2f, () =>
+            {
+                _modIp = !_modIp;
+                RagoGame.I?.Player?.Toast(_modIp ? "+ IP on: the next ban also blocks their internet address - catches new accounts, but also anyone else on the same wifi"
+                                                 : "+ IP off: the ban blocks their account and headset only");
+            }, _modIp ? Stop : (Color?)null);
+            y -= 0.085f;
             bool has = !string.IsNullOrEmpty(_modTarget);
             // ban and wipe can't be undone by a misclick: the first press arms it (3 s), the second press sends it
             void Ask(byte act)
@@ -607,11 +616,13 @@ namespace Rago
                 if (risky && !(_modConfirm && _modConfirmAct == act && Time.unscaledTime < _modConfirmT))
                 {
                     _modConfirm = true; _modConfirmAct = act; _modConfirmT = Time.unscaledTime + 3f;
-                    RagoGame.I?.Player?.Toast("Press " + (act == Rago.Relay.P.ActBan ? "BAN" : "WIPE") + " again to confirm (" + _modTarget + ")");
+                    RagoGame.I?.Player?.Toast("Press " + (act == Rago.Relay.P.ActBan ? "BAN" : "WIPE") + " again to confirm (" + _modTarget + (act == Rago.Relay.P.ActBan && _modIp ? " + their IP" : "") + ")");
                     return;
                 }
                 _modConfirm = false;
-                RelayBackend.Instance?.ModRequest(act, _modTarget, ModReasons[_modReason], ModHours[_modLen]);
+                bool ip = act == Rago.Relay.P.ActBan && _modIp;
+                RelayBackend.Instance?.ModRequest(act, _modTarget, ModReasons[_modReason], ModHours[_modLen], ip);
+                if (ip) _modIp = false;   // one ban at a time: it doesn't stay on for the next player
             }
             Btn("BAN", -0.39f, y, 0.22f, () => Ask(Rago.Relay.P.ActBan), Stop);
             Btn("UNBAN", -0.14f, y, 0.22f, () => Ask(Rago.Relay.P.ActUnban));

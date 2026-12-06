@@ -509,15 +509,38 @@ namespace Rago
                     // ground, fingers wrapping up the far side and thumb up the near side (it used to be rolled 70 degrees
                     // onto the side of the handguard). With a foregrip fitted, the branch above wraps your fist round it.
                     var t = Held.transform;
-                    _visual.rotation = Quaternion.LookRotation(t.forward, -t.up) * Quaternion.Euler(0, 0, left ? -18f : 18f);
+                    // (3.84) the fingers angle across to the far side (they pointed straight down the barrel and curled up
+                    // into the bottom of the handguard instead of round it)
+                    Vector3 across = (t.forward * 0.85f + t.right * (left ? 0.5f : -0.5f)).normalized;
+                    _visual.rotation = Quaternion.LookRotation(across, -t.up) * Quaternion.Euler(0, 0, left ? -18f : 18f);
                     _visual.position = Held.secondGrip.position - t.up * 0.028f - t.forward * 0.01f;
                 }
                 else RestPose();
             }
             else if (Racking != null && Racking.rig.slide != null)
             {
-                _visual.position = Racking.RackPoint;   // on the slide / charging handle itself, which moves back as you pull
-                _visual.rotation = Racking.transform.rotation * Quaternion.Euler(0, 0, left ? 90 : -90);
+                // (3.84) a real rack, on the slide / handle as it moves back (it used to be drawn the same on every gun:
+                // palm sideways, its middle INSIDE the slide or handle)
+                var t = Racking.transform;
+                float s = left ? -1f : 1f;
+                Racking.RackHold(out var at, out int side);
+                if (side == 0)
+                {
+                    // over the top (pistol slide, a charging handle on top): palm down on it, fingers over to the far side,
+                    // thumb pointing back at you - the palm a little to the near side so the fingers come down the far side
+                    Vector3 fingers = t.right * -s;
+                    _visual.rotation = Quaternion.LookRotation(fingers, t.up);
+                    _visual.position = at + t.up * 0.019f - fingers * 0.02f;
+                }
+                else
+                {
+                    // a handle sticking out of one side (AK, side charging handle, bolt knob): the palm against its end,
+                    // fingers hooked round the front of it - pulling it back like the real thing
+                    Vector3 outward = t.right * side;
+                    Vector3 fingers = (t.forward - t.up * 0.35f).normalized;
+                    _visual.rotation = Quaternion.LookRotation(fingers, outward);
+                    _visual.position = at + outward * 0.02f - fingers * 0.03f;
+                }
             }
             else RestPose();
         }

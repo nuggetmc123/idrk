@@ -227,10 +227,10 @@ namespace Rago
 
         /// <summary>A moderator's ban / unban / wipe / kick (3.76: applied straight away by the server, no owner approval;
         /// hours = ban length, 0 = permanent).</summary>
-        public void ModRequest(byte act, string target, string reason, int hours)
+        public void ModRequest(byte act, string target, string reason, int hours, bool ip = false)
         {
             if (_link == null || !_link.Connected) { LastModReply = "Not connected to the server."; return; }
-            _link.Send(new W(P.ModReq).U8(act).Str(target ?? "").Str(reason ?? "").I32(hours).Frame());
+            _link.Send(new W(P.ModReq).U8(act).Str(target ?? "").Str(reason ?? "").I32(hours).Bool(ip).Frame());   // (3.84) + IP on the end
             LastModReply = "Sending...";
         }
 

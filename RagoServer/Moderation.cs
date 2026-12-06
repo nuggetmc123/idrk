@@ -154,10 +154,45 @@ namespace RagoServer
             long now = Now;
             Bans.RemoveAll(b => b.Until != 0 && b.Until < now);
             return Bans.FirstOrDefault(b => (!string.IsNullOrEmpty(key) && b.Key == key) || (!string.IsNullOrEmpty(device) && b.Device == device)
-                || (!string.IsNullOrEmpty(ip) && !string.IsNullOrEmpty(b.Ip) && b.Ip == ip)   // (3.76) an IP ban catches their new accounts too
+                || SameNet(b.Ip, ip)   // (3.76) an IP ban catches their new accounts too; (3.84) IPv6: the same /64
                 || (!string.IsNullOrEmpty(meta) && b.Meta == meta) || (!string.IsNullOrEmpty(hw) && b.Hw == hw));   // (3.84) same Meta account / same headset
         }
         static Ban BanFor(Client c) => BanFor(c.Key, c.Device, c.Ip, c.Meta, c.Hw);
+
+        /// <summary>(3.84) The network an address belongs to, for IP bans: an IPv4 address as it is; an IPv6 address as its
+        /// /64 - a home or phone keeps its /64 but changes the rest every few hours, so an exact match stopped working.</summary>
+        static string IpNet(string ip)
+        {
+            if (string.IsNullOrEmpty(ip) || !IPAddress.TryParse(ip, out var a)) return ip ?? "";
+            if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+            if (a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return a.ToString();
+            var b = a.GetAddressBytes();
+            for (int i = 8; i < 16; i++) b[i] = 0;
+            return new IPAddress(b) + "/64";
+        }
+        static bool SameNet(string a, string b) => !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && IpNet(a) == IpNet(b);
+
+        /// <summary>(3.84) Can this address be IP-banned? Not a local / private one (this machine, a LAN, a proxy in front of
+        /// the server): every player arriving through it would share it, so the ban would lock everyone out.</summary>
+        static bool IpBannable(string ip)
+        {
+            if (string.IsNullOrEmpty(ip) || !IPAddress.TryParse(ip, out var a)) return false;
+            if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+            if (IPAddress.IsLoopback(a) || a.Equals(IPAddress.Any) || a.Equals(IPAddress.IPv6Any)) return false;
+            var b = a.GetAddressBytes();
+            if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                return !(b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] < 32) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] < 128));
+            return !(a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || (b[0] & 0xFE) == 0xFC);   // fc00::/7: private IPv6
+        }
+
+        /// <summary>(3.84) The address on record for a player: where they're connected from now, or where they last played from.</summary>
+        static string IpOf(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            var on = Clients.Values.FirstOrDefault(x => x.Key == key && !string.IsNullOrEmpty(x.Ip));
+            if (on != null) return on.Ip;
+            return Players.TryGetValue(key, out var k) && !string.IsNullOrEmpty(k.Ip) ? k.Ip : null;
+        }
 
         /// <summary>(3.84) What the ban matched on, for the log.</summary>
         static string BanMatch(Ban b, Client c) =>
@@ -187,7 +222,9 @@ namespace RagoServer
         /// <summary>(3.84) Refuse a banned client (under the lock) - at hello, or later once the store check gave its headset ID.</summary>
         static void RefuseBanned(Client c, Ban ban)
         {
-            if (BanLearn(ban, c.Meta, c.Hw)) SaveBans();
+            // (3.84) caught only by the internet address: could be someone else on the same wifi - don't put THEIR Meta
+            // account and headset on the ban, or they'd stay banned on any network
+            if (BanMatch(ban, c) != "IP" && BanLearn(ban, c.Meta, c.Hw)) SaveBans();
             Send(c, new W(P.Banned).Str(BanText(ban)).Frame());
             LeaveRoom(c); c.Refused = true;
             c.Out.Writer.TryComplete();   // the writer sends that, then the connection closes
@@ -339,7 +376,7 @@ namespace RagoServer
         static bool InMarket(Client c) => c.Room != null && c.Room.Name.StartsWith("RagoMarket", StringComparison.Ordinal);
 
         /// <summary>A moderator's action from the MOD tab (under the lock): (3.76) applied straight away.</summary>
-        static void OnModRequest(Client c, byte act, string target, string reason, int hours)
+        static void OnModRequest(Client c, byte act, string target, string reason, int hours, bool withIp = false)
         {
             if (string.IsNullOrEmpty(c.Key) || !Mods.ContainsKey(c.Key)) { Send(c, new W(P.ModReply).Str("You're not a moderator.").Frame()); return; }
             target = (target ?? "").Trim();
@@ -358,7 +395,9 @@ namespace RagoServer
             // wipe, and kick (from the Market or a raid). Each one is logged on the owner panel's activity list, with the mod's name.
             hours = Math.Max(0, hours);
             string by = c.Name + " (mod)";
-            string res = act == P.ActBan ? DoBan(key, device, name, hours, Clean(reason), by) + (hours == 0 ? " permanently" : " for " + (hours >= 24 && hours % 24 == 0 ? hours / 24 + " day(s)" : hours + " h"))
+            // (3.84) "+ IP" in the MOD tab: their internet address too, like the owner panel's tick box
+            string ip = act == P.ActBan && withIp ? IpOf(key) : null;
+            string res = act == P.ActBan ? DoBan(key, device, name, hours, Clean(reason), by, ip, withIp) + (hours == 0 ? " permanently" : " for " + (hours >= 24 && hours % 24 == 0 ? hours / 24 + " day(s)" : hours + " h"))
                        : act == P.ActUnban ? DoUnban(key, name, by)
                        : act == P.ActWipe ? DoWipe(key, name, by)
                        : DoKick(key, name, Clean(reason), by);
@@ -411,8 +450,12 @@ namespace RagoServer
         }
 
         // ------------------------------------------------------------------------------------------- actions (owner)
-        static string DoBan(string key, string device, string name, int hours, string reason, string by, string ip = null)
+        static string DoBan(string key, string device, string name, int hours, string reason, string by, string ip = null, bool wantIp = false)
         {
+            // (3.84) "+ IP" asked for, but no usable address: say so (the account / headset ban still happens)
+            string ipNote = "";
+            if (!string.IsNullOrEmpty(ip) && !IpBannable(ip)) { Log("IP ban on " + name + ": " + ip + " is a local / private address (a LAN or proxy) - not banned by IP"); ip = null; ipNote = " - their address is a shared local one, so not by IP"; }
+            else if (wantIp && string.IsNullOrEmpty(ip)) ipNote = " - no internet address on record for them, so not by IP";
             Bans.RemoveAll(b => b.Key == key);
             var ban = new Ban { Key = key, Device = device, Name = name, Until = hours <= 0 ? 0 : Now + hours * 3600L, Reason = Clean(reason), By = by, Ip = ip ?? "" };
             // (3.84) their Meta account and headset too, so reinstalling doesn't get them back in
@@ -420,17 +463,26 @@ namespace RagoServer
             Players.TryGetValue(key ?? "", out var kn);
             BanLearn(ban, !string.IsNullOrEmpty(live?.Meta) ? live.Meta : kn?.Meta, !string.IsNullOrEmpty(live?.Hw) ? live.Hw : kn?.Hw);
             Bans.Add(ban); SaveBans();
-            foreach (var c in Clients.Values.Where(x => x.Key == key || (!string.IsNullOrEmpty(device) && x.Device == device) || (!string.IsNullOrEmpty(ban.Ip) && x.Ip == ban.Ip)
+            foreach (var c in Clients.Values.Where(x => x.Key == key || (!string.IsNullOrEmpty(device) && x.Device == device) || SameNet(ban.Ip, x.Ip)
                          || (!string.IsNullOrEmpty(ban.Meta) && x.Meta == ban.Meta) || (!string.IsNullOrEmpty(ban.Hw) && x.Hw == ban.Hw)).ToList())
             { Send(c, new W(P.Banned).Str(BanText(ban)).Frame()); LeaveRoom(c); c.Refused = true; c.Out.Writer.TryComplete(); }
             Note("BANNED " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " + their IP") + " " + (hours <= 0 ? "permanently" : "for " + hours + " h") + " - " + ban.Reason + " (by " + by + ")");
-            return "Banned " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " (and their internet address)");
+            return "Banned " + name + (string.IsNullOrEmpty(ban.Ip) ? "" : " (and their internet address)") + ipNote;
         }
         static string DoUnban(string key, string name, string by)
         {
             int n = Bans.RemoveAll(b => b.Key == key);
+            if (n == 0)
+            {
+                // (3.84) not banned themselves, but kept out by someone else's ban (their IP ban, a shared headset...): say whose
+                Players.TryGetValue(key ?? "", out var k);
+                var other = k == null ? null : BanFor(k.Key, k.Device, k.Ip, k.Meta, k.Hw);
+                if (other != null)
+                    return name + " isn't banned - they're kept out by the ban on " + other.Name + " (same " + SameAs(other, k) + "). Unban " + other.Name + " to let them back in.";
+                return name + " wasn't banned";
+            }
             SaveBans(); Note("unbanned " + name + " (by " + by + ")");
-            return n > 0 ? "Unbanned " + name : name + " wasn't banned";
+            return "Unbanned " + name;
         }
         static string DoWipe(string key, string name, string by)
         {
@@ -608,7 +660,15 @@ namespace RagoServer
             }
             string sess = rq.Cookie("rs");
             lock (Lock) { if (sess == null || !Sessions.TryGetValue(sess, out var t) || DateTime.UtcNow - t > TimeSpan.FromHours(12)) sess = null; }
-            Resp Go(string msg = null) => new Resp { Code = 303, Location = msg == null ? "./" : "./?m=" + WebUtility.UrlEncode(msg) };
+            // (3.84) back to the panel with the search you had (q) still on, and - after something done to a player - scrolled
+            // down to the player list: it used to come back at the top with the search gone, after every single ban
+            Resp Go(string msg = null, string q = null, bool toPlayers = false)
+            {
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(q)) parts.Add("q=" + WebUtility.UrlEncode(q.Trim()));
+                if (msg != null) parts.Add("m=" + WebUtility.UrlEncode(msg));
+                return new Resp { Code = 303, Location = "./" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "") + (toPlayers ? "#players" : "") };
+            }
             if (rq.Method == "POST" && path.EndsWith("/login"))
             {
                 var f = ParseForm(rq.Body);
@@ -631,7 +691,8 @@ namespace RagoServer
                 var f = ParseForm(rq.Body);
                 if (!f.TryGetValue("t", out var tok) || tok != sess) return new Resp { Code = 400, Html = "bad request" };
                 string msg; lock (Lock) msg = Act(f);
-                return Go(msg);
+                f.TryGetValue("q", out var keepQ); f.TryGetValue("key", out var actKey);
+                return Go(msg, keepQ, !string.IsNullOrEmpty(actKey));
             }
             if (path.EndsWith("/logout")) { lock (Lock) Sessions.Remove(sess); return Go(); }
             string html; lock (Lock) html = Dashboard(sess, rq.Q("m"), rq.Q("q"));
@@ -663,8 +724,19 @@ namespace RagoServer
                     var k = K(); if (k == null) return "Unknown player - they may have reset their game; search their callsign";
                     // (3.76) "+ IP" ticked: their internet address too, so a fresh account from the same place is refused as well
                     string ip = null;
-                    if (G("ip") == "1") { var on = Clients.Values.FirstOrDefault(x => x.Key == k.Key); ip = on != null && !string.IsNullOrEmpty(on.Ip) ? on.Ip : k.Ip; if (string.IsNullOrEmpty(ip)) ip = null; }
-                    return DoBan(k.Key, k.Device, k.Name, hours, reason, "owner", ip);
+                    bool wantIp = G("ip") == "1";
+                    if (wantIp) ip = IpOf(k.Key);
+                    var others = G("all") == "1" ? Linked(k, wantIp) : new List<Known>();   // (3.84) "+ all their accounts"
+                    string res = DoBan(k.Key, k.Device, k.Name, hours, reason, "owner", ip, wantIp);
+                    var done = new List<string>();
+                    foreach (var o in others)
+                    {
+                        if (Bans.Any(b => b.Key == o.Key)) continue;
+                        DoBan(o.Key, o.Device, o.Name, hours, string.IsNullOrEmpty(reason) ? "other account of " + k.Name : reason + " (other account of " + k.Name + ")", "owner", wantIp ? IpOf(o.Key) : null);
+                        done.Add(o.Name);
+                    }
+                    if (done.Count > 0) res += " - and " + done.Count + " other account" + (done.Count == 1 ? "" : "s") + ": " + string.Join(", ", done);
+                    return res;
                 }
                 case "unban": { var b = Bans.FirstOrDefault(x => x.Key == key); return b == null ? "Not banned" : DoUnban(b.Key, b.Name, "owner"); }
                 case "wipe": { var k = K(); if (k == null) return "Unknown player"; return DoWipe(k.Key, k.Name, "owner"); }
@@ -755,10 +827,34 @@ namespace RagoServer
             "<form method=post action='act' class=inl><input type=hidden name=t value='" + sess + "'><input type=hidden name=op value='" + op + "'><input type=hidden name=key value='" + H(key) + "'>" + extra +
             "<button class='" + cls + "'>" + H(label) + "</button></form>";
 
-        static string BanForm(string sess, string key) =>
+        static string BanForm(string sess, string key, int linked = 0) =>
             "<form method=post action='act' class=inl><input type=hidden name=t value='" + sess + "'><input type=hidden name=op value='ban'><input type=hidden name=key value='" + H(key) + "'>" +
             "<select name=hours><option value=24>1 day</option><option value=168>7 days</option><option value=720>30 days</option><option value=0>permanent</option></select> " +
-            "<input name=reason placeholder='reason' size=14> <label title='Also ban the internet address they play from: catches new accounts, but also anyone else on that same wifi'><input type=checkbox name=ip value=1> + IP</label> <button class=red>Ban</button></form>";
+            "<input name=reason placeholder='reason' size=14> <label title='Also ban the internet address they play from: catches new accounts, but also anyone else on that same wifi'><input type=checkbox name=ip value=1> + IP</label> " +
+            (linked > 0 ? "<label title='Ban every other account the server has seen on the same headset or Meta account too (and on the same internet address, if + IP is ticked)'><input type=checkbox name=all value=1 checked> + all their accounts (" + linked + ")</label> " : "") +
+            "<button class=red>Ban</button></form>";
+
+        /// <summary>(3.84) The player's other accounts: ones the server has seen on the same headset (device / store-check ID)
+        /// or Meta account - and, with ip, from the same internet address (a shared one never counts).</summary>
+        static List<Known> Linked(Known k, bool ip)
+        {
+            var res = new List<Known>();
+            if (k == null) return res;
+            string net = ip && IpBannable(k.Ip) ? IpNet(k.Ip) : null;
+            foreach (var o in Players.Values)
+            {
+                if (o.Key == k.Key) continue;
+                if ((!string.IsNullOrEmpty(k.Device) && o.Device == k.Device) || (!string.IsNullOrEmpty(k.Meta) && o.Meta == k.Meta)
+                    || (!string.IsNullOrEmpty(k.Hw) && o.Hw == k.Hw) || (net != null && !string.IsNullOrEmpty(o.Ip) && IpNet(o.Ip) == net))
+                    res.Add(o);
+            }
+            return res;
+        }
+
+        /// <summary>(3.84) What a player shares with a ban that isn't theirs ("headset", "Meta account"...).</summary>
+        static string SameAs(Ban b, Known k) =>
+            !string.IsNullOrEmpty(k.Meta) && b.Meta == k.Meta ? "Meta account" : !string.IsNullOrEmpty(k.Hw) && b.Hw == k.Hw ? "headset"
+            : !string.IsNullOrEmpty(k.Device) && b.Device == k.Device ? "device" : "internet address";
 
         static string Dashboard(string sess, string msg, string q)
         {
@@ -797,7 +893,9 @@ namespace RagoServer
             sb.Append("<p class=dim>After each update, once you've installed it yourself, press \"Only allow\" so everyone has to update.</p>");
             AttestPanel(sb, sess);   // (3.78) the store check
             // players: online, or search everyone seen
-            sb.Append("<h2>Players (").Append(Players.Count).Append(" with an account, ").Append(Clients.Values.Count(c => !string.IsNullOrEmpty(c.Key))).Append(" online)</h2><form method=get class=inl><input name=q value='").Append(H(q)).Append("' placeholder='search a callsign (e.g. nug)' size=26> <button>Search</button></form>");
+            sb.Append("<h2 id=players>Players (").Append(Players.Count).Append(" with an account, ").Append(Clients.Values.Count(c => !string.IsNullOrEmpty(c.Key))).Append(" online)</h2><form method=get action='./#players' class=inl><input name=q value='").Append(H(q)).Append("' placeholder='search a callsign (e.g. nug)' size=26> <button>Search</button></form>");
+            if (!string.IsNullOrWhiteSpace(q)) sb.Append(" <a href='./#players'>clear search</a>");
+            if (!string.IsNullOrEmpty(msg)) sb.Append("<p class=ok>").Append(H(msg)).Append("</p>");   // (3.84) what just happened, right here too (the page comes back scrolled to this list)
             IEnumerable<Known> list;
             if (!string.IsNullOrWhiteSpace(q)) { var names = SearchNames(q, 30); list = names.Select(n => OnlineByName(n) is Client oc && !string.IsNullOrEmpty(oc.Key) && Players.TryGetValue(oc.Key, out var ok) ? ok : KnownByName(n)).Where(k => k != null).Distinct(); }
             else
@@ -813,10 +911,15 @@ namespace RagoServer
                 rows++;
                 var on = Clients.Values.FirstOrDefault(c => c.Key == k.Key);
                 bool banned = Bans.Any(b => b.Key == k.Key), mod = Mods.ContainsKey(k.Key);
+                // (3.84) not banned, but already kept out by someone else's ban (same headset / Meta account / IP)
+                var blockedBy = banned ? null : BanFor(k.Key, k.Device, k.Ip, k.Meta, k.Hw);
+                var linked = Linked(k, false);
                 sb.Append("<tr><td><b>").Append(H(k.Name)).Append("</b>").Append(mod ? " <span class=tag>MOD</span>" : "").Append(banned ? " <span class='tag red'>BANNED</span>" : "")
+                  .Append(blockedBy != null ? " <span class='tag red' title='Their account isn&#39;t banned, but they can&#39;t get on'>BLOCKED</span><br><span class=dim>by the ban on " + H(blockedBy.Name) + " (same " + SameAs(blockedBy, k) + ")</span>" : "")
+                  .Append(linked.Count > 0 ? "<br><span class=dim>also plays as: " + string.Join(", ", linked.Take(8).Select(o => H(o.Name) + (Bans.Any(b => b.Key == o.Key) ? " (banned)" : ""))) + (linked.Count > 8 ? " +" + (linked.Count - 8) + " more" : "") + "</span>" : "")
                   .Append("</td><td>").Append(on == null ? "offline" : on.Room == null ? "bunker" : InMarket(on) ? "Market" : on.Room.Name.Contains("_q_") ? "raid" : on.Room.Name.Contains("party") ? "party" : "online")
                   .Append("</td><td>").Append(on != null ? "now" : DateTimeOffset.FromUnixTimeSeconds(k.Seen).UtcDateTime.ToString("MM-dd HH:mm")).Append("</td><td>");
-                if (banned) sb.Append(Btn(sess, "unban", k.Key, "Unban")); else sb.Append(BanForm(sess, k.Key));
+                if (banned) sb.Append(Btn(sess, "unban", k.Key, "Unban")); else sb.Append(BanForm(sess, k.Key, linked.Count(o => !Bans.Any(b => b.Key == o.Key))));
                 sb.Append(Btn(sess, "wipe", k.Key, "Wipe", "", "orange"));
                 if (on != null && InMarket(on)) sb.Append(Btn(sess, "kick", k.Key, "Kick from Market"));
                 sb.Append(mod ? Btn(sess, "unmod", k.Key, "Remove mod") : Btn(sess, "mod", k.Key, "Make mod"));
@@ -866,7 +969,14 @@ namespace RagoServer
             sb.Append("<p class=dim>Moderators can start and stop events from the MOD tab in the game too.</p>");
             // history
             sb.Append("<h2>Recent actions</h2><pre>").Append(H(string.Join("\n", Enumerable.Reverse(History)))).Append("</pre>");
-            return Page("Owner panel", sb.ToString());
+            string body = sb.ToString();
+            // (3.84) every button carries the search you're on, so after a ban / wipe / anything you're back on the same results
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                string tok = "<input type=hidden name=t value='" + sess + "'>";
+                body = body.Replace(tok, tok + "<input type=hidden name=q value='" + H(q.Trim()) + "'>");
+            }
+            return Page("Owner panel", body);
         }
 
         static string Page(string title, string body) =>
