@@ -163,32 +163,14 @@ namespace Rago
             var mb = new MB(4);
             Color c = Lin(d.color), c2 = Mul(c, 0.8f), t = Lin(d.trim), seam = Mul(c, 0.6f);
             float thick = d.style == 0 ? 0.035f : d.style >= 2 ? 0.07f : 0.06f;
-            float fz = 0.12f + thick * 0.5f;   // front face
             // front and back panels with the plates showing as a raised, rounded shape
-            mb.Sub(2).Box(new Vector3(0, 0.04f, 0.12f), new Vector3(0.3f, 0.32f, thick), c, 0.02f, 2);
-            mb.Sub(2).Box(new Vector3(0, 0.04f, -0.12f), new Vector3(0.3f, 0.32f, thick * 0.9f), c, 0.02f, 2);
-            if (d.style >= 1)
-            {
-                mb.Sub(2).Box(new Vector3(0, 0.05f, fz + 0.002f), new Vector3(0.25f, 0.28f, 0.006f), c2, 0.01f, 2);
-                mb.Sub(2).Box(new Vector3(0, 0.05f, -fz + 0.004f), new Vector3(0.25f, 0.28f, 0.006f), c2, 0.01f, 2);
-            }
+            float fz = Carrier(mb, c, c2, seam, thick, 0.15f, d.style == 0, true);
+            if (d.style >= 1) Plates(mb, 2, fz, c2);
             else
             {
                 // soft vest: quilted stitch lines
                 for (int i = 0; i < 5; i++) mb.Sub(2).Box(new Vector3(0, -0.08f + i * 0.055f, fz + 0.0005f), new Vector3(0.27f, 0.002f, 0.002f), seam, 0f);
                 for (int i = 0; i < 5; i++) mb.Sub(2).Box(new Vector3(0, -0.08f + i * 0.055f, -0.12f - thick * 0.45f - 0.0005f), new Vector3(0.27f, 0.002f, 0.002f), seam, 0f);
-            }
-            // cummerbund wrapping the sides, with its velcro tab
-            foreach (float x in new[] { -1f, 1f })
-            {
-                mb.Sub(2).Box(new Vector3(x * 0.165f, 0.0f, 0), new Vector3(0.04f, 0.15f, 0.2f), c2, 0.012f, 2);
-                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, 0.1f), new Vector3(0.03f, 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * 40f, 0));
-                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, -0.1f), new Vector3(0.03f, 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * -40f, 0));
-                for (int i = 0; i < 3; i++) mb.Sub(2).Box(new Vector3(x * 0.1865f, -0.045f + i * 0.045f, 0), new Vector3(0.002f, 0.006f, 0.18f), seam, 0f);   // webbing rows
-                // padded shoulder straps with a quick-release buckle
-                mb.Sub(2).Box(new Vector3(x * 0.1f, 0.19f, 0), new Vector3(0.06f, 0.03f, 0.25f), c2, 0.012f, 2);
-                mb.Sub(2).Box(new Vector3(x * 0.1f, 0.206f, 0), new Vector3(0.05f, 0.006f, 0.2f), seam, 0.002f);
-                mb.Sub(1).Box(new Vector3(x * 0.1f, 0.16f, fz - 0.006f), new Vector3(0.036f, 0.022f, 0.01f), Black, 0.003f);
             }
             // MOLLE webbing rows across the front
             if (d.style >= 1)
@@ -432,33 +414,21 @@ namespace Rago
             Color c = Lin(d.color), c2 = Mul(c, 0.8f), t = Lin(d.trim), seam = Mul(c, 0.6f);
             int st = Mathf.Clamp(d.style, 0, 5);
             float thick = st == 0 ? 0.035f : st == 1 ? 0.05f : st <= 3 ? 0.062f : 0.072f;
-            float fz = 0.12f + thick * 0.5f;
-            // carrier panels, front and back; plates show as a raised shape (T2+)
-            mb.Sub(2).Box(new Vector3(0, 0.04f, 0.12f), new Vector3(0.3f, 0.32f, thick), c, 0.02f, 2);
-            mb.Sub(2).Box(new Vector3(0, 0.04f, -0.12f), new Vector3(0.3f, 0.32f, thick * 0.9f), c, 0.02f, 2);
-            foreach (float x in new[] { -1f, 1f })
-            {
-                // cummerbund + shoulder straps
-                mb.Sub(2).Box(new Vector3(x * 0.165f, 0.0f, 0), new Vector3(0.04f, st == 0 ? 0.1f : 0.15f, 0.2f), c2, 0.012f, 2);
-                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, 0.1f), new Vector3(0.03f, st == 0 ? 0.1f : 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * 40f, 0));
-                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, -0.1f), new Vector3(0.03f, st == 0 ? 0.1f : 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * -40f, 0));
-                mb.Sub(2).Box(new Vector3(x * 0.1f, 0.19f, 0), new Vector3(0.06f, 0.03f, 0.25f), c2, 0.012f, 2);
-                mb.Sub(1).Box(new Vector3(x * 0.1f, 0.16f, fz - 0.006f), new Vector3(0.036f, 0.022f, 0.01f), Black, 0.003f);
-            }
+            // (3.84) a real plate-carrier shape: shooter's-cut panels, a low cummerbund round the sides and arched straps
+            // over the shoulders - the arm holes and neck are open now, so it doesn't read as a box any more
+            float fz = Carrier(mb, c, c2, seam, thick, st == 0 ? 0.1f : 0.14f, st == 0, true);
             if (st == 0)
             {
                 // T1 soft shell: quilting, elastic side straps, a zipped chest pocket, a name tape
-                for (int i = 0; i < 6; i++) mb.Sub(2).Box(new Vector3(0, -0.09f + i * 0.048f, fz + 0.0005f), new Vector3(0.27f, 0.002f, 0.002f), seam, 0f);
-                for (int i = 0; i < 4; i++) mb.Sub(2).Box(new Vector3(-0.1f + i * 0.067f, 0.04f, fz + 0.0005f), new Vector3(0.002f, 0.28f, 0.002f), seam, 0f);
-                foreach (float x in new[] { -1f, 1f }) for (int k = 0; k < 2; k++) mb.Sub(2).Box(new Vector3(x * 0.186f, -0.03f + k * 0.05f, 0), new Vector3(0.004f, 0.014f, 0.18f), Black, 0.001f);
+                for (int i = 0; i < 6; i++) mb.Sub(2).Box(new Vector3(0, -0.09f + i * 0.044f, fz + 0.0005f), new Vector3(0.26f, 0.002f, 0.002f), seam, 0f);
+                for (int i = 0; i < 4; i++) mb.Sub(2).Box(new Vector3(-0.1f + i * 0.067f, 0.03f, fz + 0.0005f), new Vector3(0.002f, 0.26f, 0.002f), seam, 0f);
                 mb.Sub(2).Box(new Vector3(-0.07f, 0.1f, fz + 0.008f), new Vector3(0.08f, 0.07f, 0.014f), c2, 0.008f, 2);
                 mb.Sub(1).Box(new Vector3(-0.07f, 0.133f, fz + 0.016f), new Vector3(0.07f, 0.003f, 0.002f), Black, 0f);
                 mb.Sub(2).Box(new Vector3(0.07f, 0.12f, fz + 0.002f), new Vector3(0.08f, 0.02f, 0.002f), t, 0.001f);
                 return mb;
             }
-            // raised plate shapes front and back (T2+), with a trim-coloured edge on T5/T6
-            mb.Sub(0).Box(new Vector3(0, 0.05f, fz + 0.003f), new Vector3(0.25f, 0.28f, 0.008f), c2, 0.012f, 2);
-            mb.Sub(0).Box(new Vector3(0, 0.05f, -fz + 0.005f), new Vector3(0.25f, 0.28f, 0.008f), c2, 0.012f, 2);
+            // raised plate shapes front and back (T2+)
+            Plates(mb, 0, fz, c2);
             // laser-cut MOLLE slots across the front
             for (int row = 0; row < 3; row++) for (int k = 0; k < 6; k++) mb.Sub(1).Box(new Vector3(-0.088f + k * 0.035f, 0.0f + row * 0.03f, fz + 0.0075f), new Vector3(0.022f, 0.005f, 0.002f), Black, 0f);
             mb.Sub(2).Capsule(new Vector3(-0.04f, 0.2f, -fz - 0.004f), new Vector3(0.04f, 0.2f, -fz - 0.004f), 0.01f, 8, Webbing);   // drag handle
@@ -608,18 +578,86 @@ namespace Rago
         /// handle. Returns the front face z.</summary>
         static float BossCarrier(MB mb, Color c2, Color seam, float thick)
         {
+            float fz = Carrier(mb, c2, c2, seam, thick, 0.15f, false, false);
+            mb.Sub(2).Capsule(new Vector3(-0.04f, 0.2f, -fz - 0.004f), new Vector3(0.04f, 0.2f, -fz - 0.004f), 0.01f, 8, Webbing);
+            return fz;
+        }
+
+        // ================================================================================================ CARRIER PARTS (3.84)
+        // Every vest used to be two square slabs joined by full-height side blocks - a box. Now: shooter's-cut panels (the
+        // top corners cut away for the arms), a cummerbund that wraps the lower sides only, and arched straps over the
+        // shoulders, so the arm holes and neck are open like a real plate carrier. Same panel positions (z = ±0.12) and
+        // overall size, so everything that sits on them still fits.
+
+        /// <summary>A panel outline in (z, y) for Extrude: shooter's-cut top corners, rounded bottom corners.</summary>
+        static List<Vector2> ShooterCut(float w, float h, float cutW, float cutH, float round)
+        {
+            float hw = w * 0.5f, hh = h * 0.5f;
+            var p = new List<Vector2>();
+            for (int i = 0; i <= 3; i++) { float a = Mathf.PI + i / 3f * Mathf.PI * 0.5f; p.Add(new Vector2(-hw + round + Mathf.Cos(a) * round, -hh + round + Mathf.Sin(a) * round)); }
+            for (int i = 0; i <= 3; i++) { float a = Mathf.PI * 1.5f + i / 3f * Mathf.PI * 0.5f; p.Add(new Vector2(hw - round + Mathf.Cos(a) * round, -hh + round + Mathf.Sin(a) * round)); }
+            p.Add(new Vector2(hw, hh - cutH));
+            p.Add(new Vector2(hw - cutW * 0.62f, hh - cutH * 0.58f));   // the cut is scooped a little, not a straight chamfer
+            p.Add(new Vector2(hw - cutW, hh));
+            p.Add(new Vector2(-hw + cutW, hh));
+            p.Add(new Vector2(-hw + cutW * 0.62f, hh - cutH * 0.58f));
+            p.Add(new Vector2(-hw, hh - cutH));
+            return p;
+        }
+
+        /// <summary>A flat shooter's-cut panel facing ±z, centred at c, 'thick' deep.</summary>
+        static void Panel(MB mb, int sub, Vector3 c, float w, float h, float thick, float cutW, float cutH, float round, Color col)
+        {
+            mb.Sub(sub).Push(c, Quaternion.Euler(0, 90f, 0));
+            mb.Sub(sub).Extrude(ShooterCut(w, h, cutW, cutH, round), thick, col, Mathf.Min(0.009f, thick * 0.4f));
+            mb.Pop();
+        }
+
+        /// <summary>The plate inside each panel showing through as a raised shape, front and back.</summary>
+        static void Plates(MB mb, int sub, float fz, Color col)
+        {
+            Panel(mb, sub, new Vector3(0, 0.05f, fz + 0.002f), 0.25f, 0.28f, 0.008f, 0.05f, 0.065f, 0.018f, col);
+            Panel(mb, sub, new Vector3(0, 0.05f, -fz + 0.004f), 0.25f, 0.28f, 0.008f, 0.05f, 0.065f, 0.018f, col);
+        }
+
+        /// <summary>A strap segment a..b, lengthened a little each end so neighbouring segments close up.</summary>
+        static void Seg(MB mb, int sub, Vector3 a, Vector3 b, float w, float t, Vector3 outward, Color col)
+        {
+            var d = (b - a).normalized * 0.003f;
+            Strap(mb, sub, a - d, b + d, w, t, outward, col);
+        }
+
+        /// <summary>Front and back panels, a cummerbund (bandH tall) round the lower sides, padded straps over the shoulders
+        /// and (buckles) their quick-release buckles. Returns the front face z.</summary>
+        static float Carrier(MB mb, Color panel, Color band, Color seam, float thick, float bandH, bool soft, bool buckles)
+        {
             float fz = 0.12f + thick * 0.5f;
-            mb.Sub(2).Box(new Vector3(0, 0.04f, 0.12f), new Vector3(0.3f, 0.32f, thick), c2, 0.02f, 2);
-            mb.Sub(2).Box(new Vector3(0, 0.04f, -0.12f), new Vector3(0.3f, 0.32f, thick * 0.9f), c2, 0.02f, 2);
+            float cutW = soft ? 0.045f : 0.06f, cutH = soft ? 0.055f : 0.075f;
+            Panel(mb, 2, new Vector3(0, 0.04f, 0.12f), 0.3f, 0.32f, thick, cutW, cutH, 0.03f, panel);
+            Panel(mb, 2, new Vector3(0, 0.04f, -0.12f), 0.3f, 0.32f, thick * 0.9f, cutW, cutH, 0.03f, panel);
+            float by = -0.12f + bandH * 0.5f + 0.012f;   // the band sits low, up from the bottom of the plates
+            const int N = 8;
             foreach (float x in new[] { -1f, 1f })
             {
-                mb.Sub(2).Box(new Vector3(x * 0.165f, 0.0f, 0), new Vector3(0.04f, 0.15f, 0.2f), c2, 0.012f, 2);
-                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, 0.1f), new Vector3(0.03f, 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * 40f, 0));
-                mb.Sub(2).Box(new Vector3(x * 0.155f, 0.0f, -0.1f), new Vector3(0.03f, 0.15f, 0.04f), c2, 0.01f, 1, Quaternion.Euler(0, x * -40f, 0));
-                mb.Sub(2).Box(new Vector3(x * 0.1f, 0.19f, 0), new Vector3(0.06f, 0.03f, 0.25f), c2, 0.012f, 2);
-                for (int i = 0; i < 3; i++) mb.Sub(2).Box(new Vector3(x * 0.1865f, -0.045f + i * 0.045f, 0), new Vector3(0.002f, 0.006f, 0.18f), seam, 0f);
+                // the cummerbund: an oval band from behind the front panel, round the side, to behind the back panel
+                Vector3 P(int i, float lift) { float a = Mathf.Lerp(-48f, 48f, i / (float)N) * Mathf.Deg2Rad; return new Vector3(x * (0.178f + lift) * Mathf.Cos(a), by, (0.15f + lift) * Mathf.Sin(a)); }
+                for (int i = 0; i < N; i++)
+                {
+                    Vector3 a = P(i, 0f), b = P(i + 1, 0f), o = new Vector3((a.x + b.x) * 0.5f, 0, (a.z + b.z) * 0.5f).normalized;
+                    Seg(mb, 2, a, b, bandH, 0.012f, o, band);
+                    if (!soft) for (int k = -1; k <= 1; k++) Seg(mb, 2, P(i, 0.0065f) + Vector3.up * (k * bandH * 0.3f), P(i + 1, 0.0065f) + Vector3.up * (k * bandH * 0.3f), 0.006f, 0.002f, o, seam);   // webbing rows
+                    else if (i % 3 == 1) Seg(mb, 2, P(i, 0.0065f), P(i + 1, 0.0065f), bandH * 0.4f, 0.003f, o, Black);   // elastic
+                }
+                // a shoulder strap arching from the top of the front panel, over the shoulder, to the back panel
+                var pts = Curve(new Vector3(x * 0.075f, 0.186f, fz - 0.012f), new Vector3(x * 0.082f, 0.246f, 0f), new Vector3(x * 0.075f, 0.186f, -fz + 0.012f), 6);
+                for (int i = 0; i + 1 < pts.Count; i++)
+                {
+                    Vector3 m = (pts[i] + pts[i + 1]) * 0.5f, o = new Vector3(0, m.y - 0.08f, m.z).normalized;
+                    Seg(mb, 2, pts[i], pts[i + 1], 0.046f, 0.014f, o, band);
+                    if (i > 0 && i < pts.Count - 2) Seg(mb, 2, pts[i] + o * 0.007f, pts[i + 1] + o * 0.007f, 0.034f, 0.003f, o, seam);   // the pad's stitched top
+                }
+                if (buckles) mb.Sub(1).Box(new Vector3(x * 0.075f, 0.17f, fz + 0.004f), new Vector3(0.036f, 0.022f, 0.01f), Black, 0.003f);
             }
-            mb.Sub(2).Capsule(new Vector3(-0.04f, 0.2f, -fz - 0.004f), new Vector3(0.04f, 0.2f, -fz - 0.004f), 0.01f, 8, Webbing);
             return fz;
         }
         /// <summary>Layered shoulder guards (pauldrons), two plates each side, edged with 'edge'.</summary>

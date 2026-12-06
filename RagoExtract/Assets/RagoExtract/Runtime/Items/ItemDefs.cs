@@ -132,6 +132,11 @@ namespace Rago
             return 3f;
         }
 
+        /// <summary>(3.84) How well a vest covers the belly, by how it's built: a plate carrier's plates stop above the belly
+        /// (0.7); the T1 soft vest wraps right round it and the T5 / T6 have a groin flap or a full shell over it (0.9).
+        /// Boss armour keeps 0.7.</summary>
+        public static float BellyCover(ArmorDef a) => a.tier == 1 || a.tier >= 5 ? 0.9f : 0.7f;
+
         /// <summary>Damage multiplier for a hit given the helmet and vest worn (null = none) and what it was hit with.
         /// A round weaker than the armour is stopped (you still take a bruising 12-35%); a stronger one goes through
         /// (70-100%); right around the armour's class it's a coin flip.</summary>
@@ -139,7 +144,7 @@ namespace Rago
         {
             ArmorDef a = part == BodyPart.Head ? helmet : (part == BodyPart.Thorax || part == BodyPart.Stomach) ? vest : null;
             if (a == null) return 1f;
-            float cls = a.Class * (part == BodyPart.Stomach ? 0.7f : 1f);   // the vest covers the belly less well
+            float cls = a.Class * (part == BodyPart.Stomach ? BellyCover(a) : 1f);   // the vest covers the belly less well
             if (cls <= 0.01f) return 1f;
             float pen = Penetration(gunId) + (ammo == AmmoType.AP ? 2.2f : ammo == AmmoType.Incendiary ? -0.6f : 0f);
             float diff = pen - cls;

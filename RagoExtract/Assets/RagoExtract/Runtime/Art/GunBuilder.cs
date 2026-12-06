@@ -9,6 +9,7 @@ namespace Rago
         public GameObject root;
         public Transform muzzle, magwell, ejectPort, rail, foregrip, slide, pump, sightLine, butt;
         public Transform under;   // pistols: the accessory rail under the frame (lights / lasers)
+        public Transform cylinder;   // (3.84) revolvers: the cylinder, turned one chamber per shot
         public GameObject muzzleDevice;   // the gun's own flash hider / brake: hidden while a suppressor or brake is screwed on
         public Vector3 slideTravel = new Vector3(0, 0, -0.03f);
         public float magEntry = -0.07f;   // how far below the magwell a mag's top is caught to slide in (pistols: the bottom of the grip)
@@ -220,10 +221,20 @@ namespace Rago
             }
         }
 
+        /// <summary>(3.84) A barrel that tapers like a real one - thicker at the chamber end, a little slimmer towards the
+        /// muzzle - with a crowned muzzle and the bore showing. It used to be one thin straight tube.</summary>
         static void Barrel(MB mb, Vector3 from, float len, float r, int sub = FIN)
         {
-            mb.Sub(sub).Tube(from, from + Vector3.forward * len, r, r * 0.45f, 14, W);
-            mb.Sub(DARK).Tube(from + Vector3.forward * (len - 0.004f), from + Vector3.forward * len, r * 1.03f, r * 0.5f, 14, W);   // crowned muzzle
+            if (len < 0.08f)
+            {
+                // a stub (a pistol's barrel showing at the front of the slide): no taper
+                mb.Sub(sub).Cyl(from, from + Vector3.forward * Mathf.Max(0.001f, len - 0.004f), r, r, 14, W);
+                mb.Sub(DARK).Tube(from + Vector3.forward * (len - 0.004f), from + Vector3.forward * len, r * 1.03f, r * 0.5f, 14, W);
+                return;
+            }
+            // (the visible part usually starts at a handguard or receiver, so it tapers evenly from there - no chamber shank)
+            mb.Sub(sub).Cyl(from, from + Vector3.forward * (len - 0.004f), r * 1.2f, r * 1.02f, 16, W);
+            mb.Sub(DARK).Tube(from + Vector3.forward * (len - 0.004f), from + Vector3.forward * len, r * 1.04f, r * 0.48f, 16, W);   // crowned muzzle and bore
         }
 
         static MB _device;   // muzzle devices go in their own mesh while a gun is being built
@@ -313,7 +324,8 @@ namespace Rago
                 new Vector2(zBack + 0.02f, yBot - dropBack), new Vector2(zBack, yBot - dropBack - 0.005f),
                 new Vector2(zBack, yTop - dropBack * 0.4f + 0.005f), new Vector2(zBack + 0.03f, yTop - dropBack * 0.3f),
             };
-            mb.Sub(sub).Extrude(p, thickness, W, 0.007f);
+            // (3.84) a big chamfer so the stock reads rounded in section, like a carved / moulded stock - not a flat slab
+            mb.Sub(sub).Extrude(p, thickness, W, thickness * 0.34f);
             float padY = (yTop + yBot) * 0.5f - dropBack * 0.6f, padH = (yTop - yBot) + dropBack * 0.4f;
             mb.Sub(BLK).Box(new Vector3(0, padY, zBack - 0.006f), new Vector3(thickness * 1.05f, padH, 0.014f), W, 0.004f);
             for (int i = 0; i < 4; i++) mb.Sub(DARK).Box(new Vector3(0, padY - padH * 0.36f + i * padH * 0.24f, zBack - 0.0135f), new Vector3(thickness * 0.9f, 0.003f, 0.002f), W, 0.0008f);   // rubber pad ridges
@@ -334,17 +346,19 @@ namespace Rago
             var frame = new List<Vector2>
             {
                 new Vector2(zF - 0.01f, 0.047f), new Vector2(zF - 0.01f, 0.03f), new Vector2(0.065f, 0.028f),
-                new Vector2(0.034f, 0.028f), new Vector2(0.027f, 0.018f), new Vector2(0.025f, -0.01f), new Vector2(0.02f, -0.04f),
-                new Vector2(0.014f, -0.068f), new Vector2(0.016f, -0.079f), new Vector2(-0.034f, -0.083f),
-                new Vector2(-0.038f, -0.06f), new Vector2(-0.044f, -0.025f), new Vector2(-0.048f, 0.005f), new Vector2(-0.05f, 0.024f),
-                new Vector2(-0.062f, 0.034f), new Vector2(-0.063f, 0.041f), new Vector2(-0.045f, 0.047f)
+                // (3.84) a slimmer grip (it was ~1 cm too deep front to back), a curved front strap with a finger swell,
+                // and a beavertail that sweeps up over the web of the hand instead of a square step
+                new Vector2(0.034f, 0.028f), new Vector2(0.027f, 0.018f), new Vector2(0.023f, 0.0f), new Vector2(0.023f, -0.014f), new Vector2(0.018f, -0.03f),
+                new Vector2(0.016f, -0.048f), new Vector2(0.011f, -0.066f), new Vector2(0.012f, -0.079f), new Vector2(-0.03f, -0.083f),
+                new Vector2(-0.033f, -0.06f), new Vector2(-0.038f, -0.025f), new Vector2(-0.042f, 0.005f), new Vector2(-0.045f, 0.02f),
+                new Vector2(-0.052f, 0.027f), new Vector2(-0.059f, 0.034f), new Vector2(-0.06f, 0.039f), new Vector2(-0.053f, 0.044f), new Vector2(-0.045f, 0.047f)
             };
-            mb.Sub(d.style == GunStyle.Pistol && d.furniture == Finish.Wood ? FIN : BLK).Extrude(frame, 0.028f, W, 0.004f);
+            mb.Sub(d.style == GunStyle.Pistol && d.furniture == Finish.Wood ? FIN : BLK).Extrude(frame, 0.028f, W, 0.0075f);
             if (d.furniture == Finish.Wood || d.furniture == Finish.Fde || d.furniture == Finish.Od)
             {
                 // grip panels
-                var panel = new List<Vector2> { new Vector2(0.02f, 0.012f), new Vector2(0.01f, -0.066f), new Vector2(-0.03f, -0.07f), new Vector2(-0.042f, 0.014f) };
-                mb.Sub(FUR).Extrude(panel, 0.032f, W, 0.004f);
+                var panel = new List<Vector2> { new Vector2(0.017f, 0.012f), new Vector2(0.007f, -0.064f), new Vector2(-0.027f, -0.068f), new Vector2(-0.037f, 0.012f) };
+                mb.Sub(FUR).Extrude(panel, 0.031f, W, 0.006f);
             }
             TriggerGuard(mb, 0.025f, 0.07f, 0.03f, -0.003f, BLK);
             // accessory rail under frame, with its cross slots
@@ -357,10 +371,13 @@ namespace Rago
             mb.Sub(DARK).Cyl(new Vector3(0, 0.038f, zF - 0.012f), new Vector3(0, 0.038f, zF - 0.002f), 0.0035f, 0.0035f, 8, W);
             PinX(mb, 0.036f, 0.002f, 0.014f, 0.0022f);
             // grip texture and a flared magwell
-            foreach (float sx in new[] { -1f, 1f })
-                for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++)
-                    mb.Sub(DARK).Box(new Vector3(sx * 0.0148f, -0.06f + r * 0.016f, -0.02f + c * 0.012f - r * 0.002f), new Vector3(0.001f, 0.004f, 0.004f), W);
-            mb.Sub(BLK).Box(new Vector3(0, -0.077f, -0.003f), new Vector3(0.032f, 0.006f, 0.06f), W, 0.002f, 1, Quaternion.Euler(-14, 0, 0));
+            // (3.84) a stippled panel set into each side of the grip - it used to be a grid of little square studs
+            if (!(d.furniture == Finish.Wood || d.furniture == Finish.Fde || d.furniture == Finish.Od))
+            {
+                var tex = new List<Vector2> { new Vector2(0.015f, 0.006f), new Vector2(0.007f, -0.062f), new Vector2(-0.025f, -0.066f), new Vector2(-0.033f, 0.006f) };
+                mb.Sub(DARK).Extrude(tex, 0.0292f, W, 0.0009f);
+            }
+            mb.Sub(BLK).Box(new Vector3(0, -0.077f, -0.008f), new Vector3(0.031f, 0.006f, 0.05f), W, 0.002f, 1, Quaternion.Euler(-14, 0, 0));
             if (d.cal == Caliber.C45)
             {
                 // the classic .45: hammer and grip safety at the back
@@ -406,7 +423,9 @@ namespace Rago
             rig.ejectPort = Anchor(rig.root, "Eject", new Vector3(0.012f, sy + 0.01f, zB + slideLen * 0.55f));
             // the mag goes right up inside the grip (only its base plate shows under it): the magwell is at the top of the
             // grip, square to it. It used to sit under the grip, tipped forward - the mag hung off the bottom of the gun
-            rig.magwell = Anchor(rig.root, "Magwell", new Vector3(0, 0.018f, -0.009f), Quaternion.Euler(3, 0, 0));
+            // (3.84) 1.5 cm higher: the mag's top round now sits just under the slide and its base plate closes the bottom
+            // of the grip - it used to hang 3 cm out of the grip
+            rig.magwell = Anchor(rig.root, "Magwell", new Vector3(0, 0.033f, -0.009f), Quaternion.Euler(3, 0, 0));
             rig.magEntry = -0.13f;
             rig.magStyle = MagStyle.PistolBox;
             rig.under = Anchor(rig.root, "UnderRail", new Vector3(0, 0.017f, zF - 0.035f), Quaternion.Euler(0, 0, -90));
@@ -424,35 +443,52 @@ namespace Rago
         {
             rig.boreY = 0.058f;
             float bl = 0.08f + d.barrel * 0.8f;
-            var frame = new List<Vector2> { new Vector2(0.075f, 0.075f), new Vector2(0.075f, 0.03f), new Vector2(0.03f, 0.028f), new Vector2(-0.005f, 0.028f), new Vector2(-0.03f, 0.045f), new Vector2(-0.035f, 0.075f), new Vector2(0.0f, 0.082f) };
-            mb.Sub(FIN).Extrude(frame, 0.026f, W, 0.003f);
-            // grip (wood)
-            var grip = new List<Vector2> { new Vector2(0.0f, 0.032f), new Vector2(0.01f, -0.06f), new Vector2(-0.03f, -0.072f), new Vector2(-0.042f, 0.035f), new Vector2(-0.03f, 0.05f) };
-            mb.Sub(FUR).Extrude(grip, 0.032f, W, 0.006f);
+            // (3.84) the frame is open round the cylinder like a real revolver's: the recoil shield behind it, a top strap
+            // over it, the frame under it and the post the barrel screws into in front - it used to be one solid plate
+            // with the cylinder buried in it
+            var frame = new List<Vector2> { new Vector2(0.007f, 0.028f), new Vector2(0.007f, 0.079f), new Vector2(0.0f, 0.082f), new Vector2(-0.022f, 0.08f), new Vector2(-0.035f, 0.072f), new Vector2(-0.032f, 0.05f), new Vector2(-0.022f, 0.038f), new Vector2(-0.005f, 0.028f) };
+            mb.Sub(FIN).Extrude(frame, 0.026f, W, 0.004f);
+            mb.Sub(FIN).Box(new Vector3(0, 0.0775f, 0.031f), new Vector3(0.02f, 0.009f, 0.05f), W, 0.003f);   // top strap
+            mb.Sub(FIN).Box(new Vector3(0, 0.0305f, 0.031f), new Vector3(0.022f, 0.007f, 0.05f), W, 0.002f);  // under the cylinder
+            var post = new List<Vector2> { new Vector2(0.053f, 0.027f), new Vector2(0.066f, 0.027f), new Vector2(0.077f, 0.04f), new Vector2(0.077f, 0.082f), new Vector2(0.053f, 0.082f) };
+            mb.Sub(FIN).Extrude(post, 0.024f, W, 0.004f);
+            // grip (wood): raked back, a swell for the fingers, a rounded butt and a hump up behind the hammer
+            var gp = new List<Vector2> { new Vector2(0.0f, 0.032f), new Vector2(0.003f, 0.01f), new Vector2(0.0f, -0.012f), new Vector2(0.003f, -0.036f), new Vector2(-0.001f, -0.056f),
+                new Vector2(-0.008f, -0.067f), new Vector2(-0.02f, -0.072f), new Vector2(-0.032f, -0.07f), new Vector2(-0.039f, -0.06f), new Vector2(-0.041f, -0.03f),
+                new Vector2(-0.041f, 0.0f), new Vector2(-0.04f, 0.024f), new Vector2(-0.036f, 0.042f), new Vector2(-0.028f, 0.05f) };
+            var grip = new List<Vector2>();
+            foreach (var p in gp) grip.Add(new Vector2(p.x - Mathf.Max(0f, 0.032f - p.y) * 0.18f, p.y));
+            mb.Sub(FUR).Extrude(grip, 0.033f, W, 0.011f);
             TriggerGuard(mb, 0.0f, 0.04f, 0.028f, -0.004f, FIN);
-            // cylinder with flutes
+            // (3.84) the cylinder is its own part now, turning on its axis one chamber per shot (Gun turns it): fluted, with
+            // the six chambers in its front face
             var cylC = new Vector3(0, 0.052f, 0.03f);
-            mb.Sub(FIN).Cyl(cylC + Vector3.back * 0.022f, cylC + Vector3.forward * 0.022f, 0.02f, 0.02f, 18, W);
+            var cy = new MB(6);
+            cy.Sub(FIN).Cyl(Vector3.back * 0.022f, Vector3.forward * 0.022f, 0.02f, 0.02f, 18, W);
             for (int i = 0; i < 6; i++)
             {
                 float a = i * 60f * Mathf.Deg2Rad;
-                mb.Sub(DARK).Box(cylC + new Vector3(Mathf.Cos(a) * 0.019f, Mathf.Sin(a) * 0.019f, 0), new Vector3(0.006f, 0.006f, 0.032f), W, 0.002f, 1, Quaternion.Euler(0, 0, i * 60f));
+                cy.Sub(DARK).Box(new Vector3(Mathf.Cos(a) * 0.0176f, Mathf.Sin(a) * 0.0176f, 0), new Vector3(0.006f, 0.007f, 0.03f), W, 0.0025f, 2, Quaternion.Euler(0, 0, i * 60f));   // flutes
+                float c = (i * 60f + 30f) * Mathf.Deg2Rad;
+                cy.Sub(DARK).Cyl(new Vector3(Mathf.Cos(c) * 0.012f, Mathf.Sin(c) * 0.012f, 0.0215f), new Vector3(Mathf.Cos(c) * 0.012f, Mathf.Sin(c) * 0.012f, 0.0235f), 0.0045f, 0.0045f, 8, W);   // chambers
             }
-            // barrel + rib
-            Barrel(mb, new Vector3(0, rig.boreY + 0.008f, 0.075f), bl, 0.009f, FIN);
-            mb.Sub(FIN).Box(new Vector3(0, rig.boreY + 0.02f, 0.075f + bl * 0.5f), new Vector3(0.008f, 0.008f, bl), W, 0.002f);
-            mb.Sub(FIN).Box(new Vector3(0, rig.boreY - 0.004f, 0.075f + bl * 0.5f), new Vector3(0.012f, 0.01f, bl * 0.9f), W, 0.002f); // ejector shroud
-            Irons(mb, -0.005f, 0.065f + bl, 0.091f, 0.082f, rig.boreY + 0.024f);
-            // chambers in the cylinder face, ejector rod, cylinder latch, top strap, grip medallion
-            for (int i = 0; i < 6; i++)
-            {
-                float a = (i * 60f + 30f) * Mathf.Deg2Rad;
-                mb.Sub(DARK).Cyl(cylC + new Vector3(Mathf.Cos(a) * 0.012f, Mathf.Sin(a) * 0.012f, 0.0215f), cylC + new Vector3(Mathf.Cos(a) * 0.012f, Mathf.Sin(a) * 0.012f, 0.0235f), 0.0045f, 0.0045f, 8, W);
-            }
-            mb.Sub(FIN).Cyl(new Vector3(0, cylC.y - 0.014f, 0.055f), new Vector3(0, cylC.y - 0.014f, 0.075f + bl * 0.55f), 0.0035f, 0.0035f, 8, W);
+            cy.Sub(DARK).Cyl(new Vector3(0, 0, -0.0225f), new Vector3(0, 0, -0.0232f), 0.006f, 0.006f, 10, W);   // ratchet star at the back
+            var cylGo = cy.Build("Cylinder", rig.root.transform, mats);
+            cylGo.transform.localPosition = cylC;
+            rig.cylinder = cylGo.transform;
+            // (3.84) barrel: one solid piece like a real revolver's - the round barrel, a sight rib along its top and a lug
+            // under it that shrouds the ejector rod (full length or half length). It used to be three thin separate strips.
+            float by = rig.boreY + 0.008f, lug = Variant(d) % 2 == 0 ? bl - 0.004f : Mathf.Min(bl * 0.55f, 0.07f);
+            mb.Sub(FIN).Cyl(new Vector3(0, by, 0.075f), new Vector3(0, by, 0.075f + bl - 0.004f), 0.0098f, 0.0098f, 16, W);
+            mb.Sub(DARK).Tube(new Vector3(0, by, 0.075f + bl - 0.004f), new Vector3(0, by, 0.075f + bl), 0.0098f, 0.0045f, 16, W);   // crown and bore
+            var lp = new List<Vector2> { new Vector2(0.074f, by), new Vector2(0.075f + lug, by), new Vector2(0.075f + lug, by - 0.012f), new Vector2(0.075f + lug - 0.01f, by - 0.0215f), new Vector2(0.074f, by - 0.0215f) };
+            mb.Sub(FIN).Extrude(lp, 0.0175f, W, 0.004f);
+            mb.Sub(FIN).Box(new Vector3(0, by + 0.0112f, 0.075f + bl * 0.5f - 0.002f), new Vector3(0.0075f, 0.005f, bl - 0.004f), W, 0.0015f);   // sight rib
+            mb.Sub(DARK).Cyl(new Vector3(0, cylC.y - 0.001f, 0.052f), new Vector3(0, cylC.y - 0.001f, 0.076f), 0.0032f, 0.0032f, 8, W);       // ejector rod, between cylinder and lug
+            Irons(mb, -0.005f, 0.065f + bl, 0.091f, 0.082f, by + 0.0137f);
+            // cylinder latch, grip medallions
             mb.Sub(DARK).Box(new Vector3(-0.0135f, 0.052f, -0.012f), new Vector3(0.003f, 0.008f, 0.012f), W, 0.0015f);
-            mb.Sub(FIN).Box(new Vector3(0, 0.077f, 0.03f), new Vector3(0.014f, 0.006f, 0.05f), W, 0.002f);
-            foreach (float sx in new[] { -1f, 1f }) mb.Sub(ACC).Cyl(new Vector3(sx * 0.016f, -0.01f, -0.016f), new Vector3(sx * 0.0172f, -0.01f, -0.016f), 0.006f, 0.006f, 12, W);
+            foreach (float sx in new[] { -1f, 1f }) mb.Sub(ACC).Cyl(new Vector3(sx * 0.015f, -0.01f, -0.025f), new Vector3(sx * 0.0172f, -0.01f, -0.025f), 0.006f, 0.006f, 12, W);
             // hammer
             mb.Sub(FIN).Box(new Vector3(0, 0.071f, -0.036f), new Vector3(0.008f, 0.016f, 0.012f), W, 0.002f, 1, Quaternion.Euler(-30, 0, 0));   // low and back: below the rear sight's notch, so it never blocks the sight picture
             rig.muzzle = Anchor(rig.root, "Muzzle", new Vector3(0, rig.boreY + 0.008f, 0.077f + bl));
@@ -531,7 +567,7 @@ namespace Rago
             else
             {
                 var sp = new List<Vector2> { new Vector2(-0.17f, 0.1f), new Vector2(-0.17f, 0.065f), new Vector2(-0.26f, 0.025f), new Vector2(-0.315f, 0.015f), new Vector2(-0.33f, 0.025f), new Vector2(-0.33f, 0.115f), new Vector2(-0.29f, 0.118f) };
-                mb.Sub(FUR).Extrude(sp, 0.044f, W, 0.006f);
+                mb.Sub(FUR).Extrude(sp, 0.044f, W, 0.014f);
                 mb.Sub(BLK).Box(new Vector3(0, 0.068f, -0.336f), new Vector3(0.046f, 0.11f, 0.014f), W, 0.004f);
                 if (dmr) mb.Sub(FUR).Box(new Vector3(0, 0.12f, -0.25f), new Vector3(0.03f, 0.016f, 0.08f), W, 0.004f); // cheek riser
             }
@@ -1093,7 +1129,7 @@ namespace Rago
                 new Vector2(0.025f, -0.07f), new Vector2(-0.025f, -0.065f), new Vector2(-0.05f, 0.0f), new Vector2(-0.15f, 0.0f),
                 new Vector2(-0.4f, -0.04f), new Vector2(-0.42f, -0.03f), new Vector2(-0.42f, 0.06f), new Vector2(-0.3f, 0.07f), new Vector2(-0.08f, 0.06f), new Vector2(-0.06f, 0.055f)
             };
-            mb.Sub(FUR).Extrude(stock, 0.042f, W, 0.008f);
+            mb.Sub(FUR).Extrude(stock, 0.042f, W, 0.014f);   // (3.84) rounded, not a slab
             mb.Sub(BLK).Box(new Vector3(0, 0.012f, -0.428f), new Vector3(0.044f, 0.1f, 0.014f), W, 0.004f);
             if (d.id == "lynx") mb.Sub(DARK).Box(new Vector3(0, 0.02f, -0.27f), new Vector3(0.046f, 0.03f, 0.12f), W, 0.006f);
             // receiver: round action with a front ring and rear bridge, the bolt shroud at the back, recoil lug
@@ -1168,13 +1204,13 @@ namespace Rago
                 PistolGrip(mb, FUR, 18f, 0.095f, 0.032f, 0.03f, -0.005f);
                 mb.Sub(DARK).Cyl(new Vector3(0, 0.07f, -0.06f), new Vector3(0, 0.07f, -0.25f), 0.014f, 0.014f, 12, W);
                 var sp = new List<Vector2> { new Vector2(-0.12f, 0.1f), new Vector2(-0.12f, 0.05f), new Vector2(-0.3f, 0.01f), new Vector2(-0.33f, 0.02f), new Vector2(-0.33f, 0.11f) };
-                mb.Sub(FUR).Extrude(sp, 0.044f, W, 0.006f);
+                mb.Sub(FUR).Extrude(sp, 0.044f, W, 0.014f);
             }
             else
             {
                 Stock(mb, FUR, -0.06f, -0.4f, 0.08f, 0.0f, 0.05f, 0.042f);
                 var gr = new List<Vector2> { new Vector2(-0.06f, 0.03f), new Vector2(-0.025f, -0.06f), new Vector2(-0.07f, -0.05f), new Vector2(-0.12f, 0.0f) };
-                mb.Sub(FUR).Extrude(gr, 0.036f, W, 0.006f);
+                mb.Sub(FUR).Extrude(gr, 0.036f, W, 0.011f);
             }
             float bl = d.barrel;
             Barrel(mb, new Vector3(0, rig.boreY + 0.008f, 0.16f), bl, 0.013f, FIN);
@@ -1211,7 +1247,7 @@ namespace Rago
             mb.Sub(FIN).Box(new Vector3(0, 0.05f, 0.03f), new Vector3(0.05f, 0.05f, 0.1f), W, 0.008f, 2);
             Stock(mb, FUR, -0.02f, -0.38f, 0.07f, -0.005f, 0.06f, 0.044f);
             var gr = new List<Vector2> { new Vector2(-0.02f, 0.035f), new Vector2(0.0f, -0.05f), new Vector2(-0.045f, -0.045f), new Vector2(-0.09f, 0.0f) };
-            mb.Sub(FUR).Extrude(gr, 0.038f, W, 0.006f);
+            mb.Sub(FUR).Extrude(gr, 0.038f, W, 0.012f);
             TriggerGuard(mb, 0.0f, 0.05f, 0.025f, -0.003f, FIN);
             float bl = d.barrel;
             Barrel(mb, new Vector3(0.012f, rig.boreY, 0.08f), bl, 0.012f, FIN);

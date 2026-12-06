@@ -397,6 +397,7 @@ namespace Rago
             OnLocalFire?.Invoke(this, origin, dir);
             Kick();
             _slideAnim = 1f;
+            _cylTo += 60f;   // (3.84) a revolver's cylinder turns to the next chamber
             switch (g.action)
             {
                 case FireAction.Bolt:
@@ -795,7 +796,15 @@ namespace Rago
             if (rig.slide != null) rig.slide.localPosition = rig.slideTravel * slideK;
             if (rig.pump != null) rig.pump.localPosition = new Vector3(0, 0, -_pump);
             if (secondaryHand == null) _pump = Mathf.MoveTowards(_pump, 0, Time.deltaTime * 0.5f);
+            if (rig.cylinder != null)
+            {
+                // (3.84) snaps round one chamber in about a 15th of a second, like the hammer cocking it
+                _cyl = Mathf.MoveTowards(_cyl, _cylTo, Time.deltaTime * 900f);
+                if (_cyl >= 360f) { _cyl -= 360f; _cylTo -= 360f; }
+                rig.cylinder.localRotation = Quaternion.Euler(0, 0, -_cyl);
+            }
         }
+        float _cyl, _cylTo;
 
         public override void OnGrab(Hand h)
         {

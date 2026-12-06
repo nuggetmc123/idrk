@@ -12,7 +12,7 @@ namespace Rago
     {
         static Material _lit, _unlit, _holo, _sky, _foliage, _scope;
         static readonly Dictionary<string, Material> _cache = new Dictionary<string, Material>();
-        public static Texture2D Grime, Noise, Concrete, ConcreteN, Metal, MetalN, Wood, WoodN, Planks, Ground, Grass, Dirt, Asphalt, AsphaltN,
+        public static Texture2D Grime, Noise, Concrete, ConcreteN, Metal, MetalN, Wood, WoodN, GunGrain, GunGrainN, Planks, Ground, Grass, Dirt, Asphalt, AsphaltN,
             Corrugated, CorrugatedN, Fabric, FabricN, Camo, Brick, BrickN, Tiles, TilesN, Bark, Leaves, Plaster, SteelPanel, SteelPanelN, Epoxy, EpoxyN, WornPanel, WornPanelN, WornConcrete, LabTile, LabTileN, Grunge, Cerakote, Stipple;
         public static Texture2D Soft, Flash, Smoke, OilSplat, OilDrop, Drop, BulletHole, Spark, Vignette, Glow, Panel, Eye;
         static bool _init;
@@ -273,7 +273,7 @@ namespace Rago
         public static Material Polymer => GunObj(Lit("polymer2", new Color(0.11f, 0.11f, 0.115f), 0.0f, 0.3f, Stipple, null, 0.3f, 0.15f, true, 9f), 9f);
         public static Material PolymerFde => GunObj(Lit("polyfde2", new Color(0.62f, 0.52f, 0.38f), 0.0f, 0.28f, Stipple, null, 0.45f, 0.2f, true, 9f), 9f);
         public static Material PolymerOd => GunObj(Lit("polyod2", new Color(0.3f, 0.33f, 0.23f), 0.0f, 0.28f, Stipple, null, 0.45f, 0.2f, true, 9f), 9f);
-        public static Material GunWood => Lit("gunwood", new Color(0.55f, 0.3f, 0.15f), 0.0f, 0.5f, Wood, WoodN, 0.3f, 0.15f);
+        public static Material GunWood => Lit("gunwood2", new Color(0.55f, 0.3f, 0.15f), 0.0f, 0.55f, GunGrain, GunGrainN, 0.25f, 0.12f);   // (3.84) oiled: a little more sheen, grain along the stock
         public static Material Brass => Lit("brass", new Color(0.85f, 0.65f, 0.3f), 1f, 0.75f, null, null, 0.1f, 0.1f);
         public static Material Chrome => Lit("chrome", new Color(0.8f, 0.8f, 0.82f), 1f, 0.9f, Metal, null, 0.05f, 0.1f);
         public static Material Gold => Lit("gold", new Color(1f, 0.75f, 0.32f), 1f, 0.8f, Metal, null, 0.05f, 0.15f);
@@ -319,6 +319,19 @@ namespace Rago
                 return new Color(c, c * 0.82f, c * 0.62f, 0.6f);
             });
             WoodN = NormalFrom(Wood, 0.8f);
+            // (3.84) gun stocks: the grain runs along the stock (u = along the gun), long streaks with a little figure in
+            // them - the plain wood texture's rings ran across the stock, top to bottom, which no real stock does
+            GunGrain = Tex(256, true, (x, y, u, v) =>
+            {
+                float warp = MathX.TFbm(u, v, 1, 3, 3, 8) * 2.2f;
+                float ring = Mathf.Sin((v * 24f + warp) * Mathf.PI) * 0.5f + 0.5f;
+                ring = Mathf.Pow(ring, 2.5f);
+                float streak = MathX.TNoise(u, v, 4, 160, 3) * 0.14f;
+                float figure = MathX.TFbm(u, v, 6, 6, 3, 2) * 0.08f;
+                float c = 0.58f + ring * 0.28f + streak + figure;
+                return new Color(c, c * 0.8f, c * 0.6f, 0.62f);
+            });
+            GunGrainN = NormalFrom(GunGrain, 0.5f);
             // floor / wall boards: 8 planks across, each its own shade, staggered end joints, soft grain (the old ring
             // texture tiled into hard stripes that shimmered across floors)
             Planks = Tex(256, true, (x, y, u, v) =>
