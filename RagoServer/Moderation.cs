@@ -277,7 +277,9 @@ namespace RagoServer
                 return false;
             }
             // (3.77) one callsign, one player: someone else already has it (whoever had it first keeps it)
-            if (c.Ver != "check" && !string.IsNullOrEmpty(c.Key) && NameOwner(c.Name) is Known owner && owner.Key != c.Key)
+            // ((3.84) not for a player the owner renamed while they were away: their game still has the old callsign, which
+            // someone else may have taken since - DeliverRename below gives them the new one)
+            if (c.Ver != "check" && !string.IsNullOrEmpty(c.Key) && NameOwner(c.Name) is Known owner && owner.Key != c.Key && !HasPendingRename(c.Key))
             {
                 string bn = BaseName(c.Name);
                 if (v >= 3077) Send(c, new W(P.NameRefused).Str(bn).Str("someone else already has the callsign " + bn).Frame());

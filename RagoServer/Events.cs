@@ -146,11 +146,20 @@ namespace RagoServer
             return "Renamed " + old + " to " + shown + (on != null ? "" : " - it changes in their game next time they play");
         }
 
+        /// <summary>(3.84) The owner renamed this player while they were away (they still connect with the old callsign).</summary>
+        static bool HasPendingRename(string key) =>
+            !string.IsNullOrEmpty(key) && Lines("renames.tsv").Any(f => f.Length >= 2 && f[0] == key);
+
         static void DeliverRename(Client c)
         {
             var all = Lines("renames.tsv").Where(f => f.Length >= 2).ToList();
             var mine = all.LastOrDefault(f => f[0] == c.Key);
             if (mine == null) return;
+            // (3.84) the server uses the new callsign straight away too (it used to wait for their next keep-alive)
+            string shown = WithTag(c.Name, mine[1]);
+            c.Name = shown;
+            if (Players.TryGetValue(c.Key, out var k)) { k.Name = shown; _playersDirty = true; }
+            if (Mods.ContainsKey(c.Key)) { Mods[c.Key] = shown; SaveMods(); }
             Send(c, new W(P.Rename).Str(mine[1]).Frame());
             Save("renames.tsv", all.Where(f => f[0] != c.Key).Select(f => string.Join("\t", f)));
         }

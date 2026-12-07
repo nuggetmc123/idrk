@@ -64,11 +64,12 @@ namespace RagoServer
         {
             if (root is not JsonObject obj || string.IsNullOrEmpty(c.Key) || IsDev(c.Key) || IsOwnerAccount(c.Key)) return false;
             bool wipe = !IsSkinWiped(c.Key);
+            bool wheel = WheelWipeOn() && !IsWheelWiped(c.Key);   // (3.84) the Skin Wheel skins, once (Perks.cs)
             int took = 0;
 
             // the owner skin, always; on the one-time wipe, every skin that isn't UwU, CC or DLC
-            bool Gone(string id) => id == "owner" || (wipe && !DlcSkinIds.Contains(id) && !GiftSkinIds.Contains(id));
-            bool PaintGone(string id) => id == "owner" || (wipe && WipedSkinIds.Contains(id));
+            bool Gone(string id) => id == "owner" || (wipe && !DlcSkinIds.Contains(id) && !GiftSkinIds.Contains(id)) || (wheel && WheelSkinIds.Contains(id));
+            bool PaintGone(string id) => id == "owner" || (wipe && WipedSkinIds.Contains(id)) || (wheel && WheelSkinIds.Contains(id));
 
             if (obj["skins"] is JsonArray skins)
                 for (int i = skins.Count - 1; i >= 0; i--)
@@ -89,8 +90,9 @@ namespace RagoServer
                 SkinWiped.Add(c.Key);
                 Save("skinwipe.tsv", SkinWiped.Select(k => Clean(k)));
             }
+            if (wheel) MarkWheelWiped(c.Key);
             if (took + repainted == 0) return false;
-            Log("SKINS " + c.Name + ": took " + took + " skin unlock(s), " + repainted + " gun(s) back to factory finish" + (wipe ? " (one-time wipe)" : " (owner skin)"));
+            Log("SKINS " + c.Name + ": took " + took + " skin unlock(s), " + repainted + " gun(s) back to factory finish" + (wipe ? " (one-time wipe)" : wheel ? " (Skin Wheel skins)" : " (owner skin)"));
             return true;
         }
 

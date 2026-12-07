@@ -89,6 +89,7 @@ namespace RagoServer
             LoadData();
             LoadMarket();
             BackfillBadges();   // (3.81) once: CC / owner badges given before badges.tsv existed
+            RenameEveryoneOnce();   // (3.84) once: who_had_what.txt, every callsign -> DELETED_USERn, wheel skins off (Perks.cs)
             StartPanel();
             _ = Task.Run(UdpLoop);
             _ = Task.Run(Housekeeping);
